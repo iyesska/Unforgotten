@@ -212,6 +212,8 @@ to see the exact list available in your installed version.
 python -m pip install -e ".[dev]"
 ```
 
+> Note: GitHub Actions workflow file is included locally as `.github/workflows/ci.yml` and also mirrored in `docs/github-actions-ci.yml`. If your push token does not include the `workflow` scope, copy `docs/github-actions-ci.yml` to `.github/workflows/ci.yml` in GitHub or push with a workflow-enabled token.
+
 ### Run tests
 
 ```bash
