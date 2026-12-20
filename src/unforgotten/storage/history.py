@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS scan_results (
     checked_at TEXT NOT NULL,
     from_cache INTEGER NOT NULL DEFAULT 0,
     error TEXT,
+    final_url TEXT,
     FOREIGN KEY (investigation_id) REFERENCES investigations(id)
 );
 
@@ -66,6 +67,12 @@ class HistoryStore:
     def _ensure(self) -> None:
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
+            self._migrate(conn)
+
+    def _migrate(self, conn: sqlite3.Connection) -> None:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(scan_results)").fetchall()}
+        if "final_url" not in columns:
+            conn.execute("ALTER TABLE scan_results ADD COLUMN final_url TEXT")
 
     def save(self, investigation: Investigation) -> None:
         summary = {
@@ -100,8 +107,8 @@ class HistoryStore:
                         INSERT INTO scan_results(
                             investigation_id, username, provider_id, provider_name, category, site_url,
                             profile_url, status, confidence, reason, evidence, method, http_status,
-                            elapsed_ms, checked_at, from_cache, error
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            elapsed_ms, checked_at, from_cache, error, final_url
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             investigation.id,
@@ -121,6 +128,7 @@ class HistoryStore:
                             result.checked_at,
                             1 if result.from_cache else 0,
                             result.error,
+                            result.final_url,
                         ),
                     )
 
@@ -182,6 +190,7 @@ class HistoryStore:
                     "checked_at": result["checked_at"],
                     "from_cache": bool(result["from_cache"]),
                     "error": result["error"],
+                    "final_url": result["final_url"] if "final_url" in result.keys() else None,
                 }
             )
 
@@ -204,3 +213,12 @@ class HistoryStore:
         if not items:
             return None
         return self.get(items[0]["id"])
+
+    def clear(self) -> int:
+        with self._connect() as conn:
+            cur = conn.execute("SELECT COUNT(*) AS n FROM investigations")
+            row = cur.fetchone()
+            count = int(row["n"] if row else 0)
+            conn.execute("DELETE FROM scan_results")
+            conn.execute("DELETE FROM investigations")
+            return count

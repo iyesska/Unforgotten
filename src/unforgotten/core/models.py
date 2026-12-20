@@ -94,6 +94,7 @@ class ScanResult:
     checked_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     from_cache: bool = False
     error: str | None = None
+    final_url: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -113,6 +114,7 @@ class ScanResult:
             "checked_at": self.checked_at,
             "from_cache": self.from_cache,
             "error": self.error,
+            "final_url": self.final_url,
         }
 
 

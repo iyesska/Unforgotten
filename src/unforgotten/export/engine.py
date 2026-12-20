@@ -63,6 +63,7 @@ class ExportEngine:
             "checked_at",
             "from_cache",
             "error",
+            "final_url",
         ]
         with path.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=fieldnames)
@@ -104,6 +105,8 @@ class ExportEngine:
                 for result in found:
                     lines.append(f"[FOUND] {result.provider_name} ({result.category})")
                     lines.append(f"  URL:        {result.profile_url or '-'}")
+                    if result.final_url and result.final_url != result.profile_url:
+                        lines.append(f"  Final URL:  {result.final_url}")
                     lines.append(f"  Confidence: {result.confidence.value}")
                     lines.append(f"  Reason:     {result.reason}")
                     if result.evidence:
@@ -121,6 +124,8 @@ class ExportEngine:
             for result in scan.results:
                 profile = escape(result.profile_url or "")
                 link = f'<a href="{profile}">{profile}</a>' if profile else "-"
+                final = escape(result.final_url or "")
+                final_link = f'<a href="{final}">{final}</a>' if final else "-"
                 rows.append(
                     "<tr>"
                     f"<td>{escape(scan.username)}</td>"
@@ -129,6 +134,7 @@ class ExportEngine:
                     f"<td class='status status-{escape(result.status.value)}'>{escape(result.status.value)}</td>"
                     f"<td>{escape(result.confidence.value)}</td>"
                     f"<td>{link}</td>"
+                    f"<td>{final_link}</td>"
                     f"<td>{escape(result.reason)}</td>"
                     f"<td>{escape(str(result.http_status) if result.http_status is not None else '-')}</td>"
                     "</tr>"
@@ -211,6 +217,7 @@ class ExportEngine:
             <th>Status</th>
             <th>Confidence</th>
             <th>Profile URL</th>
+            <th>Final URL</th>
             <th>Reason</th>
             <th>HTTP</th>
           </tr>

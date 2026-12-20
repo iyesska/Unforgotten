@@ -12,13 +12,14 @@ from unforgotten.core.models import (
     ProbeOutcome,
     ProbeRequest,
 )
+from unforgotten.version import __version__
 
 
 class BaseProvider(Provider):
     """Shared helpers for HTTP profile providers."""
 
     default_headers: Mapping[str, str] = {
-        "User-Agent": "Unforgotten/0.1 (+https://github.com/iyesska/Unforgotten)",
+        "User-Agent": f"Unforgotten/{__version__} (+https://github.com/iyesska/Unforgotten)",
         "Accept": "text/html,application/json;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.5",
     }

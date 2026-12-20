@@ -67,6 +67,7 @@ def render_scan_table(
         table.add_column("Platform", style="bold")
         table.add_column("Category", no_wrap=True)
         table.add_column("Confidence", no_wrap=True)
+        table.add_column("Latency", no_wrap=True)
         table.add_column("Profile / Reason")
 
         visible = (
@@ -75,17 +76,20 @@ def render_scan_table(
             else [r for r in scan.results if r.status != MatchStatus.NOT_FOUND]
         )
         if not visible and not show_all:
+            # No notable matches; show a small sample so the user sees the scan ran.
             visible = scan.results[:10]
 
         for result in visible:
             detail = result.profile_url or result.reason or "-"
             if result.status != MatchStatus.FOUND and result.reason and result.profile_url:
                 detail = f"{result.profile_url} ({result.reason})"
+            latency = f"{result.elapsed_ms} ms" if result.elapsed_ms is not None else "-"
             table.add_row(
                 status_text(result.status),
                 result.provider_name,
                 result.category,
                 result.confidence.value,
+                latency,
                 detail,
             )
 
@@ -104,6 +108,7 @@ def render_scan_table(
                     Text(f"  [{result.status.value.upper()}] {result.provider_name}", style="bold")
                 )
                 console.print(f"    url:       {result.profile_url or '-'}")
+                console.print(f"    final_url: {result.final_url or '-'}")
                 console.print(f"    reason:    {result.reason or '-'}")
                 console.print(f"    evidence:  {result.evidence or '-'}")
                 console.print(
@@ -113,6 +118,7 @@ def render_scan_table(
                     f"    latency:   {result.elapsed_ms if result.elapsed_ms is not None else '-'} ms"
                 )
                 console.print(f"    method:    {result.method.value}")
+                console.print(f"    cache:     {'hit' if result.from_cache else 'miss'}")
                 console.print(f"    checked:   {result.checked_at}")
             console.print()
         console.print()
@@ -121,12 +127,28 @@ def render_scan_table(
 def render_summary(
     console: Console, investigation: Investigation, summary: dict[str, object]
 ) -> None:
+    status_counts = summary.get("status_counts", {}) if isinstance(summary, dict) else {}
+    confidence = summary.get("found_by_confidence", {}) if isinstance(summary, dict) else {}
+    categories = summary.get("found_by_category", {}) if isinstance(summary, dict) else {}
     lines = [
         f"Investigation: {investigation.id}",
         f"Duration:      {investigation.duration_ms or 0} ms",
         f"Checks:        {summary.get('total_checks', 0)}",
         f"Matches:       {summary.get('total_found', 0)}",
     ]
+    if isinstance(status_counts, dict) and status_counts:
+        parts = [f"{k}={v}" for k, v in status_counts.items() if v]
+        if parts:
+            lines.append("Status mix:    " + "  ".join(parts))
+    if isinstance(confidence, dict) and confidence:
+        parts = [f"{k}={v}" for k, v in confidence.items() if v]
+        if parts:
+            lines.append("Confidence:    " + "  ".join(parts))
+    if isinstance(categories, dict) and categories:
+        top = sorted(categories.items(), key=lambda kv: (-int(kv[1]), str(kv[0])))[:5]
+        lines.append("Categories:    " + ", ".join(f"{k} ({v})" for k, v in top))
+    lines.append("")
+    lines.append("Note: username matches are not identity proof.")
     console.print(Panel("\n".join(lines), title="Summary", border_style="cyan"))
 
 
@@ -137,9 +159,10 @@ def render_platforms_table(console: Console, providers) -> None:
     table.add_column("Category", no_wrap=True)
     table.add_column("Method", no_wrap=True)
     table.add_column("URL")
+    table.add_column("Notes")
     for provider in providers:
         meta = provider.metadata
-        table.add_row(meta.id, meta.name, meta.category, meta.method.value, meta.site_url)
+        table.add_row(meta.id, meta.name, meta.category, meta.method.value, meta.site_url, meta.notes or "-")
     console.print(table)
 
 

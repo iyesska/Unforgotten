@@ -8,6 +8,7 @@ import yaml
 
 from unforgotten.config.paths import get_paths
 from unforgotten.core.errors import ConfigurationError
+from unforgotten.version import __version__
 
 
 @dataclass(slots=True)
@@ -19,6 +20,8 @@ class ScanDefaults:
     follow_redirects: bool = True
     include_nsfw: bool = False
     max_platforms: int | None = None
+    proxy: str | None = None
+    user_agent: str = f"Unforgotten/{__version__} (+https://github.com/iyesska/Unforgotten)"
 
 
 @dataclass(slots=True)

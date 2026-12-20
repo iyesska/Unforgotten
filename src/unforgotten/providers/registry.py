@@ -14,13 +14,16 @@ from unforgotten.providers.catalog import (
     HackerNewsProvider,
     HackerOneProvider,
     HashnodeProvider,
+    HuggingFaceProvider,
     KaggleProvider,
     KeybaseProvider,
     LaunchpadProvider,
     LichessProvider,
+    MastodonProvider,
     MediumProvider,
     NpmProvider,
     PackagistProvider,
+    PinterestProvider,
     ProductHuntProvider,
     PyPIProvider,
     RedditProvider,
@@ -29,7 +32,9 @@ from unforgotten.providers.catalog import (
     RubyGemsProvider,
     ScratchProvider,
     SourceForgeProvider,
+    SourceHutProvider,
     SubstackProvider,
+    TelegramProvider,
     WikipediaProvider,
 )
 
@@ -47,8 +52,11 @@ def builtin_providers() -> list[Provider]:
         DockerHubProvider(),
         LaunchpadProvider(),
         SourceForgeProvider(),
+        SourceHutProvider(),
         HackerNewsProvider(),
         RedditProvider(),
+        MastodonProvider(),
+        TelegramProvider(),
         KeybaseProvider(),
         WikipediaProvider(),
         KaggleProvider(),
@@ -65,6 +73,8 @@ def builtin_providers() -> list[Provider]:
         LichessProvider(),
         ReplitProvider(),
         RobloxProvider(),
+        HuggingFaceProvider(),
+        PinterestProvider(),
     ]
 
 

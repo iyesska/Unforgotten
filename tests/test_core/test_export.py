@@ -58,9 +58,13 @@ def test_export_json(tmp_path):
 def test_export_csv_html_txt(tmp_path):
     engine = ExportEngine()
     inv = _investigation()
+    inv.scans[0].results[0].final_url = "https://github.com/alice"
     csv_path = engine.export(inv, output=tmp_path / "r.csv", fmt="csv")
     html_path = engine.export(inv, output=tmp_path / "r.html", fmt="html")
     txt_path = engine.export(inv, output=tmp_path / "r.txt", fmt="txt")
-    assert "github" in csv_path.read_text(encoding="utf-8").lower()
+    csv_text = csv_path.read_text(encoding="utf-8").lower()
+    assert "github" in csv_text
+    assert "final_url" in csv_text
+    assert "https://github.com/alice" in csv_text
     assert "<html" in html_path.read_text(encoding="utf-8").lower()
     assert "UNFORGOTTEN INVESTIGATION REPORT" in txt_path.read_text(encoding="utf-8")

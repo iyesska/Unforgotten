@@ -34,11 +34,17 @@ class UnforgottenApp:
         *,
         platforms: list[str] | None = None,
         categories: list[str] | None = None,
+        exclude_platforms: list[str] | None = None,
+        exclude_categories: list[str] | None = None,
         timeout: float | None = None,
         concurrency: int | None = None,
         retries: int | None = None,
         include_nsfw: bool | None = None,
+        proxy: str | None = None,
+        user_agent: str | None = None,
+        max_platforms: int | None = None,
         no_cache: bool = False,
+        save_history: bool = True,
         only_found: bool = False,
         status: str | None = None,
         min_confidence: str | None = None,
@@ -53,6 +59,10 @@ class UnforgottenApp:
             options.retries = retries
         if include_nsfw is not None:
             options.include_nsfw = include_nsfw
+        if proxy is not None:
+            options.proxy = proxy
+        if user_agent is not None:
+            options.user_agent = user_agent
         options.use_cache = self.config.cache.enabled and not no_cache
         options.cache_ttl_seconds = self.config.cache.ttl_seconds
 
@@ -67,6 +77,19 @@ class UnforgottenApp:
         if categories:
             wanted_categories = {c.lower() for c in categories}
             selected = [p for p in selected if p.metadata.category.lower() in wanted_categories]
+        if exclude_platforms:
+            blocked = {p.lower() for p in exclude_platforms}
+            selected = [
+                p
+                for p in selected
+                if p.metadata.id.lower() not in blocked and p.metadata.name.lower() not in blocked
+            ]
+        if exclude_categories:
+            blocked_categories = {c.lower() for c in exclude_categories}
+            selected = [p for p in selected if p.metadata.category.lower() not in blocked_categories]
+        limit = max_platforms if max_platforms is not None else self.config.scan.max_platforms
+        if limit is not None and limit > 0:
+            selected = selected[:limit]
 
         seen: set[str] = set()
         providers = []
@@ -122,6 +145,7 @@ class UnforgottenApp:
         investigation.finished_at = finished.isoformat()
         investigation.duration_ms = int((finished - started).total_seconds() * 1000)
 
-        self.history.save(investigation)
+        if save_history:
+            self.history.save(investigation)
         summary = summarize_investigation(investigation)
         return investigation, summary

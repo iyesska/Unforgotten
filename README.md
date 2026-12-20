@@ -8,16 +8,16 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 
 ## Features
 
-- Async username scans across multiple platforms
-- Single or multiple username checks
-- File input (`--file usernames.txt`)
-- Concurrent requests with timeout/retry controls
-- Result classification (`found`, `not_found`, `unknown`, `error`, `invalid`)
-- Confidence scoring and evidence-based output
-- Local cache (SQLite) for faster repeated checks
-- Investigation history (SQLite)
-- Report export: JSON, CSV, TXT, HTML
-- Platform catalog with categories and metadata
+- Async username scans across multiple platforms (httpx + asyncio)
+- Single or multiple username checks, including file input (`--file usernames.txt`)
+- Concurrency / timeout / retry controls
+- Evidence-based results: `found`, `not_found`, `unknown`, `error`, `invalid` + confidence + reason
+- Anti-bot challenge detection (marked as `unknown`, not false `found`)
+- Filters: platform/category include & exclude, max platform cap, status/confidence filters
+- Multiple output modes: rich table, `--exploded` evidence view, `--quiet`, `--json`
+- Export reports: JSON, CSV, TXT, HTML
+- Local SQLite cache + investigation history
+- Configurable defaults (config file) + proxy / custom User-Agent support
 - Cross-platform paths/config (Windows, Linux, macOS)
 - Colorized terminal UI with plain fallback (`--no-color`)
 
@@ -109,12 +109,28 @@ unforgotten scan alice --all
 unforgotten scan alice --all --exploded
 ```
 
+### Machine-readable / script-friendly output
+
+```bash
+unforgotten --no-color scan alice --platform github --platform reddit --json
+unforgotten --no-color scan alice --quiet
+```
+
+### Proxy / custom User-Agent / exclusions
+
+```bash
+unforgotten scan alice --proxy http://127.0.0.1:8080
+unforgotten scan alice --user-agent "my-research-client/1.0"
+unforgotten scan alice --exclude-category gaming --max-platforms 20
+```
+
 ### History
 
 ```bash
 unforgotten history
 unforgotten history --limit 10
 unforgotten history --show <investigation_id>
+unforgotten history clear --yes
 ```
 
 ### Export a previous investigation
@@ -132,39 +148,54 @@ unforgotten config init
 unforgotten config show
 ```
 
+### Cache
+
+```bash
+unforgotten cache path
+unforgotten cache clear
+```
+
 Config is stored in an OS-appropriate user config directory (via `platformdirs`).
 
 ## CLI options (scan)
 
 - `--file, -f`: load usernames from file
-- `--platform, -p`: limit to platform id/name (repeatable)
-- `--category, -c`: limit to category (repeatable)
+- `--platform, -p`: include platform id/name (repeatable)
+- `--category, -c`: include category (repeatable)
+- `--exclude-platform` / `--exclude-category`: exclude filters (repeatable)
+- `--max-platforms`: cap number of platforms after filters
 - `--timeout`: request timeout (seconds)
 - `--concurrency`: max concurrent requests
 - `--retries`: retry count for transient failures
+- `--proxy`: HTTP/HTTPS proxy
+- `--user-agent`: custom User-Agent
 - `--include-nsfw`: include NSFW providers (when present)
 - `--no-cache`: bypass local cache
+- `--no-history`: do not persist the scan in history
 - `--found-only`: show only found matches
 - `--all`: show all statuses
 - `--status`: filter by status
 - `--min-confidence`: `low|medium|high`
-- `--export` / `--format`: export report
-- `--no-banner`: hide banner
-- `--animate`: short terminal banner reveal animation (TTY only)
+- `--export` / `--format`: export report (`--only-found-export` supported)
+- `--no-banner` / `--animate`: banner controls
+- `--no-progress`: disable progress bar
+- `--exploded`: expanded evidence per result
+- `--quiet`: print only found URLs
+- `--json`: machine-readable JSON output
 
 ## Output and evidence
 
 Each result includes:
 
 - platform / category
-- status
-- confidence
-- profile URL (when found)
+- status and confidence
+- profile URL (when found) and final URL
 - reason/evidence
 - HTTP status and latency
+- method and cache hit/miss
 - timestamp
 
-This makes it easier to review why a result was classified as found/unknown/error.
+This makes it easier to review why a result was classified as found/unknown/error instead of trusting a bare yes/no.
 
 ## Architecture
 
@@ -194,15 +225,19 @@ Each platform provider defines:
 
 Adding a platform is done by creating/registering a provider class without changing the scan engine.
 
-## Built-in platforms (initial set)
+## Built-in platforms
 
-Unforgotten ships with a curated starter set of public platforms across categories such as development, social, blogging, gaming, news, and knowledge (e.g. GitHub, GitLab, Reddit, Wikipedia, PyPI, npm, crates.io, Lichess, Chess.com, etc.). Use:
+Unforgotten ships with a curated built-in provider catalog (development, social, blogging, gaming, news, knowledge, data, security, tech, education). The catalog favors reliable public endpoints and conservative detection rules.
+
+Use:
 
 ```bash
 unforgotten platforms list
+unforgotten platforms categories
+unforgotten platforms info github
 ```
 
-to see the exact list available in your installed version.
+to inspect the exact platforms available in your installed version.
 
 ## Development
 

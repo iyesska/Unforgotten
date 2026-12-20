@@ -100,4 +100,5 @@ class CacheStore:
             checked_at=payload.get("checked_at", datetime.now(timezone.utc).isoformat()),
             from_cache=False,
             error=payload.get("error"),
+            final_url=payload.get("final_url"),
         )

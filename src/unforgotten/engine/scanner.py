@@ -14,10 +14,12 @@ from unforgotten.core.contracts import Provider
 from unforgotten.core.models import Confidence, MatchStatus, ProbeOutcome, ScanResult
 from unforgotten.storage.cache import CacheStore
 from unforgotten.utils.logging import get_logger
+from unforgotten.version import __version__
 
 logger = get_logger(__name__)
 
 ProgressCallback = Callable[[int, int, ScanResult], None]
+DEFAULT_USER_AGENT = f"Unforgotten/{__version__} (+https://github.com/iyesska/Unforgotten)"
 
 
 @dataclass(slots=True)
@@ -29,6 +31,8 @@ class ScanOptions:
     include_nsfw: bool = False
     use_cache: bool = True
     cache_ttl_seconds: int = 900
+    proxy: str | None = None
+    user_agent: str = DEFAULT_USER_AGENT
 
     @classmethod
     def from_defaults(cls, defaults: ScanDefaults) -> ScanOptions:
@@ -38,6 +42,8 @@ class ScanOptions:
             retries=defaults.retries,
             verify_tls=defaults.verify_tls,
             include_nsfw=defaults.include_nsfw,
+            proxy=getattr(defaults, "proxy", None),
+            user_agent=getattr(defaults, "user_agent", DEFAULT_USER_AGENT),
         )
 
 
@@ -67,13 +73,17 @@ class SearchEngine:
         completed = 0
         results: list[ScanResult] = []
 
-        async with httpx.AsyncClient(
-            timeout=timeout,
-            limits=limits,
-            follow_redirects=True,
-            verify=self.options.verify_tls,
-            http2=False,
-        ) as client:
+        client_kwargs: dict[str, Any] = {
+            "timeout": timeout,
+            "limits": limits,
+            "follow_redirects": True,
+            "verify": self.options.verify_tls,
+            "http2": False,
+        }
+        if self.options.proxy:
+            client_kwargs["proxy"] = self.options.proxy
+
+        async with httpx.AsyncClient(**client_kwargs) as client:
             tasks = [
                 asyncio.create_task(self._scan_one(client, semaphore, provider, username))
                 for username in usernames
@@ -139,6 +149,18 @@ class SearchEngine:
 
         try:
             request = provider.build_request(normalized)
+            headers = dict(request.headers)
+            if self.options.user_agent:
+                headers["User-Agent"] = self.options.user_agent
+            request = type(request)(
+                url=request.url,
+                method=request.method,
+                headers=headers,
+                params=request.params,
+                json_body=request.json_body,
+                data=request.data,
+                allow_redirects=request.allow_redirects,
+            )
         except Exception as exc:  # noqa: BLE001 - provider isolation
             logger.debug("provider build_request failed for %s: %s", meta.id, exc)
             outcome = ProbeOutcome(
@@ -237,6 +259,7 @@ class SearchEngine:
             elapsed_ms=elapsed_ms,
             error=last_error,
         )
+        result.final_url = str(response.url)
 
         if self.cache and self.options.use_cache and result.status != MatchStatus.ERROR:
             self.cache.set(cache_key, result, ttl_seconds=self.options.cache_ttl_seconds)
@@ -268,4 +291,5 @@ class SearchEngine:
             http_status=http_status,
             elapsed_ms=elapsed_ms,
             error=error,
+            final_url=None,
         )

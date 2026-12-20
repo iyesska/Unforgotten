@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rich.progress import (
     BarColumn,
@@ -34,6 +35,9 @@ from unforgotten.core.validation import read_usernames_file, validate_usernames
 from unforgotten.export.engine import ExportEngine
 from unforgotten.utils.logging import configure_logging
 from unforgotten.version import __version__
+
+if TYPE_CHECKING:
+    from unforgotten.core.models import Investigation
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -92,6 +96,26 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument(
         "--exploded", action="store_true", help="Show expanded evidence view for each result."
     )
+    scan.add_argument(
+        "--exclude-platform",
+        action="append",
+        default=[],
+        help="Exclude a platform id/name. Repeatable.",
+    )
+    scan.add_argument(
+        "--exclude-category",
+        action="append",
+        default=[],
+        help="Exclude a category. Repeatable.",
+    )
+    scan.add_argument("--max-platforms", type=int, default=None, help="Limit number of platforms scanned (after filters).")
+    scan.add_argument("--proxy", default=None, help="HTTP/HTTPS proxy URL (e.g. http://127.0.0.1:8080).")
+    scan.add_argument("--user-agent", default=None, help="Custom User-Agent header.")
+    scan.add_argument("--no-history", action="store_true", help="Do not save this scan to investigation history.")
+    scan.add_argument("--no-progress", action="store_true", help="Disable progress bar.")
+    scan.add_argument("--quiet", action="store_true", help="Print only found profile URLs (one per line).")
+    scan.add_argument("--json", action="store_true", help="Print full scan result as JSON to stdout.")
+    scan.add_argument("--only-found-export", action="store_true", help="When exporting, include only found results.")
 
     platforms = sub.add_parser("platforms", help="Platform catalog commands.")
     platforms_sub = platforms.add_subparsers(dest="platforms_command", required=True)
@@ -102,10 +126,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     platforms_info = platforms_sub.add_parser("info", help="Show details for one platform.")
     platforms_info.add_argument("name", help="Platform id or name.")
+    platforms_sub.add_parser("categories", help="List available platform categories.")
 
     history = sub.add_parser("history", help="Show investigation history.")
+    history_sub = history.add_subparsers(dest="history_command")
     history.add_argument("--limit", type=int, default=20, help="Number of investigations to show.")
     history.add_argument("--show", help="Show a specific investigation by id.")
+    history_clear = history_sub.add_parser("clear", help="Delete all saved investigations.")
+    history_clear.add_argument("--yes", action="store_true", help="Confirm deletion.")
 
     report = sub.add_parser("report", help="Export a saved investigation.")
     report_sub = report.add_subparsers(dest="report_command", required=True)
@@ -125,6 +153,11 @@ def build_parser() -> argparse.ArgumentParser:
     config_sub.add_parser("show", help="Show effective configuration.")
     config_sub.add_parser("path", help="Show config file path.")
     config_sub.add_parser("init", help="Create config file with defaults.")
+
+    cache = sub.add_parser("cache", help="Cache management commands.")
+    cache_sub = cache.add_subparsers(dest="cache_command", required=True)
+    cache_sub.add_parser("path", help="Show cache database path.")
+    cache_sub.add_parser("clear", help="Clear cached scan results.")
 
     return parser
 
@@ -149,7 +182,9 @@ def _load_usernames(args: argparse.Namespace) -> list[str]:
 
 def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
     usernames = _load_usernames(args)
-    if not args.no_banner:
+    quiet = bool(getattr(args, "quiet", False))
+    as_json = bool(getattr(args, "json", False))
+    if not args.no_banner and not quiet and not as_json:
         render_banner(
             console,
             animate=bool(getattr(args, "animate", False)),
@@ -168,7 +203,16 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
     if args.category:
         wanted_categories = {c.lower() for c in args.category}
         providers = [p for p in providers if p.metadata.category.lower() in wanted_categories]
+    if args.exclude_platform:
+        blocked = {p.lower() for p in args.exclude_platform}
+        providers = [p for p in providers if p.metadata.id.lower() not in blocked and p.metadata.name.lower() not in blocked]
+    if args.exclude_category:
+        blocked_categories = {c.lower() for c in args.exclude_category}
+        providers = [p for p in providers if p.metadata.category.lower() not in blocked_categories]
+    if args.max_platforms is not None and args.max_platforms > 0:
+        providers = providers[: args.max_platforms]
     total = len(usernames) * max(1, len(providers))
+    disable_progress = bool(args.no_progress) or quiet or as_json or (not console.is_terminal)
     progress = Progress(
         SpinnerColumn(style="cyan"),
         TextColumn("[progress.description]{task.description}"),
@@ -177,7 +221,7 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
         TimeElapsedColumn(),
         console=console,
         transient=False,
-        disable=not console.is_terminal,
+        disable=disable_progress,
     )
 
     task_id = None
@@ -196,11 +240,17 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             usernames,
             platforms=args.platform or None,
             categories=args.category or None,
+            exclude_platforms=args.exclude_platform or None,
+            exclude_categories=args.exclude_category or None,
             timeout=args.timeout,
             concurrency=args.concurrency,
             retries=args.retries,
             include_nsfw=args.include_nsfw,
+            proxy=args.proxy,
+            user_agent=args.user_agent,
+            max_platforms=args.max_platforms,
             no_cache=args.no_cache,
+            save_history=not args.no_history,
             only_found=args.found_only,
             status=args.status,
             min_confidence=args.min_confidence,
@@ -208,15 +258,53 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
         )
         progress.update(task_id, completed=total, total=total)
 
-    render_scan_table(
-        console, investigation, show_all=args.all, exploded=bool(getattr(args, "exploded", False))
-    )
-    render_summary(console, investigation, summary)
+    if as_json:
+        import json
+
+        payload = {"investigation": investigation.to_dict(), "summary": summary}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    elif quiet:
+        for scan in investigation.scans:
+            for result in scan.results:
+                if result.status.value == "found" and result.profile_url:
+                    print(result.profile_url)
+    else:
+        render_scan_table(
+            console,
+            investigation,
+            show_all=args.all,
+            exploded=bool(getattr(args, "exploded", False)),
+        )
+        render_summary(console, investigation, summary)
 
     if args.export:
         fmt = _resolve_format(args.export, args.format)
-        out = ExportEngine().export(investigation, output=args.export, fmt=fmt)
-        render_notice(console, f"Report exported: {out}")
+        export_investigation = investigation
+        if args.only_found_export and not args.found_only:
+            from unforgotten.core.models import Investigation, MatchStatus, UsernameScan
+
+            filtered_scans = []
+            for scan in investigation.scans:
+                filtered_scans.append(
+                    UsernameScan(
+                        username=scan.username,
+                        results=[r for r in scan.results if r.status == MatchStatus.FOUND],
+                    )
+                )
+            export_investigation = Investigation(
+                id=investigation.id,
+                usernames=list(investigation.usernames),
+                started_at=investigation.started_at,
+                finished_at=investigation.finished_at,
+                duration_ms=investigation.duration_ms,
+                scans=filtered_scans,
+                requested_platforms=list(investigation.requested_platforms),
+                requested_categories=list(investigation.requested_categories),
+                options=dict(investigation.options),
+            )
+        out = ExportEngine().export(export_investigation, output=args.export, fmt=fmt)
+        if not quiet and not as_json:
+            render_notice(console, f"Report exported: {out}")
     return 0
 
 
@@ -225,6 +313,12 @@ def _handle_platforms(args: argparse.Namespace, app: UnforgottenApp, console) ->
         providers = app.list_platforms(category=args.category, include_nsfw=args.include_nsfw)
         render_platforms_table(console, providers)
         console.print(f"Total: {len(providers)}")
+        return 0
+    if args.platforms_command == "categories":
+        categories = app.registry.categories()
+        for category in categories:
+            console.print(f"- {category}")
+        console.print(f"Total: {len(categories)}")
         return 0
     if args.platforms_command == "info":
         needle = args.name.strip().lower()
@@ -249,74 +343,7 @@ def _handle_platforms(args: argparse.Namespace, app: UnforgottenApp, console) ->
     raise ValidationError("Unknown platforms command.")
 
 
-def _handle_history(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
-    if args.show:
-        record = app.history.get(args.show)
-        if record is None:
-            raise ValidationError(f"Investigation not found: {args.show}")
-        from unforgotten.core.models import (
-            Confidence,
-            Investigation,
-            MatchStatus,
-            QueryMethod,
-            ScanResult,
-            UsernameScan,
-        )
-
-        investigation = Investigation(
-            id=record["id"],
-            usernames=record["usernames"],
-            started_at=record["started_at"],
-            finished_at=record.get("finished_at"),
-            duration_ms=record.get("duration_ms"),
-            options=record.get("options", {}),
-        )
-        for scan in record.get("scans", []):
-            results = []
-            for item in scan.get("results", []):
-                results.append(
-                    ScanResult(
-                        username=item["username"],
-                        provider_id=item["provider_id"],
-                        provider_name=item["provider_name"],
-                        category=item["category"],
-                        site_url=item["site_url"],
-                        profile_url=item.get("profile_url"),
-                        status=MatchStatus(item["status"]),
-                        confidence=Confidence(item["confidence"]),
-                        reason=item.get("reason", ""),
-                        evidence=item.get("evidence", ""),
-                        method=QueryMethod(item["method"]),
-                        http_status=item.get("http_status"),
-                        elapsed_ms=item.get("elapsed_ms"),
-                        checked_at=item.get("checked_at", investigation.started_at),
-                        from_cache=bool(item.get("from_cache", False)),
-                        error=item.get("error"),
-                    )
-                )
-            investigation.scans.append(UsernameScan(username=scan["username"], results=results))
-        from unforgotten.intelligence.analysis import summarize_investigation
-
-        render_scan_table(console, investigation, show_all=True)
-        render_summary(console, investigation, summarize_investigation(investigation))
-        return 0
-
-    items = app.history.list(limit=args.limit)
-    if not items:
-        render_notice(console, "No investigations found yet.")
-        return 0
-    render_history_table(console, items)
-    return 0
-
-
-def _handle_report(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
-    if args.report_command != "export":
-        raise ValidationError("Unknown report command.")
-    record = (
-        app.history.get(args.investigation_id) if args.investigation_id else app.history.latest()
-    )
-    if record is None:
-        raise ValidationError("No investigation found to export.")
+def _investigation_from_record(record: dict) -> Investigation:
     from unforgotten.core.models import (
         Confidence,
         Investigation,
@@ -328,7 +355,7 @@ def _handle_report(args: argparse.Namespace, app: UnforgottenApp, console) -> in
 
     investigation = Investigation(
         id=record["id"],
-        usernames=record["usernames"],
+        usernames=record.get("usernames", []),
         started_at=record["started_at"],
         finished_at=record.get("finished_at"),
         duration_ms=record.get("duration_ms"),
@@ -355,9 +382,48 @@ def _handle_report(args: argparse.Namespace, app: UnforgottenApp, console) -> in
                     checked_at=item.get("checked_at", investigation.started_at),
                     from_cache=bool(item.get("from_cache", False)),
                     error=item.get("error"),
+                    final_url=item.get("final_url"),
                 )
             )
         investigation.scans.append(UsernameScan(username=scan["username"], results=results))
+    return investigation
+
+
+def _handle_history(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
+    if getattr(args, "history_command", None) == "clear":
+        if not args.yes:
+            raise ValidationError("Refusing to clear history without --yes.")
+        removed = app.history.clear()
+        render_notice(console, f"History cleared ({removed} investigations).")
+        return 0
+    if args.show:
+        record = app.history.get(args.show)
+        if record is None:
+            raise ValidationError(f"Investigation not found: {args.show}")
+        investigation = _investigation_from_record(record)
+        from unforgotten.intelligence.analysis import summarize_investigation
+
+        render_scan_table(console, investigation, show_all=True)
+        render_summary(console, investigation, summarize_investigation(investigation))
+        return 0
+
+    items = app.history.list(limit=args.limit)
+    if not items:
+        render_notice(console, "No investigations found yet.")
+        return 0
+    render_history_table(console, items)
+    return 0
+
+
+def _handle_report(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
+    if args.report_command != "export":
+        raise ValidationError("Unknown report command.")
+    record = (
+        app.history.get(args.investigation_id) if args.investigation_id else app.history.latest()
+    )
+    if record is None:
+        raise ValidationError("No investigation found to export.")
+    investigation = _investigation_from_record(record)
 
     fmt = _resolve_format(args.output, args.format)
     out = ExportEngine().export(investigation, output=args.output, fmt=fmt)
@@ -384,6 +450,17 @@ def _handle_config(args: argparse.Namespace, console) -> int:
     raise ValidationError("Unknown config command.")
 
 
+def _handle_cache(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
+    if args.cache_command == "path":
+        console.print(str(get_paths().cache_db))
+        return 0
+    if args.cache_command == "clear":
+        removed = app.cache.clear()
+        render_notice(console, f"Cache cleared ({removed} entries).")
+        return 0
+    raise ValidationError("Unknown cache command.")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -402,6 +479,8 @@ def main(argv: list[str] | None = None) -> int:
             return _handle_report(args, app, console)
         if args.command == "config":
             return _handle_config(args, console)
+        if args.command == "cache":
+            return _handle_cache(args, app, console)
         parser.print_help()
         return 2
     except KeyboardInterrupt:
