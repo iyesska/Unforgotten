@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+
+from unforgotten.cli.animation import BANNER_LINES, render_banner_lines
+from unforgotten.core.models import Investigation, MatchStatus
+from unforgotten.version import __version__
+
+BANNER = "\n" + "\n".join(BANNER_LINES) + "\n"
+
+
+STATUS_STYLES = {
+    MatchStatus.FOUND: "bold green",
+    MatchStatus.NOT_FOUND: "dim",
+    MatchStatus.UNKNOWN: "yellow",
+    MatchStatus.ERROR: "red",
+    MatchStatus.INVALID: "magenta",
+}
+
+STATUS_LABELS = {
+    MatchStatus.FOUND: "FOUND",
+    MatchStatus.NOT_FOUND: "NOT FOUND",
+    MatchStatus.UNKNOWN: "UNKNOWN",
+    MatchStatus.ERROR: "ERROR",
+    MatchStatus.INVALID: "INVALID",
+}
+
+
+def get_console(*, no_color: bool = False) -> Console:
+    return Console(no_color=no_color, highlight=False, soft_wrap=False)
+
+
+def render_banner(console: Console, *, animate: bool = False, no_color: bool = False) -> None:
+    rendered = render_banner_lines(animate=animate, no_color=no_color)
+    if rendered:
+        banner_text = Text("\n".join(rendered), style="cyan")
+        console.print(banner_text)
+    subtitle = Text(f"Unforgotten v{__version__}  |  Public username reconnaissance", style="dim")
+    console.print(subtitle)
+    console.print(Text("Trace public footprints. Keep results evidence-based.", style="dim"))
+    console.print()
+
+
+def status_text(status: MatchStatus) -> Text:
+    return Text(STATUS_LABELS[status], style=STATUS_STYLES[status])
+
+
+def render_scan_table(
+    console: Console,
+    investigation: Investigation,
+    *,
+    show_all: bool = False,
+    exploded: bool = False,
+) -> None:
+    for scan in investigation.scans:
+        table = Table(
+            title=f"Username: {scan.username}",
+            title_style="bold",
+            header_style="bold",
+            expand=True,
+            show_lines=False,
+        )
+        table.add_column("Status", no_wrap=True)
+        table.add_column("Platform", style="bold")
+        table.add_column("Category", no_wrap=True)
+        table.add_column("Confidence", no_wrap=True)
+        table.add_column("Profile / Reason")
+
+        visible = (
+            scan.results
+            if show_all
+            else [r for r in scan.results if r.status != MatchStatus.NOT_FOUND]
+        )
+        if not visible and not show_all:
+            visible = scan.results[:10]
+
+        for result in visible:
+            detail = result.profile_url or result.reason or "-"
+            if result.status != MatchStatus.FOUND and result.reason and result.profile_url:
+                detail = f"{result.profile_url} ({result.reason})"
+            table.add_row(
+                status_text(result.status),
+                result.provider_name,
+                result.category,
+                result.confidence.value,
+                detail,
+            )
+
+        console.print(table)
+        counts = scan.counts
+        summary = (
+            f"found={counts['found']}  not_found={counts['not_found']}  "
+            f"unknown={counts['unknown']}  error={counts['error']}  invalid={counts['invalid']}"
+        )
+        console.print(Text(summary, style="dim"))
+
+        if exploded:
+            console.print(Text("  Evidence details (exploded view)", style="bold cyan"))
+            for result in visible:
+                console.print(
+                    Text(f"  [{result.status.value.upper()}] {result.provider_name}", style="bold")
+                )
+                console.print(f"    url:       {result.profile_url or '-'}")
+                console.print(f"    reason:    {result.reason or '-'}")
+                console.print(f"    evidence:  {result.evidence or '-'}")
+                console.print(
+                    f"    http:      {result.http_status if result.http_status is not None else '-'}"
+                )
+                console.print(
+                    f"    latency:   {result.elapsed_ms if result.elapsed_ms is not None else '-'} ms"
+                )
+                console.print(f"    method:    {result.method.value}")
+                console.print(f"    checked:   {result.checked_at}")
+            console.print()
+        console.print()
+
+
+def render_summary(
+    console: Console, investigation: Investigation, summary: dict[str, object]
+) -> None:
+    lines = [
+        f"Investigation: {investigation.id}",
+        f"Duration:      {investigation.duration_ms or 0} ms",
+        f"Checks:        {summary.get('total_checks', 0)}",
+        f"Matches:       {summary.get('total_found', 0)}",
+    ]
+    console.print(Panel("\n".join(lines), title="Summary", border_style="cyan"))
+
+
+def render_platforms_table(console: Console, providers) -> None:
+    table = Table(title="Available platforms", header_style="bold", expand=True)
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Name", style="bold")
+    table.add_column("Category", no_wrap=True)
+    table.add_column("Method", no_wrap=True)
+    table.add_column("URL")
+    for provider in providers:
+        meta = provider.metadata
+        table.add_row(meta.id, meta.name, meta.category, meta.method.value, meta.site_url)
+    console.print(table)
+
+
+def render_history_table(console: Console, items: list[dict]) -> None:
+    table = Table(title="Investigation history", header_style="bold", expand=True)
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Started", no_wrap=True)
+    table.add_column("Usernames")
+    table.add_column("Found", no_wrap=True)
+    table.add_column("Checks", no_wrap=True)
+    table.add_column("Duration", no_wrap=True)
+    for item in items:
+        summary = item.get("summary", {}) if isinstance(item, dict) else {}
+        usernames = ", ".join(item.get("usernames", [])) if isinstance(item, dict) else ""
+        table.add_row(
+            str(item.get("id", "")),
+            str(item.get("started_at", "")),
+            usernames,
+            str(summary.get("found", 0)),
+            str(summary.get("total_results", 0)),
+            f"{item.get('duration_ms', 0)} ms",
+        )
+    console.print(table)
+
+
+def render_error(console: Console, message: str) -> None:
+    console.print(Text(f"Error: {message}", style="bold red"))
+
+
+def render_notice(console: Console, message: str) -> None:
+    console.print(Text(message, style="cyan"))

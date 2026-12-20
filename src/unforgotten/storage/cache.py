@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from unforgotten.config.paths import get_paths
+from unforgotten.core.models import Confidence, MatchStatus, QueryMethod, ScanResult
+from unforgotten.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class CacheStore:
+    """SQLite-backed cache for scan results."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or get_paths().cache_db
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._ensure()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _ensure(self) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS scan_cache (
+                    cache_key TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_scan_cache_expires ON scan_cache(expires_at)"
+            )
+
+    def get(self, key: str) -> ScanResult | None:
+        now = datetime.now(timezone.utc)
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT payload, expires_at FROM scan_cache WHERE cache_key = ?",
+                (key,),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                expires_at = datetime.fromisoformat(row["expires_at"])
+            except ValueError:
+                conn.execute("DELETE FROM scan_cache WHERE cache_key = ?", (key,))
+                return None
+            if expires_at <= now:
+                conn.execute("DELETE FROM scan_cache WHERE cache_key = ?", (key,))
+                return None
+            try:
+                payload = __import__("json").loads(row["payload"])
+            except ValueError:
+                conn.execute("DELETE FROM scan_cache WHERE cache_key = ?", (key,))
+                return None
+        return self._decode(payload)
+
+    def set(self, key: str, result: ScanResult, *, ttl_seconds: int) -> None:
+        expires_at = datetime.now(timezone.utc) + timedelta(seconds=max(1, ttl_seconds))
+        payload = __import__("json").dumps(result.to_dict(), ensure_ascii=False)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO scan_cache(cache_key, payload, expires_at)
+                VALUES(?, ?, ?)
+                ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload, expires_at=excluded.expires_at
+                """,
+                (key, payload, expires_at.isoformat()),
+            )
+
+    def clear(self) -> int:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM scan_cache")
+            return int(cur.rowcount or 0)
+
+    @staticmethod
+    def _decode(payload: dict) -> ScanResult:
+        return ScanResult(
+            username=payload["username"],
+            provider_id=payload["provider_id"],
+            provider_name=payload["provider_name"],
+            category=payload["category"],
+            site_url=payload["site_url"],
+            profile_url=payload.get("profile_url"),
+            status=MatchStatus(payload["status"]),
+            confidence=Confidence(payload["confidence"]),
+            reason=payload.get("reason", ""),
+            evidence=payload.get("evidence", ""),
+            method=QueryMethod(payload["method"]),
+            http_status=payload.get("http_status"),
+            elapsed_ms=payload.get("elapsed_ms"),
+            checked_at=payload.get("checked_at", datetime.now(timezone.utc).isoformat()),
+            from_cache=False,
+            error=payload.get("error"),
+        )
