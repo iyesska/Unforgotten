@@ -34,3 +34,65 @@ def test_cli_platforms_categories(capsys):
     assert code == 0
     assert "development" in out.lower()
     assert "Total:" in out
+
+
+def test_cli_scan_json_no_history(monkeypatch, capsys):
+    from unforgotten.core.app import UnforgottenApp
+    from unforgotten.core.models import (
+        Confidence,
+        Investigation,
+        MatchStatus,
+        QueryMethod,
+        ScanResult,
+        UsernameScan,
+    )
+
+    def fake_scan(self, usernames, **kwargs):
+        assert kwargs.get("save_history") is False
+        inv = Investigation(id="inv_test", usernames=usernames, started_at="2026-01-01T00:00:00+00:00")
+        inv.scans.append(
+            UsernameScan(
+                username=usernames[0],
+                results=[
+                    ScanResult(
+                        username=usernames[0],
+                        provider_id="github",
+                        provider_name="GitHub",
+                        category="development",
+                        site_url="https://github.com",
+                        profile_url=f"https://github.com/{usernames[0]}",
+                        status=MatchStatus.FOUND,
+                        confidence=Confidence.HIGH,
+                        reason="mock",
+                        evidence="",
+                        method=QueryMethod.JSON_MARKERS,
+                        http_status=200,
+                        elapsed_ms=10,
+                    )
+                ],
+            )
+        )
+        return inv, {"total_found": 1, "total_checks": 1, "status_counts": {"found": 1}}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    code = main(["--no-color", "scan", "alice", "--json", "--no-history", "--no-banner"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert '"investigation"' in out
+    assert '"total_found": 1' in out
+
+
+def test_cli_scan_animate_flag_no_tty(monkeypatch, capsys):
+    # --animate should be accepted and must not crash when not a TTY.
+    from unforgotten.core.app import UnforgottenApp
+    from unforgotten.core.models import Investigation, UsernameScan
+
+    def fake_scan(self, usernames, **kwargs):
+        inv = Investigation(id="inv_test2", usernames=usernames, started_at="2026-01-01T00:00:00+00:00")
+        inv.scans.append(UsernameScan(username=usernames[0], results=[]))
+        return inv, {"total_found": 0, "total_checks": 0, "status_counts": {}}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    code = main(["--no-color", "scan", "alice", "--animate", "--no-history", "--no-banner"])
+    _ = capsys.readouterr().out
+    assert code == 0

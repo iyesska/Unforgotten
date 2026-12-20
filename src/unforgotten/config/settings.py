@@ -30,6 +30,7 @@ class OutputDefaults:
     show_progress: bool = True
     verbose: bool = False
     default_format: str = "table"
+    animate: bool = False
 
 
 @dataclass(slots=True)

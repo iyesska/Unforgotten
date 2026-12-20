@@ -13,6 +13,7 @@ from rich.progress import (
     TimeElapsedColumn,
 )
 
+from unforgotten.cli.animation import play_completion_pulse, play_scan_intro, supports_animation
 from unforgotten.cli.presentation import (
     get_console,
     render_banner,
@@ -91,7 +92,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scan.add_argument("--no-banner", action="store_true", help="Hide ASCII banner.")
     scan.add_argument(
-        "--animate", action="store_true", help="Play a short banner reveal animation (TTY only)."
+        "--animate",
+        action="store_true",
+        help="Enable terminal animations (banner reveal, scan intro, live hit ticker; TTY only).",
     )
     scan.add_argument(
         "--exploded", action="store_true", help="Show expanded evidence view for each result."
@@ -184,10 +187,17 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
     usernames = _load_usernames(args)
     quiet = bool(getattr(args, "quiet", False))
     as_json = bool(getattr(args, "json", False))
+    animate_flag = bool(getattr(args, "animate", False)) or bool(app.config.output.animate)
+    animate = (
+        animate_flag
+        and not quiet
+        and not as_json
+        and supports_animation(no_color=bool(getattr(args, "no_color", False)))
+    )
     if not args.no_banner and not quiet and not as_json:
         render_banner(
             console,
-            animate=bool(getattr(args, "animate", False)),
+            animate=animate,
             no_color=bool(getattr(args, "no_color", False)),
         )
 
@@ -212,6 +222,16 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
     if args.max_platforms is not None and args.max_platforms > 0:
         providers = providers[: args.max_platforms]
     total = len(usernames) * max(1, len(providers))
+    if animate and not quiet and not as_json:
+        try:
+            play_scan_intro(
+                usernames=usernames,
+                provider_count=len(providers),
+                no_color=bool(getattr(args, "no_color", False)),
+            )
+        except Exception:
+            pass
+
     disable_progress = bool(args.no_progress) or quiet or as_json or (not console.is_terminal)
     progress = Progress(
         SpinnerColumn(style="cyan"),
@@ -225,17 +245,40 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
     )
 
     task_id = None
+    live_counts = {"found": 0, "not_found": 0, "unknown": 0, "error": 0, "invalid": 0}
 
     def on_progress(completed: int, total_count: int, result) -> None:
         nonlocal task_id
         if task_id is None:
             return
-        progress.update(
-            task_id, completed=completed, total=total_count, description="Scanning platforms"
+        status = getattr(getattr(result, "status", None), "value", "")
+        name = getattr(result, "provider_name", "platform")
+        if status in live_counts:
+            live_counts[status] += 1
+        marker = {
+            "found": "[FOUND]",
+            "not_found": "[----]",
+            "unknown": "[????]",
+            "error": "[ERR!]",
+            "invalid": "[skip]",
+        }.get(status, "[....]")
+        desc = (
+            f"Scanning {completed}/{total_count} " 
+            f"| found:{live_counts['found']} unknown:{live_counts['unknown']} err:{live_counts['error']} " 
+            f"| {marker} {name}"
         )
+        progress.update(task_id, completed=completed, total=total_count, description=desc)
+
+        # Live hit ticker (animated mode only, TTY-safe through Rich console).
+        if animate and status == "found" and not quiet and not as_json:
+            try:
+                url = getattr(result, "profile_url", None) or "-"
+                console.print(f"  [bold green]+ hit[/bold green] {name}: {url}")
+            except Exception:
+                pass
 
     with progress:
-        task_id = progress.add_task("Scanning platforms", total=total)
+        task_id = progress.add_task("Scanning platforms...", total=total)
         investigation, summary = app.scan(
             usernames,
             platforms=args.platform or None,
@@ -269,6 +312,15 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
                 if result.status.value == "found" and result.profile_url:
                     print(result.profile_url)
     else:
+        if animate:
+            try:
+                play_completion_pulse(
+                    found=int(summary.get("total_found", 0)),
+                    total=int(summary.get("total_checks", 0)),
+                    no_color=bool(getattr(args, "no_color", False)),
+                )
+            except Exception:
+                pass
         render_scan_table(
             console,
             investigation,

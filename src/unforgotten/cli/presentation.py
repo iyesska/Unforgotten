@@ -33,14 +33,20 @@ def get_console(*, no_color: bool = False) -> Console:
     return Console(no_color=no_color, highlight=False, soft_wrap=False)
 
 
-def render_banner(console: Console, *, animate: bool = False, no_color: bool = False) -> None:
+def render_banner(
+    console: Console,
+    *,
+    animate: bool = False,
+    no_color: bool = False,
+    tagline: str = "Trace public footprints. Keep results evidence-based.",
+) -> None:
     rendered = render_banner_lines(animate=animate, no_color=no_color)
     if rendered:
         banner_text = Text("\n".join(rendered), style="cyan")
         console.print(banner_text)
     subtitle = Text(f"Unforgotten v{__version__}  |  Public username reconnaissance", style="dim")
     console.print(subtitle)
-    console.print(Text("Trace public footprints. Keep results evidence-based.", style="dim"))
+    console.print(Text(tagline, style="dim"))
     console.print()
 
 
@@ -56,6 +62,8 @@ def render_scan_table(
     exploded: bool = False,
 ) -> None:
     for scan in investigation.scans:
+        found = sum(1 for r in scan.results if r.status == MatchStatus.FOUND)
+        console.print(Text(f"[*] results for {scan.username}  (hits: {found})", style="bold cyan"))
         table = Table(
             title=f"Username: {scan.username}",
             title_style="bold",
@@ -153,6 +161,7 @@ def render_summary(
 
 
 def render_platforms_table(console: Console, providers) -> None:
+    console.print(Text("[*] Platform catalog", style="bold cyan"))
     table = Table(title="Available platforms", header_style="bold", expand=True)
     table.add_column("ID", style="cyan", no_wrap=True)
     table.add_column("Name", style="bold")

@@ -18,8 +18,9 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Export reports: JSON, CSV, TXT, HTML
 - Local SQLite cache + investigation history
 - Configurable defaults (config file) + proxy / custom User-Agent support
+- Terminal UI: color output, progress, live hit ticker, and optional ASCII animations (`--animate`, TTY only)
 - Cross-platform paths/config (Windows, Linux, macOS)
-- Colorized terminal UI with plain fallback (`--no-color`)
+- Plain fallback for automation (`--no-color`, `--quiet`, `--json`)
 
 ## Quick start
 
@@ -155,7 +156,8 @@ unforgotten cache path
 unforgotten cache clear
 ```
 
-Config is stored in an OS-appropriate user config directory (via `platformdirs`).
+Config is stored in an OS-appropriate user config directory (via `platformdirs`).  
+You can also enable animations by default with `output.animate: true` in config.
 
 ## CLI options (scan)
 
@@ -177,7 +179,7 @@ Config is stored in an OS-appropriate user config directory (via `platformdirs`)
 - `--status`: filter by status
 - `--min-confidence`: `low|medium|high`
 - `--export` / `--format`: export report (`--only-found-export` supported)
-- `--no-banner` / `--animate`: banner controls
+- `--no-banner` / `--animate`: banner + terminal animations (TTY only; also supports `output.animate: true`)
 - `--no-progress`: disable progress bar
 - `--exploded`: expanded evidence per result
 - `--quiet`: print only found URLs
@@ -282,7 +284,7 @@ The codebase uses cross-platform paths and standard Python dependencies.
 
 ## Credits
 
-- ASCII animation inspiration: [diquu/ascii-anim](https://github.com/diquu/ascii-anim) (terminal ASCII animation project). Unforgotten includes a small original reveal animation inspired by that style.
+- ASCII animation inspiration: [diquu/ascii-anim](https://github.com/diquu/ascii-anim) (terminal ASCII animation project). Unforgotten includes original terminal animations inspired by that style (banner reveal, scan intro, completion pulse).
 - Sherlock Project was used only as functional reference for the problem domain (no code reused).
 
 ## License
