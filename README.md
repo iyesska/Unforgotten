@@ -19,6 +19,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Local SQLite cache + investigation history
 - Configurable defaults (config file) + proxy / custom User-Agent support
 - Terminal UI: color output, progress, live hit ticker, and optional ASCII animations (`--animate`, TTY only)
+- Larger built-in platform catalog with categories/metadata
 - Cross-platform paths/config (Windows, Linux, macOS)
 - Plain fallback for automation (`--no-color`, `--quiet`, `--json`)
 
@@ -229,7 +230,7 @@ Adding a platform is done by creating/registering a provider class without chang
 
 ## Built-in platforms
 
-Unforgotten ships with a curated built-in provider catalog (development, social, blogging, gaming, news, knowledge, data, security, tech, education). The catalog favors reliable public endpoints and conservative detection rules.
+Unforgotten ships with a curated built-in provider catalog (71 platforms) across development, social, blogging, gaming, news, knowledge, data, security, tech, education, creative, finance, and video categories. The catalog favors reliable public endpoints and conservative detection rules.
 
 Use:
 

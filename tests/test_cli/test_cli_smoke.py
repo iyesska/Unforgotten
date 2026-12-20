@@ -18,6 +18,7 @@ def test_cli_platforms_list(capsys):
     out = capsys.readouterr().out
     assert code == 0
     assert "github" in out.lower()
+    assert "steam" in out.lower()
     assert "Total:" in out
 
 
