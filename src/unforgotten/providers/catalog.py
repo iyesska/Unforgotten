@@ -70,48 +70,68 @@ class GitHubProvider(JsonProvider):
         return self.unknown(profile_url=profile_url, reason="Could not confidently classify GitHub response.")
 
 
-class GitLabProvider(JsonProvider):
+class _GitLabInstanceProvider(JsonProvider):
+    """GitLab instance lookup via the public `/api/v4/users?username=` API."""
+
+    instance_id: str
+    instance_name: str
+    instance_host: str
+    instance_category: str = "development"
+
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
-            id="gitlab",
-            name="GitLab",
-            category="development",
-            site_url="https://gitlab.com",
-            profile_url_template="https://gitlab.com/{username}",
+            id=self.instance_id,
+            name=self.instance_name,
+            category=self.instance_category,
+            site_url=f"https://{self.instance_host}",
+            profile_url_template=f"https://{self.instance_host}/{{username}}",
             method=QueryMethod.JSON_MARKERS,
-            notes="Uses GitLab public users API (username query).",
+            notes="Uses the instance's public GitLab users API (exact username match).",
         )
 
     def build_request(self, username: str):
         from urllib.parse import quote
+
         safe = quote(self.normalize_username(username), safe="._-")
         req = super().build_request(username)
         headers = dict(req.headers)
         headers["Accept"] = "application/json"
         return req.__class__(
-            url=f"https://gitlab.com/api/v4/users?username={safe}",
+            url=f"https://{self.instance_host}/api/v4/users?username={safe}",
             method="GET",
             headers=headers,
             allow_redirects=True,
         )
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="GitLab API returned 404.")
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
-        if isinstance(data, list):
-            normalized = self.normalize_username(username).lower()
-            for item in data:
-                if not isinstance(item, dict):
-                    continue
-                if str(item.get("username", "")).lower() == normalized:
-                    return self.found(
-                        profile_url=str(item.get("web_url") or profile_url),
-                        reason="GitLab API returned a matching user.",
-                        evidence=f"username={item.get('username')}",
-                    )
-            return self.not_found(reason="GitLab API returned no matching user.")
-        return self.unknown(profile_url=profile_url, reason="Unexpected GitLab API response format.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        if not isinstance(data, list):
+            return self.unknown(
+                profile_url=profile_url, reason="Unexpected GitLab API response format."
+            )
+        normalized = self.normalize_username(username).lower()
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("username", "")).lower() == normalized:
+                return self.found(
+                    profile_url=str(item.get("web_url") or profile_url),
+                    reason="GitLab API returned a matching user.",
+                    evidence=f"username={item.get('username')}",
+                )
+        return self.not_found(reason="GitLab API returned no matching user.")
+
+
+class GitLabProvider(_GitLabInstanceProvider):
+    instance_id = "gitlab"
+    instance_name = "GitLab"
+    instance_host = "gitlab.com"
 
 
 class BitbucketProvider(JsonProvider):
@@ -1975,15 +1995,23 @@ class LeetCodeProvider(JsonProvider):
         )
 
 
-class StackOverflowProvider(JsonProvider):
+class _StackExchangeSiteProvider(JsonProvider):
+    """Stack Exchange network lookup via the public users API."""
+
+    se_id: str
+    se_name: str
+    se_host: str
+    se_site: str
+    se_category: str = "development"
+
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
-            id="stackoverflow",
-            name="Stack Overflow",
-            category="development",
-            site_url="https://stackoverflow.com",
-            profile_url_template="https://stackoverflow.com/users/{username}",
+            id=self.se_id,
+            name=self.se_name,
+            category=self.se_category,
+            site_url=f"https://{self.se_host}",
+            profile_url_template=f"https://{self.se_host}/users/{{username}}",
             method=QueryMethod.JSON_MARKERS,
             notes="Uses the Stack Exchange public API; requires an exact display-name match. Quota is IP-based.",
         )
@@ -1998,7 +2026,7 @@ class StackOverflowProvider(JsonProvider):
         return req.__class__(
             url=(
                 f"https://api.stackexchange.com/2.3/users?inname={safe}"
-                "&site=stackoverflow&filter=default"
+                f"&site={self.se_site}&filter=default"
             ),
             method="GET",
             headers=headers,
@@ -2031,6 +2059,13 @@ class StackOverflowProvider(JsonProvider):
             profile_url=profile_url,
             reason="Stack Exchange API returned users but no exact display-name match.",
         )
+
+
+class StackOverflowProvider(_StackExchangeSiteProvider):
+    se_id = "stackoverflow"
+    se_name = "Stack Overflow"
+    se_host = "stackoverflow.com"
+    se_site = "stackoverflow"
 
 
 class HackerEarthProvider(StatusCodeProvider):
@@ -2595,3 +2630,521 @@ class PythonDiscourseProvider(_DiscourseForumProvider):
     forum_name = "Python Discourse"
     forum_host = "discuss.python.org"
     forum_category = "development"
+
+
+class FastAIForumProvider(_DiscourseForumProvider):
+    forum_id = "fastai-forum"
+    forum_name = "fast.ai Forums"
+    forum_host = "forums.fast.ai"
+    forum_category = "data"
+
+
+class PyTorchForumProvider(_DiscourseForumProvider):
+    forum_id = "pytorch-forum"
+    forum_name = "PyTorch Forums"
+    forum_host = "discuss.pytorch.org"
+    forum_category = "data"
+
+
+class KotlinDiscussionsProvider(_DiscourseForumProvider):
+    forum_id = "kotlin-discussions"
+    forum_name = "Kotlin Discussions"
+    forum_host = "discuss.kotlinlang.org"
+    forum_category = "development"
+
+
+class GrafanaCommunityProvider(_DiscourseForumProvider):
+    forum_id = "grafana-community"
+    forum_name = "Grafana Community"
+    forum_host = "community.grafana.com"
+    forum_category = "tech"
+
+
+class INaturalistForumProvider(_DiscourseForumProvider):
+    forum_id = "inaturalist-forum"
+    forum_name = "iNaturalist Forum"
+    forum_host = "forum.inaturalist.org"
+    forum_category = "knowledge"
+
+
+class ArduinoForumProvider(_DiscourseForumProvider):
+    forum_id = "arduino-forum"
+    forum_name = "Arduino Forum"
+    forum_host = "forum.arduino.cc"
+    forum_category = "tech"
+
+
+class CursorForumProvider(_DiscourseForumProvider):
+    forum_id = "cursor-forum"
+    forum_name = "Cursor Forum"
+    forum_host = "forum.cursor.com"
+    forum_category = "development"
+
+
+class CloudflareCommunityProvider(_DiscourseForumProvider):
+    forum_id = "cloudflare-community"
+    forum_name = "Cloudflare Community"
+    forum_host = "community.cloudflare.com"
+    forum_category = "tech"
+
+
+class FedoraDiscussionProvider(_DiscourseForumProvider):
+    forum_id = "fedora-discussion"
+    forum_name = "Fedora Discussion"
+    forum_host = "discussion.fedoraproject.org"
+    forum_category = "tech"
+
+
+class EndeavourOSForumProvider(_DiscourseForumProvider):
+    forum_id = "endeavouros-forum"
+    forum_name = "EndeavourOS Forum"
+    forum_host = "forum.endeavouros.com"
+    forum_category = "tech"
+
+
+class BitwardenCommunityProvider(_DiscourseForumProvider):
+    forum_id = "bitwarden-community"
+    forum_name = "Bitwarden Community"
+    forum_host = "community.bitwarden.com"
+    forum_category = "security"
+
+
+class SignalCommunityProvider(_DiscourseForumProvider):
+    forum_id = "signal-community"
+    forum_name = "Signal Community"
+    forum_host = "community.signalusers.org"
+    forum_category = "security"
+
+
+class ElasticDiscussProvider(_DiscourseForumProvider):
+    forum_id = "elastic-discuss"
+    forum_name = "Elastic Discuss"
+    forum_host = "discuss.elastic.co"
+    forum_category = "tech"
+
+
+class LetsEncryptCommunityProvider(_DiscourseForumProvider):
+    forum_id = "letsencrypt-community"
+    forum_name = "Let's Encrypt Community"
+    forum_host = "community.letsencrypt.org"
+    forum_category = "security"
+
+
+class HuggingFaceForumProvider(_DiscourseForumProvider):
+    forum_id = "huggingface-forum"
+    forum_name = "Hugging Face Forum"
+    forum_host = "discuss.huggingface.co"
+    forum_category = "data"
+
+
+class RasaForumProvider(_DiscourseForumProvider):
+    forum_id = "rasa-forum"
+    forum_name = "Rasa Forum"
+    forum_host = "forum.rasa.com"
+    forum_category = "data"
+
+
+class WapplerCommunityProvider(_DiscourseForumProvider):
+    forum_id = "wappler-community"
+    forum_name = "Wappler Community"
+    forum_host = "community.wappler.io"
+    forum_category = "development"
+
+
+class GarudaLinuxForumProvider(_DiscourseForumProvider):
+    forum_id = "garuda-forum"
+    forum_name = "Garuda Linux Forum"
+    forum_host = "forum.garudalinux.org"
+    forum_category = "tech"
+
+
+class CachyOSForumProvider(_DiscourseForumProvider):
+    forum_id = "cachyos-forum"
+    forum_name = "CachyOS Forum"
+    forum_host = "discuss.cachyos.org"
+    forum_category = "tech"
+
+
+class GitGudProvider(_GitLabInstanceProvider):
+    instance_id = "gitgud"
+    instance_name = "GitGud.io"
+    instance_host = "gitgud.io"
+
+
+class AlpineGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "alpine-gitlab"
+    instance_name = "Alpine Linux GitLab"
+    instance_host = "gitlab.alpinelinux.org"
+
+
+class TorGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "tor-gitlab"
+    instance_name = "Tor Project GitLab"
+    instance_host = "gitlab.torproject.org"
+
+
+class AskUbuntuProvider(_StackExchangeSiteProvider):
+    se_id = "askubuntu"
+    se_name = "Ask Ubuntu"
+    se_host = "askubuntu.com"
+    se_site = "askubuntu"
+    se_category = "tech"
+
+
+class SuperUserProvider(_StackExchangeSiteProvider):
+    se_id = "superuser"
+    se_name = "Super User"
+    se_host = "superuser.com"
+    se_site = "superuser"
+    se_category = "tech"
+
+
+class UnixStackExchangeProvider(_StackExchangeSiteProvider):
+    se_id = "unix-stackexchange"
+    se_name = "Unix & Linux Stack Exchange"
+    se_host = "unix.stackexchange.com"
+    se_site = "unix"
+    se_category = "tech"
+
+
+class _PeerTubeInstanceProvider(JsonProvider):
+    """PeerTube instance account lookup via the public `/api/v1/accounts/` API."""
+
+    pt_id: str
+    pt_name: str
+    pt_host: str
+    pt_category: str = "video"
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id=self.pt_id,
+            name=self.pt_name,
+            category=self.pt_category,
+            site_url=f"https://{self.pt_host}",
+            profile_url_template=f"https://{self.pt_host}/accounts/{{username}}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Checks this PeerTube instance's public account API only.",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://{self.pt_host}/api/v1/accounts/{safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="PeerTube API returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        if data.get("name") or data.get("id"):
+            name = data.get("name") or data.get("displayName") or self.normalize_username(username)
+            return self.found(
+                profile_url=profile_url,
+                reason="PeerTube API returned an account.",
+                evidence=f"name={name}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify PeerTube response."
+        )
+
+
+class TilvidsProvider(_PeerTubeInstanceProvider):
+    pt_id = "tilvids"
+    pt_name = "Tilvids (PeerTube)"
+    pt_host = "tilvids.com"
+
+
+class BlenderPeerTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-blender"
+    pt_name = "Blender PeerTube"
+    pt_host = "video.blender.org"
+
+
+class _LemmyInstanceProvider(JsonProvider):
+    """Lemmy instance lookup via the public `/api/v3/user?username=` endpoint."""
+
+    lemmy_id: str
+    lemmy_name: str
+    lemmy_host: str
+    lemmy_category: str = "social"
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id=self.lemmy_id,
+            name=self.lemmy_name,
+            category=self.lemmy_category,
+            site_url=f"https://{self.lemmy_host}",
+            profile_url_template=f"https://{self.lemmy_host}/u/{{username}}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the instance's public Lemmy API (exact username match).",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://{self.lemmy_host}/api/v3/user?username={safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="Lemmy API returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        person_view = data.get("person_view")
+        person = (
+            person_view.get("person")
+            if isinstance(person_view, dict)
+            else data.get("person")
+        )
+        if isinstance(person, dict) and (person.get("id") or person.get("name")):
+            name = str(person.get("name") or "")
+            if name.lower() == self.normalize_username(username).lower():
+                return self.found(
+                    profile_url=profile_url,
+                    reason="Lemmy API returned a matching user.",
+                    evidence=f"name={name}",
+                )
+            return self.unknown(
+                profile_url=profile_url, reason="Lemmy API returned a different username."
+            )
+        error = data.get("error")
+        if isinstance(error, str) and "couldnt_find_person" in error.lower():
+            return self.not_found(reason="Lemmy API reported no matching user.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Lemmy response."
+        )
+
+
+class LemmyWorldProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-world"
+    lemmy_name = "Lemmy World"
+    lemmy_host = "lemmy.world"
+
+
+class LemmyMlProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-ml"
+    lemmy_name = "Lemmy.ml"
+    lemmy_host = "lemmy.ml"
+
+
+class ProgrammingDevProvider(_LemmyInstanceProvider):
+    lemmy_id = "programming-dev"
+    lemmy_name = "Programming.dev"
+    lemmy_host = "programming.dev"
+    lemmy_category = "development"
+
+
+class FedditProvider(_LemmyInstanceProvider):
+    lemmy_id = "feddit-org"
+    lemmy_name = "feddit.org"
+    lemmy_host = "feddit.org"
+
+
+class HexbearProvider(_LemmyInstanceProvider):
+    lemmy_id = "hexbear"
+    lemmy_name = "Hexbear"
+    lemmy_host = "hexbear.net"
+
+
+class TildesProvider(StatusCodeProvider):
+    not_found_statuses = (404, 410)
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="tildes",
+            name="Tildes",
+            category="social",
+            site_url="https://tildes.net",
+            profile_url_template="https://tildes.net/user/{username}",
+            method=QueryMethod.STATUS_CODE,
+            notes="Checks public Tildes user pages.",
+        )
+
+
+class NeocitiesProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="neocities",
+            name="Neocities",
+            category="blogging",
+            site_url="https://neocities.org",
+            profile_url_template="https://neocities.org/site/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class KattisProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="kattis",
+            name="Kattis",
+            category="development",
+            site_url="https://open.kattis.com",
+            profile_url_template="https://open.kattis.com/users/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class FigmaProvider(StatusCodeProvider):
+    # Figma rejects non-browser User-Agents with HTTP 403 before routing.
+    default_headers = {
+        **StatusCodeProvider.default_headers,
+        "User-Agent": _BROWSER_USER_AGENT,
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="figma",
+            name="Figma",
+            category="creative",
+            site_url="https://www.figma.com",
+            profile_url_template="https://www.figma.com/@{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class StackBlitzProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="stackblitz",
+            name="StackBlitz",
+            category="development",
+            site_url="https://stackblitz.com",
+            profile_url_template="https://stackblitz.com/@{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class StoryGraphProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="storygraph",
+            name="The StoryGraph",
+            category="social",
+            site_url="https://app.thestorygraph.com",
+            profile_url_template="https://app.thestorygraph.com/profile/{username}",
+            method=QueryMethod.BODY_MARKERS,
+            notes="Distinguishes profile pages from the Not Found page title.",
+        )
+
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
+        profile_url = self.profile_url(username)
+        if status_code in (404, 410):
+            return self.not_found(reason=f"HTTP {status_code} response.")
+        if status_code == 200:
+            lower = body.lower()
+            if (
+                "<title>not found | the storygraph" in lower
+                or "not found | the storygraph</title>" in lower
+            ):
+                return self.not_found(
+                    reason="The StoryGraph returned its Not Found profile page."
+                )
+            slug = self.normalize_username(username).lower()
+            if f"{slug} | the storygraph" in lower:
+                return self.found(
+                    profile_url=profile_url,
+                    reason="The StoryGraph profile page title matches the username.",
+                    confidence=Confidence.MEDIUM,
+                )
+            return self.unknown(
+                profile_url=profile_url,
+                reason="The StoryGraph response was ambiguous.",
+            )
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )
+
+
+class AudiusProvider(JsonProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="audius",
+            name="Audius",
+            category="creative",
+            site_url="https://audius.co",
+            profile_url_template="https://audius.co/{username}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the Audius public discovery API (handle lookup).",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://discoveryprovider.audius.co/v1/users/handle/{safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="Audius API returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        user = data.get("data")
+        if isinstance(user, dict):
+            handle = str(user.get("handle") or "")
+            if handle.lower() == self.normalize_username(username).lower():
+                return self.found(
+                    profile_url=profile_url,
+                    reason="Audius API returned a matching handle.",
+                    evidence=f"handle={handle}",
+                )
+            return self.unknown(
+                profile_url=profile_url, reason="Audius API returned a different handle."
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Audius response."
+        )

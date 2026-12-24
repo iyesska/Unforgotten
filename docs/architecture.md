@@ -12,7 +12,7 @@
 
 - **CLI (`cli/`)**: parses commands and renders terminal output.
 - **Core (`core/`)**: coordinates scans, validates input, defines models/contracts.
-- **Engine (`engine/`)**: executes async HTTP probes with retries/timeouts/cache hooks.
+- **Engine (`engine/`)**: executes async HTTP probes with retries/timeouts/cache hooks; optional stealth header rotation, shuffled order, and request pacing.
 - **Providers (`providers/`)**: platform-specific request/response logic.
 - **Intelligence (`intelligence/`)**: ranking, filtering, summary statistics.
 - **Storage (`storage/`)**: SQLite persistence for history and cache.

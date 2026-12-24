@@ -50,6 +50,9 @@ class UnforgottenApp:
         include_nsfw: bool | None = None,
         proxy: str | None = None,
         user_agent: str | None = None,
+        stealth: bool = False,
+        delay_ms: int | None = None,
+        jitter_ms: int | None = None,
         max_platforms: int | None = None,
         no_cache: bool = False,
         save_history: bool = True,
@@ -71,6 +74,13 @@ class UnforgottenApp:
             options.proxy = proxy
         if user_agent is not None:
             options.user_agent = user_agent
+        options.stealth = stealth
+        if delay_ms is not None:
+            options.delay_ms = max(0, delay_ms)
+        if jitter_ms is not None:
+            options.jitter_ms = max(0, jitter_ms)
+        elif stealth:
+            options.jitter_ms = 250
         options.use_cache = self.config.cache.enabled and not no_cache
         options.cache_ttl_seconds = self.config.cache.ttl_seconds
 
@@ -126,6 +136,9 @@ class UnforgottenApp:
                 "retries": options.retries,
                 "include_nsfw": options.include_nsfw,
                 "use_cache": options.use_cache,
+                "stealth": options.stealth,
+                "delay_ms": options.delay_ms,
+                "jitter_ms": options.jitter_ms,
                 "provider_count": len(providers),
             },
         )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 
 import httpx
 import pytest
@@ -12,6 +13,14 @@ from unforgotten.engine.scanner import (
     ScanOptions,
     SearchEngine,
     retry_delay_seconds,
+)
+from unforgotten.engine.stealth import (
+    ACCEPT_LANGUAGES,
+    BROWSER_ACCEPT,
+    BROWSER_USER_AGENTS,
+    MAX_DELAY_MS,
+    delay_seconds,
+    randomize_request_headers,
 )
 from unforgotten.providers.base import StatusCodeProvider
 
@@ -108,3 +117,147 @@ def test_retry_delay_falls_back_on_missing_or_invalid_retry_after():
     assert retry_delay_seconds(invalid, 2) == pytest.approx(0.8)
     missing = httpx.Response(429)
     assert retry_delay_seconds(missing, 4) == pytest.approx(1.2)
+
+
+class _NamedProvider(StatusCodeProvider):
+    def __init__(
+        self, provider_id: str, host: str = "example.test", accept: str | None = None
+    ) -> None:
+        self._provider_id = provider_id
+        self._host = host
+        self._accept = accept
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id=self._provider_id,
+            name=self._provider_id,
+            category="tech",
+            site_url=f"https://{self._host}",
+            profile_url_template=f"https://{self._host}/{{username}}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+    def build_request(self, username: str) -> ProbeRequest:
+        headers = dict(self.default_headers)
+        if self._accept:
+            headers["Accept"] = self._accept
+        return ProbeRequest(url=f"https://{self._host}/{username}", headers=headers)
+
+
+def test_randomize_request_headers_swaps_generic_accept_and_keeps_json():
+    rng = random.Random(5)
+    html_headers = randomize_request_headers(
+        {"Accept": "text/html,application/json;q=0.9,*/*;q=0.8"}, rng
+    )
+    assert html_headers["Accept"] == BROWSER_ACCEPT
+    assert html_headers["User-Agent"] in BROWSER_USER_AGENTS
+    assert html_headers["Accept-Language"] in ACCEPT_LANGUAGES
+    assert html_headers["Sec-Fetch-Mode"] == "navigate"
+    assert html_headers["Upgrade-Insecure-Requests"] == "1"
+
+    json_headers = randomize_request_headers({"Accept": "application/json"}, rng)
+    assert json_headers["Accept"] == "application/json"
+    assert json_headers["User-Agent"] in BROWSER_USER_AGENTS
+
+
+def test_delay_seconds_bounds_and_zero():
+    assert delay_seconds(0, 0) == 0.0
+    assert delay_seconds(-10, -10) == 0.0
+    assert delay_seconds(100, 0) == pytest.approx(0.1)
+    rng = random.Random(3)
+    varied = {round(delay_seconds(50, 200, rng), 4) for _ in range(30)}
+    assert len(varied) > 1
+    assert all(0.05 <= value <= 0.25 for value in varied)
+    assert delay_seconds(MAX_DELAY_MS * 10, 0) == pytest.approx(MAX_DELAY_MS / 1000)
+
+
+def test_stealth_rotates_headers_and_shuffles_schedule():
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, dict(request.headers)))
+        return httpx.Response(200, text="ok")
+
+    providers = [_NamedProvider(f"p{i}", f"site-{i}.test") for i in range(12)]
+    options = ScanOptions(
+        use_cache=False,
+        timeout=5.0,
+        retries=0,
+        stealth=True,
+        delay_ms=0,
+        jitter_ms=0,
+    )
+    engine = SearchEngine(
+        options=options,
+        transport=httpx.MockTransport(handler),
+        rng=random.Random(7),
+    )
+    results = asyncio.run(engine.scan(["alice"], providers))
+    # Results stay in the caller's provider order even though requests were shuffled.
+    assert [r.provider_id for r in results] == [p.metadata.id for p in providers]
+    assert all(r.status == MatchStatus.FOUND for r in results)
+    hosts = [host for host, _ in seen]
+    assert sorted(hosts) == sorted(f"site-{i}.test" for i in range(12))
+    assert hosts != [f"site-{i}.test" for i in range(12)]
+    agents = {headers["user-agent"] for _, headers in seen}
+    assert agents <= set(BROWSER_USER_AGENTS)
+    assert len(agents) > 1
+    assert all("unforgotten" not in agent.lower() for agent in agents)
+    assert all(headers["accept"] == BROWSER_ACCEPT for _, headers in seen)
+    assert all(
+        headers["accept-language"] in ACCEPT_LANGUAGES for _, headers in seen
+    )
+    assert all(headers["sec-fetch-mode"] == "navigate" for _, headers in seen)
+
+
+def test_stealth_preserves_explicit_user_agent_and_provider_accept():
+    seen: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.headers))
+        return httpx.Response(200, text="ok")
+
+    provider = _NamedProvider("json", "json.test", accept="application/json")
+    options = ScanOptions(
+        use_cache=False,
+        timeout=5.0,
+        retries=0,
+        stealth=True,
+        user_agent="CustomAgent/9.9",
+        delay_ms=0,
+        jitter_ms=0,
+    )
+    engine = SearchEngine(
+        options=options,
+        transport=httpx.MockTransport(handler),
+        rng=random.Random(1),
+    )
+    asyncio.run(engine.scan(["alice"], [provider]))
+    assert seen[0]["user-agent"] == "CustomAgent/9.9"
+    assert seen[0]["accept"] == "application/json"
+    assert seen[0]["sec-fetch-site"] == "none"
+
+
+def test_stealth_keeps_provider_specific_browser_user_agent():
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("user-agent"))
+        return httpx.Response(200, text="ok")
+
+    options = ScanOptions(
+        use_cache=False,
+        timeout=5.0,
+        retries=0,
+        stealth=True,
+        delay_ms=0,
+        jitter_ms=0,
+    )
+    engine = SearchEngine(
+        options=options,
+        transport=httpx.MockTransport(handler),
+        rng=random.Random(2),
+    )
+    asyncio.run(engine.scan(["alice"], [_ProviderUAProvider()]))
+    assert seen == ["ProviderBrowser/1.0"]

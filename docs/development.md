@@ -25,6 +25,7 @@ python -m unforgotten --help
 
 ```bash
 python -m unforgotten scan octocat --platform github --no-cache
+python -m unforgotten scan octocat --platform github --stealth --no-cache
 python -m unforgotten scan octocat --category development --export out.json
 python -m unforgotten scan octocat --export out.md --format md
 python -m unforgotten platforms search graphql

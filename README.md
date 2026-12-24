@@ -18,6 +18,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Export reports: JSON, CSV, TXT, HTML, Markdown
 - Local SQLite cache (with stats) + investigation history
 - Bounded `Retry-After` handling for rate-limited responses
+- Stealth mode (`--stealth`): rotating browser headers, shuffled platform order, and request delay/jitter
 - Configurable defaults (config file) + proxy / custom User-Agent support
 - Terminal UI: color output, progress, live hit ticker, and optional ASCII animations (`--animate`, TTY only)
 - Larger built-in platform catalog with categories/metadata
@@ -130,6 +131,15 @@ unforgotten scan alice --user-agent "my-research-client/1.0"
 unforgotten scan alice --exclude-category gaming --max-platforms 20
 ```
 
+### Stealth mode and pacing
+
+```bash
+unforgotten scan alice --stealth
+unforgotten scan alice --stealth --delay-ms 100 --jitter-ms 400 --concurrency 5
+```
+
+Stealth mode rotates realistic desktop/mobile browser headers per request, randomizes provider order, and adds a default 0–250 ms request jitter. Use `--delay-ms` / `--jitter-ms` to tune pacing; an explicit `--user-agent` still wins while provider-specific browser headers are kept.
+
 ### History
 
 ```bash
@@ -177,6 +187,9 @@ You can also enable animations by default with `output.animate: true` in config.
 - `--retries`: retry count for transient failures
 - `--proxy`: HTTP/HTTPS proxy
 - `--user-agent`: custom User-Agent
+- `--stealth`: rotate browser headers, shuffle platform order, and enable request jitter
+- `--delay-ms`: fixed delay before each request (milliseconds)
+- `--jitter-ms`: random 0..N ms jitter per request (default 250 in stealth mode)
 - `--include-nsfw`: include NSFW providers (when present)
 - `--no-cache`: bypass local cache
 - `--no-history`: do not persist the scan in history
@@ -236,7 +249,7 @@ Adding a platform is done by creating/registering a provider class without chang
 
 ## Built-in platforms
 
-Unforgotten ships with a curated built-in provider catalog (94 platforms) across development, social, blogging, gaming, news, knowledge, data, security, tech, education, creative, finance, and video categories. The catalog favors reliable public endpoints and conservative detection rules.
+Unforgotten ships with a curated built-in provider catalog (133 platforms) across development, social, blogging, gaming, news, knowledge, data, security, tech, education, creative, finance, and video categories. The catalog favors reliable public endpoints and conservative detection rules.
 
 Use:
 

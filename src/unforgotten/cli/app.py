@@ -114,6 +114,23 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--max-platforms", type=int, default=None, help="Limit number of platforms scanned (after filters).")
     scan.add_argument("--proxy", default=None, help="HTTP/HTTPS proxy URL (e.g. http://127.0.0.1:8080).")
     scan.add_argument("--user-agent", default=None, help="Custom User-Agent header.")
+    scan.add_argument(
+        "--stealth",
+        action="store_true",
+        help="Stealth mode: rotating browser headers, shuffled platform order, and request jitter.",
+    )
+    scan.add_argument(
+        "--delay-ms",
+        type=int,
+        default=None,
+        help="Fixed delay in milliseconds before each request.",
+    )
+    scan.add_argument(
+        "--jitter-ms",
+        type=int,
+        default=None,
+        help="Random 0..N ms jitter added per request (defaults to 250 in stealth mode).",
+    )
     scan.add_argument("--no-history", action="store_true", help="Do not save this scan to investigation history.")
     scan.add_argument("--no-progress", action="store_true", help="Disable progress bar.")
     scan.add_argument("--quiet", action="store_true", help="Print only found profile URLs (one per line).")
@@ -308,6 +325,9 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             include_nsfw=args.include_nsfw,
             proxy=args.proxy,
             user_agent=args.user_agent,
+            stealth=bool(getattr(args, "stealth", False)),
+            delay_ms=getattr(args, "delay_ms", None),
+            jitter_ms=getattr(args, "jitter_ms", None),
             max_platforms=args.max_platforms,
             no_cache=args.no_cache,
             save_history=not args.no_history,

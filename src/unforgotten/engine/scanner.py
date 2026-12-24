@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ import httpx
 from unforgotten.config.settings import ScanDefaults
 from unforgotten.core.contracts import Provider
 from unforgotten.core.models import Confidence, MatchStatus, ProbeOutcome, ScanResult
+from unforgotten.engine.stealth import delay_seconds, randomize_request_headers
 from unforgotten.storage.cache import CacheStore
 from unforgotten.utils.logging import get_logger
 from unforgotten.version import __version__
@@ -48,6 +50,9 @@ class ScanOptions:
     cache_ttl_seconds: int = 900
     proxy: str | None = None
     user_agent: str = DEFAULT_USER_AGENT
+    stealth: bool = False
+    delay_ms: int = 0
+    jitter_ms: int = 0
 
     @classmethod
     def from_defaults(cls, defaults: ScanDefaults) -> ScanOptions:
@@ -71,10 +76,12 @@ class SearchEngine:
         options: ScanOptions | None = None,
         cache: CacheStore | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        rng: random.Random | None = None,
     ) -> None:
         self.options = options or ScanOptions()
         self.cache = cache
         self.transport = transport
+        self._rng = rng or random.Random()
 
     async def scan(
         self,
@@ -106,10 +113,15 @@ class SearchEngine:
             client_kwargs["transport"] = self.transport
 
         async with httpx.AsyncClient(**client_kwargs) as client:
+            scheduled = [
+                (username, provider) for username in usernames for provider in providers
+            ]
+            if self.options.stealth:
+                # Randomize request order so scan timing does not fingerprint the catalog order.
+                self._rng.shuffle(scheduled)
             tasks = [
                 asyncio.create_task(self._scan_one(client, semaphore, provider, username))
-                for username in usernames
-                for provider in providers
+                for username, provider in scheduled
             ]
             for task in asyncio.as_completed(tasks):
                 result = await task
@@ -171,9 +183,10 @@ class SearchEngine:
 
         try:
             request = provider.build_request(normalized)
-            headers = dict(request.headers)
-            if self.options.user_agent:
-                provider_ua = headers.get("User-Agent")
+            provider_headers = dict(request.headers)
+            provider_ua = provider_headers.get("User-Agent")
+            headers = dict(provider_headers)
+            if not self.options.stealth and self.options.user_agent:
                 # An explicit custom UA always wins. Otherwise providers may opt
                 # into their own default UA (some reject the project UA at the edge).
                 if (
@@ -210,11 +223,24 @@ class SearchEngine:
         attempts = max(1, self.options.retries + 1)
 
         for attempt in range(1, attempts + 1):
+            request_headers = dict(request.headers)
+            if self.options.stealth:
+                request_headers = randomize_request_headers(provider_headers, self._rng)
+                if self.options.user_agent != DEFAULT_USER_AGENT:
+                    request_headers["User-Agent"] = self.options.user_agent
+                elif provider_ua and provider_ua != DEFAULT_USER_AGENT:
+                    # Provider-specific browser UAs (edge-filtered sites) stay intact.
+                    request_headers["User-Agent"] = provider_ua
+            pace = delay_seconds(
+                self.options.delay_ms, self.options.jitter_ms, self._rng
+            )
+            if pace > 0:
+                await asyncio.sleep(pace)
             try:
                 response = await client.request(
                     request.method.upper(),
                     request.url,
-                    headers=dict(request.headers),
+                    headers=request_headers,
                     # Empty dict params would strip a query string already in the URL.
                     params=dict(request.params) or None,
                     json=request.json_body,

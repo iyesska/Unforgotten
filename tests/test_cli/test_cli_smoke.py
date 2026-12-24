@@ -150,3 +150,39 @@ def test_cli_scan_fail_on_found_zero_matches(monkeypatch, capsys):
     code = main(["--no-color", "scan", "alice", "--json", "--no-history", "--fail-on-found"])
     _ = capsys.readouterr().out
     assert code == 0
+
+
+def test_cli_scan_stealth_flags_passed_to_app(monkeypatch, capsys):
+    from unforgotten.core.app import UnforgottenApp
+    from unforgotten.core.models import Investigation, UsernameScan
+
+    captured: dict[str, object] = {}
+
+    def fake_scan(self, usernames, **kwargs):
+        captured.update(kwargs)
+        inv = Investigation(
+            id="inv_stealth", usernames=usernames, started_at="2026-01-01T00:00:00+00:00"
+        )
+        inv.scans.append(UsernameScan(username=usernames[0], results=[]))
+        return inv, {"total_found": 0, "total_checks": 0, "status_counts": {}}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    code = main(
+        [
+            "--no-color",
+            "scan",
+            "alice",
+            "--stealth",
+            "--delay-ms",
+            "150",
+            "--jitter-ms",
+            "300",
+            "--json",
+            "--no-history",
+        ]
+    )
+    _ = capsys.readouterr().out
+    assert code == 0
+    assert captured["stealth"] is True
+    assert captured["delay_ms"] == 150
+    assert captured["jitter_ms"] == 300
