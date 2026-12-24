@@ -14,10 +14,12 @@ from unforgotten.intelligence.analysis import summarize_investigation
 class ExportEngine:
     """Exports investigation data to common report formats."""
 
-    SUPPORTED_FORMATS = ("json", "csv", "txt", "html")
+    SUPPORTED_FORMATS = ("json", "csv", "txt", "html", "md")
 
     def export(self, investigation: Investigation, *, output: str | Path, fmt: str) -> Path:
         format_name = fmt.strip().lower().lstrip(".")
+        if format_name == "markdown":
+            format_name = "md"
         if format_name not in self.SUPPORTED_FORMATS:
             raise ExportError(f"Unsupported export format: {fmt}")
 
@@ -40,6 +42,8 @@ class ExportEngine:
                 self._write_txt(path, investigation, summary)
             elif format_name == "html":
                 self._write_html(path, investigation, summary)
+            elif format_name == "md":
+                self._write_markdown(path, investigation, summary)
         except OSError as exc:
             raise ExportError(f"Could not write report '{path}': {exc}") from exc
         return path
@@ -114,6 +118,76 @@ class ExportEngine:
             lines.append("")
 
         path.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+
+    def _write_markdown(
+        self, path: Path, investigation: Investigation, summary: dict[str, Any]
+    ) -> None:
+        def cell(value: object) -> str:
+            text = str(value if value is not None else "-")
+            text = text.replace("|", "\\|").replace("\n", " ").strip()
+            return text or "-"
+
+        lines: list[str] = [
+            "# Unforgotten Investigation Report",
+            "",
+            f"- **Investigation:** `{investigation.id}`",
+            f"- **Started:** {investigation.started_at}",
+            f"- **Finished:** {investigation.finished_at or '-'}",
+            f"- **Duration:** {investigation.duration_ms or 0} ms",
+            f"- **Usernames:** {', '.join(f'`{name}`' for name in investigation.usernames)}",
+            f"- **Total checks:** {summary.get('total_checks', 0)}",
+            f"- **Total found:** {summary.get('total_found', 0)}",
+            "",
+            "> A username match only indicates that the same username exists on a platform.",
+            "> It does not confirm the same real-world identity.",
+            "",
+            "## Summary",
+            "",
+        ]
+
+        status_counts = summary.get("status_counts", {})
+        if isinstance(status_counts, dict) and status_counts:
+            lines.extend(["| Status | Count |", "| --- | ---: |"])
+            ordered_keys = ["found", "not_found", "unknown", "error", "invalid"]
+            seen_keys: set[str] = set()
+            for key in ordered_keys:
+                if key in status_counts:
+                    lines.append(f"| {key} | {int(status_counts[key])} |")
+                    seen_keys.add(key)
+            for key, value in status_counts.items():
+                if key not in seen_keys:
+                    lines.append(f"| {cell(key)} | {int(value)} |")
+        else:
+            lines.append("No status data available.")
+
+        categories = summary.get("found_by_category", {})
+        if isinstance(categories, dict) and categories:
+            top = sorted(categories.items(), key=lambda kv: (-int(kv[1]), str(kv[0])))
+            lines.extend(["", "**Matches by category:** " + ", ".join(f"{cell(k)} ({v})" for k, v in top)])
+
+        lines.extend(["", "## Results by username", ""])
+        for scan in investigation.scans:
+            found = [r for r in scan.results if r.status == MatchStatus.FOUND]
+            lines.extend([f"### {cell(scan.username)}", ""])
+            if not found:
+                lines.extend(["No public profile matches found.", ""])
+                continue
+            lines.extend(
+                [
+                    "| Platform | Category | Confidence | Profile | Evidence |",
+                    "| --- | --- | --- | --- | --- |",
+                ]
+            )
+            for result in found:
+                profile = f"<{result.profile_url}>" if result.profile_url else "-"
+                detail = result.evidence or result.reason or "-"
+                lines.append(
+                    f"| {cell(result.provider_name)} | {cell(result.category)} | "
+                    f"{cell(result.confidence.value)} | {cell(profile)} | {cell(detail)} |"
+                )
+            lines.append("")
+
+        path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
     def _write_html(
         self, path: Path, investigation: Investigation, summary: dict[str, Any]

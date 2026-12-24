@@ -25,8 +25,16 @@ class UnforgottenApp:
         self.history = HistoryStore()
         self.cache = CacheStore()
 
-    def list_platforms(self, *, category: str | None = None, include_nsfw: bool = False):
-        return self.registry.list(category=category, include_nsfw=include_nsfw)
+    def list_platforms(
+        self,
+        *,
+        category: str | None = None,
+        include_nsfw: bool = False,
+        search: str | None = None,
+    ):
+        return self.registry.list(
+            category=category, include_nsfw=include_nsfw, search=search
+        )
 
     def scan(
         self,

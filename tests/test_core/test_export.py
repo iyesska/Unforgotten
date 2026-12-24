@@ -68,3 +68,18 @@ def test_export_csv_html_txt(tmp_path):
     assert "https://github.com/alice" in csv_text
     assert "<html" in html_path.read_text(encoding="utf-8").lower()
     assert "UNFORGOTTEN INVESTIGATION REPORT" in txt_path.read_text(encoding="utf-8")
+
+
+def test_export_markdown(tmp_path):
+    engine = ExportEngine()
+    inv = _investigation()
+    inv.scans[0].results[0].final_url = "https://github.com/alice"
+    path = engine.export(inv, output=tmp_path / "r.md", fmt="md")
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("# Unforgotten Investigation Report")
+    assert "**Total found:** 1" in text
+    assert "| GitHub | development | high | <https://github.com/alice> |" in text
+    assert "### alice" in text
+
+    alias_path = engine.export(inv, output=tmp_path / "alias.md", fmt="markdown")
+    assert alias_path.read_text(encoding="utf-8") == text

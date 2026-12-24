@@ -3,6 +3,13 @@ from __future__ import annotations
 from unforgotten.core.models import Confidence, ProviderMetadata, QueryMethod
 from unforgotten.providers.base import JsonProvider, StatusCodeProvider
 
+# Some platforms reject non-browser User-Agents at the edge (403/429). Providers
+# that need it opt into a browser UA; an explicit --user-agent still overrides.
+_BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
+
 
 class GitHubProvider(JsonProvider):
     not_found_markers = ("not found", "page not found")
@@ -648,7 +655,9 @@ class PackagistProvider(StatusCodeProvider):
 
 
 class HashnodeProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "doesn't exist", "404")
+    # Hashnode pages embed generic 404 text in client bundles; "user not found"
+    # is the only marker that reliably distinguishes a missing profile.
+    not_found_markers = ("user not found",)
 
     @property
     def metadata(self) -> ProviderMetadata:
@@ -1842,3 +1851,747 @@ class FramatubeProvider(JsonProvider):
             name = data.get("name") or data.get("displayName") or self.normalize_username(username)
             return self.found(profile_url=profile_url, reason="PeerTube API returned an account.", evidence=f"name={name}")
         return self.unknown(profile_url=profile_url, reason="Could not confidently classify PeerTube response.")
+
+
+_LEETCODE_QUERY = (
+    "query user($username: String!) { matchedUser(username: $username) { username } }"
+)
+_ANILIST_QUERY = "query ($name: String) { User(name: $name) { id name } }"
+
+
+class CodeforcesProvider(JsonProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="codeforces",
+            name="Codeforces",
+            category="development",
+            site_url="https://codeforces.com",
+            profile_url_template="https://codeforces.com/profile/{username}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the Codeforces public user.info API.",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://codeforces.com/api/user.info?handles={safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if isinstance(data, dict):
+            if data.get("status") == "OK":
+                result = data.get("result")
+                if isinstance(result, list) and result:
+                    first = result[0] if isinstance(result[0], dict) else {}
+                    handle = str(first.get("handle") or "")
+                    if handle.lower() == self.normalize_username(username).lower():
+                        return self.found(
+                            profile_url=profile_url,
+                            reason="Codeforces API returned a user record.",
+                            evidence=f"handle={handle}",
+                        )
+                    # The API can resolve some queries to a different handle; do not
+                    # report that as a match for the requested username.
+                    return self.unknown(
+                        profile_url=profile_url,
+                        reason="Codeforces API returned a different handle.",
+                    )
+            comment = str(data.get("comment", "")).lower()
+            if status_code == 400 and ("not found" in comment or "no such" in comment):
+                return self.not_found(reason="Codeforces API reported user not found.")
+        if status_code == 404:
+            return self.not_found(reason="Codeforces API returned 404.")
+        return self.unknown(
+            profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+        )
+
+
+class LeetCodeProvider(JsonProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="leetcode",
+            name="LeetCode",
+            category="development",
+            site_url="https://leetcode.com",
+            profile_url_template="https://leetcode.com/{username}/",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses LeetCode's public GraphQL matchedUser query.",
+        )
+
+    def build_request(self, username: str):
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        headers["Content-Type"] = "application/json"
+        headers["Referer"] = "https://leetcode.com/"
+        return req.__class__(
+            url="https://leetcode.com/graphql",
+            method="POST",
+            headers=headers,
+            json_body={
+                "query": _LEETCODE_QUERY,
+                "variables": {"username": self.normalize_username(username)},
+            },
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="LeetCode returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        errors = data.get("errors")
+        if isinstance(errors, list):
+            for error in errors:
+                message = (
+                    str(error.get("message", "")).lower()
+                    if isinstance(error, dict)
+                    else str(error).lower()
+                )
+                if "does not exist" in message or "not found" in message:
+                    return self.not_found(reason="LeetCode GraphQL reported user not found.")
+        payload = data.get("data")
+        matched = payload.get("matchedUser") if isinstance(payload, dict) else None
+        if isinstance(matched, dict) and matched.get("username"):
+            return self.found(
+                profile_url=profile_url,
+                reason="LeetCode GraphQL returned a matched user.",
+                evidence=f"username={matched.get('username')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify LeetCode response."
+        )
+
+
+class StackOverflowProvider(JsonProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="stackoverflow",
+            name="Stack Overflow",
+            category="development",
+            site_url="https://stackoverflow.com",
+            profile_url_template="https://stackoverflow.com/users/{username}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the Stack Exchange public API; requires an exact display-name match. Quota is IP-based.",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=(
+                f"https://api.stackexchange.com/2.3/users?inname={safe}"
+                "&site=stackoverflow&filter=default"
+            ),
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        items = data.get("items")
+        if not isinstance(items, list):
+            return self.unknown(
+                profile_url=profile_url, reason="Unexpected Stack Exchange API response."
+            )
+        normalized = self.normalize_username(username).lower()
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("display_name", "")).lower() == normalized:
+                return self.found(
+                    profile_url=str(item.get("link") or profile_url),
+                    reason="Stack Exchange API returned an exact display-name match.",
+                    evidence=f"display_name={item.get('display_name')}",
+                )
+        if len(items) == 0:
+            return self.not_found(reason="Stack Exchange API returned no matching user.")
+        return self.unknown(
+            profile_url=profile_url,
+            reason="Stack Exchange API returned users but no exact display-name match.",
+        )
+
+
+class HackerEarthProvider(StatusCodeProvider):
+    not_found_markers = ("page not found",)
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="hackerearth",
+            name="HackerEarth",
+            category="development",
+            site_url="https://www.hackerearth.com",
+            profile_url_template="https://www.hackerearth.com/@{username}/",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class GiteeProvider(StatusCodeProvider):
+    # Gitee rejects non-browser User-Agents with HTTP 403 before routing.
+    default_headers = {
+        **StatusCodeProvider.default_headers,
+        "User-Agent": _BROWSER_USER_AGENT,
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="gitee",
+            name="Gitee",
+            category="development",
+            site_url="https://gitee.com",
+            profile_url_template="https://gitee.com/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class AtCoderProvider(StatusCodeProvider):
+    not_found_markers = ("404 not found",)
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="atcoder",
+            name="AtCoder",
+            category="development",
+            site_url="https://atcoder.jp",
+            profile_url_template="https://atcoder.jp/users/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class MinecraftProvider(JsonProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="minecraft",
+            name="Minecraft (Mojang)",
+            category="gaming",
+            site_url="https://www.minecraft.net",
+            profile_url_template="https://namemc.com/profile/{username}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses Mojang's public profile API; the profile link points to NameMC.",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://api.mojang.com/users/profiles/minecraft/{safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code in (204, 404):
+            return self.not_found(reason=f"Mojang API returned HTTP {status_code}.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        if data.get("id") or data.get("name"):
+            return self.found(
+                profile_url=profile_url,
+                reason="Mojang API returned a game profile.",
+                evidence=f"name={data.get('name')} id={data.get('id')}",
+            )
+        if data.get("errorMessage"):
+            return self.not_found(reason="Mojang API reported no such profile.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Mojang response."
+        )
+
+
+class KitsuProvider(JsonProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="kitsu",
+            name="Kitsu",
+            category="social",
+            site_url="https://kitsu.app",
+            profile_url_template="https://kitsu.app/users/{username}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the Kitsu JSON:API user filter; requires an exact name match.",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/vnd.api+json"
+        return req.__class__(
+            url=f"https://kitsu.io/api/edge/users?filter%5Bname%5D={safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        items = data.get("data")
+        if not isinstance(items, list):
+            return self.unknown(
+                profile_url=profile_url, reason="Unexpected Kitsu API response."
+            )
+        normalized = self.normalize_username(username).lower()
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            attributes = item.get("attributes")
+            if not isinstance(attributes, dict):
+                continue
+            if str(attributes.get("name", "")).lower() == normalized:
+                return self.found(
+                    profile_url=profile_url,
+                    reason="Kitsu API returned an exact name match.",
+                    evidence=f"name={attributes.get('name')}",
+                )
+        if len(items) == 0:
+            return self.not_found(reason="Kitsu API returned no matching user.")
+        return self.not_found(reason="Kitsu API returned no exact name match.")
+
+
+class MyAnimeListProvider(StatusCodeProvider):
+    not_found_markers = ("404 not found", "no such user")
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="myanimelist",
+            name="MyAnimeList",
+            category="social",
+            site_url="https://myanimelist.net",
+            profile_url_template="https://myanimelist.net/profile/{username}",
+            method=QueryMethod.STATUS_CODE,
+            notes="May return 202 anti-bot challenges from some networks; those are reported as unknown.",
+        )
+
+
+class VimeoProvider(StatusCodeProvider):
+    not_found_statuses = (404, 410)
+    not_found_markers = ("page not found",)
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="vimeo",
+            name="Vimeo",
+            category="video",
+            site_url="https://vimeo.com",
+            profile_url_template="https://vimeo.com/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class YouTubeProvider(StatusCodeProvider):
+    not_found_markers = ("this page isn't available", "404 not found", "page not found")
+    challenge_markers = StatusCodeProvider.challenge_markers + (
+        "before you continue to youtube",
+        "consent.youtube.com",
+    )
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="youtube",
+            name="YouTube",
+            category="video",
+            site_url="https://www.youtube.com",
+            profile_url_template="https://www.youtube.com/@{username}",
+            method=QueryMethod.STATUS_CODE,
+            notes="Checks public /@handle channel pages; consent walls are reported as unknown.",
+        )
+
+
+class DribbbleProvider(StatusCodeProvider):
+    not_found_markers = ("page not found",)
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="dribbble",
+            name="Dribbble",
+            category="creative",
+            site_url="https://dribbble.com",
+            profile_url_template="https://dribbble.com/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class GiphyProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="giphy",
+            name="Giphy",
+            category="creative",
+            site_url="https://giphy.com",
+            profile_url_template="https://giphy.com/{username}",
+            method=QueryMethod.BODY_MARKERS,
+            notes="Missing handles redirect to Giphy's /explore/ search page.",
+        )
+
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
+        profile_url = self.profile_url(username)
+        if status_code == 404:
+            return self.not_found(reason="HTTP 404 response.")
+        if status_code == 200:
+            lower = body.lower()
+            slug = self.normalize_username(username).lower()
+            final = str(url).split("?", 1)[0].rstrip("/").lower()
+            if "/explore/" in final or "gifs - find &amp; share on giphy" in lower or (
+                "gifs - find & share on giphy" in lower
+            ):
+                return self.not_found(
+                    reason="Giphy redirects missing handles to the explore page."
+                )
+            if final == f"https://giphy.com/{slug}":
+                return self.found(profile_url=profile_url, reason="Giphy profile page returned.")
+            if "on giphy - be animated" in lower:
+                return self.found(
+                    profile_url=profile_url,
+                    reason="Giphy profile title markers found.",
+                    confidence=Confidence.MEDIUM,
+                )
+            return self.unknown(profile_url=profile_url, reason="Giphy response was ambiguous.")
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )
+
+
+class AboutMeProvider(StatusCodeProvider):
+    not_found_markers = ("page not found", "404")
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="aboutme",
+            name="about.me",
+            category="social",
+            site_url="https://about.me",
+            profile_url_template="https://about.me/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class CodecademyProvider(StatusCodeProvider):
+    not_found_markers = ("profile not found",)
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="codecademy",
+            name="Codecademy",
+            category="education",
+            site_url="https://www.codecademy.com",
+            profile_url_template="https://www.codecademy.com/profiles/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class PatreonProvider(StatusCodeProvider):
+    # Patreon pages embed "page not found" in client bundles; the title marker is specific.
+    not_found_markers = ("not found | patreon",)
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="patreon",
+            name="Patreon",
+            category="creative",
+            site_url="https://www.patreon.com",
+            profile_url_template="https://www.patreon.com/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class TryHackMeProvider(StatusCodeProvider):
+    # TryHackMe's WAF returns 429 for non-browser User-Agents.
+    default_headers = {
+        **StatusCodeProvider.default_headers,
+        "User-Agent": _BROWSER_USER_AGENT,
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="tryhackme",
+            name="TryHackMe",
+            category="security",
+            site_url="https://tryhackme.com",
+            profile_url_template="https://tryhackme.com/p/{username}",
+            method=QueryMethod.BODY_MARKERS,
+            notes="Checks the public profile page title for an exact username match; rate limits are reported as unknown.",
+        )
+
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
+        profile_url = self.profile_url(username)
+        if status_code == 404:
+            return self.not_found(reason="HTTP 404 response.")
+        if status_code == 200:
+            lower = body.lower()
+            slug = self.normalize_username(username).lower()
+            if f"<title>tryhackme | {slug}</title>" in lower:
+                return self.found(
+                    profile_url=profile_url,
+                    reason="TryHackMe page title matches the username.",
+                    confidence=Confidence.MEDIUM,
+                )
+            if "<title>tryhackme | cyber security training</title>" in lower:
+                return self.not_found(
+                    reason="TryHackMe returned the generic landing page title."
+                )
+            return self.unknown(profile_url=profile_url, reason="TryHackMe response was ambiguous.")
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )
+
+
+class CodeChefProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="codechef",
+            name="CodeChef",
+            category="development",
+            site_url="https://www.codechef.com",
+            profile_url_template="https://www.codechef.com/users/{username}",
+            method=QueryMethod.BODY_MARKERS,
+            notes="Detects the profile title; missing users redirect to the CodeChef homepage.",
+        )
+
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
+        profile_url = self.profile_url(username)
+        if status_code == 404:
+            return self.not_found(reason="HTTP 404 response.")
+        if status_code == 200:
+            lower = body.lower()
+            if "codechef user profile" in lower:
+                return self.found(
+                    profile_url=profile_url,
+                    reason="CodeChef profile title markers found.",
+                    confidence=Confidence.MEDIUM,
+                )
+            if str(url).rstrip("/") == "https://www.codechef.com" or (
+                "codechef - learn and practice coding with problems" in lower
+            ):
+                return self.not_found(reason="CodeChef redirected to the homepage (user not found).")
+            return self.unknown(profile_url=profile_url, reason="CodeChef response was ambiguous.")
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )
+
+
+class AniListProvider(JsonProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="anilist",
+            name="AniList",
+            category="social",
+            site_url="https://anilist.co",
+            profile_url_template="https://anilist.co/user/{username}/",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses AniList's public GraphQL API.",
+        )
+
+    def build_request(self, username: str):
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        headers["Content-Type"] = "application/json"
+        return req.__class__(
+            url="https://graphql.anilist.co",
+            method="POST",
+            headers=headers,
+            json_body={
+                "query": _ANILIST_QUERY,
+                "variables": {"name": self.normalize_username(username)},
+            },
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="AniList GraphQL returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        errors = data.get("errors")
+        if isinstance(errors, list):
+            for error in errors:
+                message = (
+                    str(error.get("message", "")).lower()
+                    if isinstance(error, dict)
+                    else str(error).lower()
+                )
+                if "not found" in message:
+                    return self.not_found(reason="AniList GraphQL reported user not found.")
+        payload = data.get("data")
+        user = payload.get("User") if isinstance(payload, dict) else None
+        if isinstance(user, dict) and (user.get("id") or user.get("name")):
+            return self.found(
+                profile_url=profile_url,
+                reason="AniList GraphQL returned a user.",
+                evidence=f"id={user.get('id')} name={user.get('name')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify AniList response."
+        )
+
+
+class _DiscourseForumProvider(JsonProvider):
+    """Public Discourse forum profile lookup via the `/u/<name>.json` endpoint."""
+
+    forum_id: str
+    forum_name: str
+    forum_host: str
+    forum_category: str = "development"
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id=self.forum_id,
+            name=self.forum_name,
+            category=self.forum_category,
+            site_url=f"https://{self.forum_host}",
+            profile_url_template=f"https://{self.forum_host}/u/{{username}}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Checks the forum's public Discourse profile JSON endpoint.",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://{self.forum_host}/u/{safe}.json",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="Discourse returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        user = data.get("user")
+        if isinstance(user, dict) and user.get("username"):
+            return self.found(
+                profile_url=profile_url,
+                reason="Discourse returned a user profile.",
+                evidence=f"username={user.get('username')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Discourse response."
+        )
+
+
+class RustUsersForumProvider(_DiscourseForumProvider):
+    forum_id = "rust-forum"
+    forum_name = "Rust Users Forum"
+    forum_host = "users.rust-lang.org"
+    forum_category = "development"
+
+
+class OpenAIDevCommunityProvider(_DiscourseForumProvider):
+    forum_id = "openai-community"
+    forum_name = "OpenAI Developer Community"
+    forum_host = "community.openai.com"
+    forum_category = "tech"
+
+
+class DiscourseMetaProvider(_DiscourseForumProvider):
+    forum_id = "discourse-meta"
+    forum_name = "Discourse Meta"
+    forum_host = "meta.discourse.org"
+    forum_category = "tech"
+
+
+class PythonDiscourseProvider(_DiscourseForumProvider):
+    forum_id = "python-discourse"
+    forum_name = "Python Discourse"
+    forum_host = "discuss.python.org"
+    forum_category = "development"

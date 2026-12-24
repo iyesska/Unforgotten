@@ -16,7 +16,7 @@
 - **Providers (`providers/`)**: platform-specific request/response logic.
 - **Intelligence (`intelligence/`)**: ranking, filtering, summary statistics.
 - **Storage (`storage/`)**: SQLite persistence for history and cache.
-- **Export (`export/`)**: report writers (JSON/CSV/TXT/HTML).
+- **Export (`export/`)**: report writers (JSON/CSV/TXT/HTML/Markdown).
 - **Config (`config/`)**: defaults and OS-specific paths.
 
 ## Scan flow

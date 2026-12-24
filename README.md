@@ -15,8 +15,9 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Anti-bot challenge detection (marked as `unknown`, not false `found`)
 - Filters: platform/category include & exclude, max platform cap, status/confidence filters
 - Multiple output modes: rich table, `--exploded` evidence view, `--quiet`, `--json`
-- Export reports: JSON, CSV, TXT, HTML
-- Local SQLite cache + investigation history
+- Export reports: JSON, CSV, TXT, HTML, Markdown
+- Local SQLite cache (with stats) + investigation history
+- Bounded `Retry-After` handling for rate-limited responses
 - Configurable defaults (config file) + proxy / custom User-Agent support
 - Terminal UI: color output, progress, live hit ticker, and optional ASCII animations (`--animate`, TTY only)
 - Larger built-in platform catalog with categories/metadata
@@ -84,6 +85,8 @@ charlie_dev
 ```bash
 unforgotten platforms list
 unforgotten platforms list --category development
+unforgotten platforms list --search graphql
+unforgotten platforms search discourse
 unforgotten platforms info github
 
 unforgotten scan alice --platform github --platform reddit
@@ -97,6 +100,7 @@ unforgotten scan alice --export report.json
 unforgotten scan alice --export report.csv --format csv
 unforgotten scan alice --export report.html
 unforgotten scan alice --export report.txt
+unforgotten scan alice --export report.md
 ```
 
 ### Show all statuses (including not found)
@@ -154,6 +158,7 @@ unforgotten config show
 
 ```bash
 unforgotten cache path
+unforgotten cache stats
 unforgotten cache clear
 ```
 
@@ -179,7 +184,8 @@ You can also enable animations by default with `output.animate: true` in config.
 - `--all`: show all statuses
 - `--status`: filter by status
 - `--min-confidence`: `low|medium|high`
-- `--export` / `--format`: export report (`--only-found-export` supported)
+- `--export` / `--format`: export report as `json|csv|txt|html|md` (`--only-found-export` supported)
+- `--fail-on-found`: exit with code `3` when at least one match is found (for automation)
 - `--no-banner` / `--animate`: banner + terminal animations (TTY only; also supports `output.animate: true`)
 - `--no-progress`: disable progress bar
 - `--exploded`: expanded evidence per result
@@ -212,7 +218,7 @@ src/unforgotten/
   providers/      # provider base classes + platform catalog/registry
   intelligence/   # scoring/ranking/summary analysis
   storage/        # SQLite history + cache
-  export/         # JSON/CSV/TXT/HTML exporters
+  export/         # JSON/CSV/TXT/HTML/Markdown exporters
   config/         # settings + OS paths
   utils/          # logging/helpers
 ```
@@ -230,7 +236,7 @@ Adding a platform is done by creating/registering a provider class without chang
 
 ## Built-in platforms
 
-Unforgotten ships with a curated built-in provider catalog (71 platforms) across development, social, blogging, gaming, news, knowledge, data, security, tech, education, creative, finance, and video categories. The catalog favors reliable public endpoints and conservative detection rules.
+Unforgotten ships with a curated built-in provider catalog (94 platforms) across development, social, blogging, gaming, news, knowledge, data, security, tech, education, creative, finance, and video categories. The catalog favors reliable public endpoints and conservative detection rules.
 
 Use:
 

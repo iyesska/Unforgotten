@@ -26,7 +26,10 @@ python -m unforgotten --help
 ```bash
 python -m unforgotten scan octocat --platform github --no-cache
 python -m unforgotten scan octocat --category development --export out.json
+python -m unforgotten scan octocat --export out.md --format md
+python -m unforgotten platforms search graphql
 python -m unforgotten history
+python -m unforgotten cache stats
 python -m unforgotten report export --output latest.html
 ```
 

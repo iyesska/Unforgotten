@@ -81,6 +81,18 @@ class CacheStore:
             cur = conn.execute("DELETE FROM scan_cache")
             return int(cur.rowcount or 0)
 
+    def stats(self) -> dict[str, int]:
+        """Return cache entry counts without mutating the store."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            total = int(conn.execute("SELECT COUNT(*) FROM scan_cache").fetchone()[0])
+            expired = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM scan_cache WHERE expires_at <= ?", (now_iso,)
+                ).fetchone()[0]
+            )
+        return {"total": total, "valid": max(0, total - expired), "expired": expired}
+
     @staticmethod
     def _decode(payload: dict) -> ScanResult:
         return ScanResult(

@@ -97,3 +97,56 @@ def test_cli_scan_animate_flag_no_tty(monkeypatch, capsys):
     code = main(["--no-color", "scan", "alice", "--animate", "--no-history", "--no-banner"])
     _ = capsys.readouterr().out
     assert code == 0
+
+
+def test_cli_platforms_search(capsys):
+    code = main(["--no-color", "platforms", "search", "discourse"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "python-discourse" in out.lower()
+    assert "Total:" in out
+
+
+def test_cli_platforms_list_search(capsys):
+    code = main(["--no-color", "platforms", "list", "--search", "graphql"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "leetcode" in out.lower()
+    assert "anilist" in out.lower()
+
+
+def test_cli_platforms_search_no_match(capsys):
+    code = main(["--no-color", "platforms", "search", "no-such-platform-xyz"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "No platforms matched" in out
+
+
+def test_cli_scan_fail_on_found_exit_code(monkeypatch, capsys):
+    from unforgotten.core.app import UnforgottenApp
+    from unforgotten.core.models import Investigation, UsernameScan
+
+    def fake_scan(self, usernames, **kwargs):
+        inv = Investigation(id="inv_ff", usernames=usernames, started_at="2026-01-01T00:00:00+00:00")
+        inv.scans.append(UsernameScan(username=usernames[0], results=[]))
+        return inv, {"total_found": 1, "total_checks": 1, "status_counts": {"found": 1}}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    code = main(["--no-color", "scan", "alice", "--json", "--no-history", "--fail-on-found"])
+    _ = capsys.readouterr().out
+    assert code == 3
+
+
+def test_cli_scan_fail_on_found_zero_matches(monkeypatch, capsys):
+    from unforgotten.core.app import UnforgottenApp
+    from unforgotten.core.models import Investigation, UsernameScan
+
+    def fake_scan(self, usernames, **kwargs):
+        inv = Investigation(id="inv_ff0", usernames=usernames, started_at="2026-01-01T00:00:00+00:00")
+        inv.scans.append(UsernameScan(username=usernames[0], results=[]))
+        return inv, {"total_found": 0, "total_checks": 1, "status_counts": {"not_found": 1}}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    code = main(["--no-color", "scan", "alice", "--json", "--no-history", "--fail-on-found"])
+    _ = capsys.readouterr().out
+    assert code == 0

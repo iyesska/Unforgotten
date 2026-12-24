@@ -3,28 +3,39 @@ from __future__ import annotations
 from unforgotten.core.contracts import Provider
 from unforgotten.core.errors import ProviderError
 from unforgotten.providers.catalog import (
+    AboutMeProvider,
+    AniListProvider,
     AsciinemaProvider,
+    AtCoderProvider,
     BitbucketProvider,
     BlueskyProvider,
     ChessComProvider,
     CodebergProvider,
+    CodecademyProvider,
+    CodeChefProvider,
+    CodeforcesProvider,
     CodewarsProvider,
     CratesProvider,
     DeviantArtProvider,
     DevToProvider,
+    DiscourseMetaProvider,
     DisqusProvider,
     DockerHubProvider,
+    DribbbleProvider,
     DuolingoProvider,
     FramatubeProvider,
     FreeCodeCampProvider,
     FreelancerProvider,
     FreesoundProvider,
     GeocachingProvider,
+    GiphyProvider,
     GistProvider,
     GiteaProvider,
+    GiteeProvider,
     GitHubProvider,
     GitLabProvider,
     GumroadProvider,
+    HackerEarthProvider,
     HackerNewsProvider,
     HackerOneProvider,
     HashnodeProvider,
@@ -34,16 +45,21 @@ from unforgotten.providers.catalog import (
     ItchIoProvider,
     KaggleProvider,
     KeybaseProvider,
+    KitsuProvider,
     LaunchpadProvider,
+    LeetCodeProvider,
     LiberapayProvider,
     LichessProvider,
     LobstersProvider,
     MastodonProvider,
     MediumProvider,
+    MinecraftProvider,
     ModrinthProvider,
     MonkeytypeProvider,
+    MyAnimeListProvider,
     MyspaceProvider,
     NpmProvider,
+    OpenAIDevCommunityProvider,
     OpenBuildServiceProvider,
     OpenCollectiveProvider,
     OpenLibraryProvider,
@@ -51,14 +67,17 @@ from unforgotten.providers.catalog import (
     OsuProvider,
     PackagistProvider,
     PastebinProvider,
+    PatreonProvider,
     PinterestProvider,
     PixelfedProvider,
     ProductHuntProvider,
     PyPIProvider,
+    PythonDiscourseProvider,
     RedditProvider,
     ReplitProvider,
     RobloxProvider,
     RubyGemsProvider,
+    RustUsersForumProvider,
     ScratchProvider,
     SlidesProvider,
     SoundCloudProvider,
@@ -66,14 +85,18 @@ from unforgotten.providers.catalog import (
     SourceHutProvider,
     SpeakerDeckProvider,
     SpeedrunComProvider,
+    StackOverflowProvider,
     SteamProvider,
     SubstackProvider,
     TelegramProvider,
     TradingViewProvider,
+    TryHackMeProvider,
+    VimeoProvider,
     VKProvider,
     WattpadProvider,
     WikipediaProvider,
     WordPressProvider,
+    YouTubeProvider,
 )
 
 
@@ -151,6 +174,29 @@ def builtin_providers() -> list[Provider]:
         SpeakerDeckProvider(),
         OpenBuildServiceProvider(),
         FramatubeProvider(),
+        CodeforcesProvider(),
+        LeetCodeProvider(),
+        StackOverflowProvider(),
+        HackerEarthProvider(),
+        GiteeProvider(),
+        AtCoderProvider(),
+        CodeChefProvider(),
+        MinecraftProvider(),
+        KitsuProvider(),
+        MyAnimeListProvider(),
+        AniListProvider(),
+        VimeoProvider(),
+        YouTubeProvider(),
+        DribbbleProvider(),
+        GiphyProvider(),
+        AboutMeProvider(),
+        CodecademyProvider(),
+        PatreonProvider(),
+        TryHackMeProvider(),
+        RustUsersForumProvider(),
+        OpenAIDevCommunityProvider(),
+        DiscourseMetaProvider(),
+        PythonDiscourseProvider(),
     ]
 
 
@@ -183,6 +229,7 @@ class ProviderRegistry:
         category: str | None = None,
         ids: list[str] | None = None,
         include_nsfw: bool = False,
+        search: str | None = None,
     ) -> list[Provider]:
         selected = list(self._providers.values())
         if not include_nsfw:
@@ -193,6 +240,17 @@ class ProviderRegistry:
         if ids:
             wanted = {item.strip().lower() for item in ids if item.strip()}
             selected = [p for p in selected if p.metadata.id.lower() in wanted]
+        if search and search.strip():
+            needle = search.strip().lower()
+            selected = [
+                p
+                for p in selected
+                if needle in p.metadata.id.lower()
+                or needle in p.metadata.name.lower()
+                or needle in p.metadata.category.lower()
+                or needle in p.metadata.site_url.lower()
+                or needle in p.metadata.notes.lower()
+            ]
         return sorted(
             selected, key=lambda p: (p.metadata.category.lower(), p.metadata.name.lower())
         )

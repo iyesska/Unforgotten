@@ -87,7 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--export", help="Export report to a file path.")
     scan.add_argument(
         "--format",
-        choices=["json", "csv", "txt", "html"],
+        choices=["json", "csv", "txt", "html", "md"],
         help="Export format (defaults to file extension).",
     )
     scan.add_argument("--no-banner", action="store_true", help="Hide ASCII banner.")
@@ -119,12 +119,26 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--quiet", action="store_true", help="Print only found profile URLs (one per line).")
     scan.add_argument("--json", action="store_true", help="Print full scan result as JSON to stdout.")
     scan.add_argument("--only-found-export", action="store_true", help="When exporting, include only found results.")
+    scan.add_argument(
+        "--fail-on-found",
+        action="store_true",
+        help="Exit with code 3 when at least one match is found (for automation).",
+    )
 
     platforms = sub.add_parser("platforms", help="Platform catalog commands.")
     platforms_sub = platforms.add_subparsers(dest="platforms_command", required=True)
     platforms_list = platforms_sub.add_parser("list", help="List supported platforms.")
     platforms_list.add_argument("--category", help="Filter by category.")
     platforms_list.add_argument(
+        "--include-nsfw", action="store_true", help="Include NSFW platforms."
+    )
+    platforms_list.add_argument(
+        "--search", help="Filter platforms by text in id, name, category, or notes."
+    )
+    platforms_search = platforms_sub.add_parser("search", help="Search supported platforms.")
+    platforms_search.add_argument("query", help="Text to match in id, name, category, or notes.")
+    platforms_search.add_argument("--category", help="Filter by category.")
+    platforms_search.add_argument(
         "--include-nsfw", action="store_true", help="Include NSFW platforms."
     )
     platforms_info = platforms_sub.add_parser("info", help="Show details for one platform.")
@@ -147,7 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
     report_export.add_argument("--output", required=True, help="Output file path.")
     report_export.add_argument(
         "--format",
-        choices=["json", "csv", "txt", "html"],
+        choices=["json", "csv", "txt", "html", "md"],
         help="Export format (defaults to file extension).",
     )
 
@@ -160,6 +174,7 @@ def build_parser() -> argparse.ArgumentParser:
     cache = sub.add_parser("cache", help="Cache management commands.")
     cache_sub = cache.add_subparsers(dest="cache_command", required=True)
     cache_sub.add_parser("path", help="Show cache database path.")
+    cache_sub.add_parser("stats", help="Show cache entry statistics.")
     cache_sub.add_parser("clear", help="Clear cached scan results.")
 
     return parser
@@ -167,11 +182,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _resolve_format(path: str, explicit: str | None) -> str:
     if explicit:
-        return explicit
+        return "md" if explicit == "markdown" else explicit
     suffix = Path(path).suffix.lower().lstrip(".")
-    if suffix in {"json", "csv", "txt", "html"}:
+    if suffix == "markdown":
+        return "md"
+    if suffix in {"json", "csv", "txt", "html", "md"}:
         return suffix
-    raise ValidationError("Could not infer export format. Use --format json|csv|txt|html.")
+    raise ValidationError("Could not infer export format. Use --format json|csv|txt|html|md.")
 
 
 def _load_usernames(args: argparse.Namespace) -> list[str]:
@@ -357,12 +374,36 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
         out = ExportEngine().export(export_investigation, output=args.export, fmt=fmt)
         if not quiet and not as_json:
             render_notice(console, f"Report exported: {out}")
+
+    if getattr(args, "fail_on_found", False):
+        total_found = summary.get("total_found", 0)
+        if isinstance(total_found, int) and total_found > 0:
+            return 3
     return 0
 
 
 def _handle_platforms(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
     if args.platforms_command == "list":
-        providers = app.list_platforms(category=args.category, include_nsfw=args.include_nsfw)
+        providers = app.list_platforms(
+            category=args.category,
+            include_nsfw=args.include_nsfw,
+            search=getattr(args, "search", None),
+        )
+        render_platforms_table(console, providers)
+        console.print(f"Total: {len(providers)}")
+        return 0
+    if args.platforms_command == "search":
+        query = args.query.strip()
+        if not query:
+            raise ValidationError("Search query cannot be empty.")
+        providers = app.list_platforms(
+            category=args.category,
+            include_nsfw=args.include_nsfw,
+            search=query,
+        )
+        if not providers:
+            render_notice(console, f"No platforms matched '{query}'.")
+            return 0
         render_platforms_table(console, providers)
         console.print(f"Total: {len(providers)}")
         return 0
@@ -505,6 +546,13 @@ def _handle_config(args: argparse.Namespace, console) -> int:
 def _handle_cache(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
     if args.cache_command == "path":
         console.print(str(get_paths().cache_db))
+        return 0
+    if args.cache_command == "stats":
+        stats = app.cache.stats()
+        console.print(f"Path:    {get_paths().cache_db}")
+        console.print(f"Entries: {stats['total']}")
+        console.print(f"Valid:   {stats['valid']}")
+        console.print(f"Expired: {stats['expired']}")
         return 0
     if args.cache_command == "clear":
         removed = app.cache.clear()

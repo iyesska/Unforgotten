@@ -20,6 +20,21 @@ logger = get_logger(__name__)
 
 ProgressCallback = Callable[[int, int, ScanResult], None]
 DEFAULT_USER_AGENT = f"Unforgotten/{__version__} (+https://github.com/iyesska/Unforgotten)"
+MAX_RETRY_WAIT_SECONDS = 5.0
+
+
+def retry_delay_seconds(response: httpx.Response | None, attempt: int) -> float:
+    """Bounded wait before the next retry, honoring a numeric Retry-After header."""
+    if response is not None:
+        retry_after = response.headers.get("retry-after")
+        if retry_after is not None:
+            try:
+                requested = float(retry_after.strip())
+            except ValueError:
+                requested = None
+            if requested is not None and requested >= 0:
+                return min(requested, MAX_RETRY_WAIT_SECONDS)
+    return min(0.4 * attempt, 1.2)
 
 
 @dataclass(slots=True)
@@ -51,10 +66,15 @@ class SearchEngine:
     """Async engine that probes providers for usernames."""
 
     def __init__(
-        self, *, options: ScanOptions | None = None, cache: CacheStore | None = None
+        self,
+        *,
+        options: ScanOptions | None = None,
+        cache: CacheStore | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.options = options or ScanOptions()
         self.cache = cache
+        self.transport = transport
 
     async def scan(
         self,
@@ -82,6 +102,8 @@ class SearchEngine:
         }
         if self.options.proxy:
             client_kwargs["proxy"] = self.options.proxy
+        if self.transport is not None:
+            client_kwargs["transport"] = self.transport
 
         async with httpx.AsyncClient(**client_kwargs) as client:
             tasks = [
@@ -151,7 +173,15 @@ class SearchEngine:
             request = provider.build_request(normalized)
             headers = dict(request.headers)
             if self.options.user_agent:
-                headers["User-Agent"] = self.options.user_agent
+                provider_ua = headers.get("User-Agent")
+                # An explicit custom UA always wins. Otherwise providers may opt
+                # into their own default UA (some reject the project UA at the edge).
+                if (
+                    self.options.user_agent != DEFAULT_USER_AGENT
+                    or not provider_ua
+                    or provider_ua == DEFAULT_USER_AGENT
+                ):
+                    headers["User-Agent"] = self.options.user_agent
             request = type(request)(
                 url=request.url,
                 method=request.method,
@@ -185,7 +215,8 @@ class SearchEngine:
                     request.method.upper(),
                     request.url,
                     headers=dict(request.headers),
-                    params=dict(request.params),
+                    # Empty dict params would strip a query string already in the URL.
+                    params=dict(request.params) or None,
                     json=request.json_body,
                     data=request.data,
                     follow_redirects=request.allow_redirects,
@@ -202,7 +233,7 @@ class SearchEngine:
                 response = None
 
             if attempt < attempts:
-                await asyncio.sleep(min(0.4 * attempt, 1.2))
+                await asyncio.sleep(retry_delay_seconds(response, attempt))
 
         elapsed_ms = int((time.perf_counter() - start) * 1000)
 
