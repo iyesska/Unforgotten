@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+from unforgotten.core.graph import (
+    Confidence,
+    Edge,
+    EdgeType,
+    Entity,
+    EntityType,
+    Evidence,
+    entity_id,
+    normalize_entity_value,
+)
+from unforgotten.storage.graph import GraphStore
+
+
+def test_normalize_entity_value_username_and_domain():
+    assert normalize_entity_value(EntityType.USERNAME, "  Alice_Dev  ") == "alice_dev"
+    assert normalize_entity_value(EntityType.DOMAIN, "Example.COM ") == "example.com"
+    assert (
+        normalize_entity_value(EntityType.URL, "https://example.com/path/")
+        == "https://example.com/path"
+    )
+
+
+def test_entity_id_is_deterministic():
+    a = entity_id(EntityType.USERNAME, "alice")
+    b = entity_id(EntityType.USERNAME, "  ALICE ")
+    c = entity_id(EntityType.USERNAME, "bob")
+    assert a == b
+    assert a != c
+    assert a.startswith("username:")
+
+
+def test_graph_store_upsert_and_subgraph(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    root = Entity.create(EntityType.USERNAME, "alice", label="alice")
+    profile = Entity.create(
+        EntityType.PROFILE,
+        "https://github.com/alice",
+        label="GitHub/alice",
+        properties={"provider_id": "github", "username": "alice"},
+    )
+    provider = Entity.create(EntityType.PROVIDER, "github", label="GitHub")
+
+    store.upsert_entity(root)
+    store.upsert_entity(profile)
+    store.upsert_entity(provider)
+
+    edge = Edge.create(
+        root.id, profile.id, EdgeType.HAS_PROFILE, label="has profile", confidence=Confidence.HIGH
+    )
+    edge2 = Edge.create(profile.id, provider.id, EdgeType.FOUND_ON, label="found on")
+    store.upsert_edge(edge)
+    store.upsert_edge(edge2)
+
+    ev = Evidence.create(
+        profile.id,
+        kind="http_probe",
+        summary="GitHub profile returned 200",
+        source="provider:github",
+        confidence=Confidence.HIGH,
+        data={"status_code": 200, "url": "https://github.com/alice"},
+    )
+    store.add_evidence(ev)
+
+    got = store.get_entity(root.id)
+    assert got is not None
+    assert got.value == "alice"
+
+    graph = store.subgraph(root.id, depth=2)
+    node_ids = {n["id"] for n in graph["nodes"]}
+    edge_types = {e["type"] for e in graph["edges"]}
+    assert root.id in node_ids
+    assert profile.id in node_ids
+    assert provider.id in node_ids
+    assert "has_profile" in edge_types
+    assert "found_on" in edge_types
+
+    evidence = store.list_evidence(subject_id=profile.id)
+    assert len(evidence) == 1
+    assert evidence[0].data["status_code"] == 200

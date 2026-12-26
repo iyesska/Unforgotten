@@ -1,0 +1,308 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from unforgotten.config.paths import get_paths
+from unforgotten.core.graph import (
+    Confidence,
+    Edge,
+    EdgeType,
+    Entity,
+    EntityType,
+    Evidence,
+)
+
+
+class GraphStore:
+    """SQLite-backed graph store for cases, entities, edges, and evidence."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or get_paths().data_dir / "graph.db"
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._ensure()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
+
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        conn = self._connect()
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def _ensure(self) -> None:
+        with self._connection() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS nodes (
+                    id TEXT PRIMARY KEY,
+                    type TEXT NOT NULL,
+                    label TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    properties_json TEXT NOT NULL,
+                    first_seen TEXT NOT NULL,
+                    last_seen TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS edges (
+                    id TEXT PRIMARY KEY,
+                    source_id TEXT NOT NULL,
+                    target_id TEXT NOT NULL,
+                    type TEXT NOT NULL,
+                    label TEXT NOT NULL,
+                    confidence TEXT NOT NULL,
+                    properties_json TEXT NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    run_id TEXT,
+                    FOREIGN KEY(source_id) REFERENCES nodes(id) ON DELETE CASCADE,
+                    FOREIGN KEY(target_id) REFERENCES nodes(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS evidence (
+                    id TEXT PRIMARY KEY,
+                    subject_id TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    confidence TEXT NOT NULL,
+                    raw_ref TEXT,
+                    data_json TEXT NOT NULL,
+                    FOREIGN KEY(subject_id) REFERENCES nodes(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_nodes_type ON nodes(type);
+                CREATE INDEX IF NOT EXISTS idx_nodes_value ON nodes(value);
+                CREATE INDEX IF NOT EXISTS idx_edges_source ON edges(source_id);
+                CREATE INDEX IF NOT EXISTS idx_edges_target ON edges(target_id);
+                CREATE INDEX IF NOT EXISTS idx_edges_type ON edges(type);
+                CREATE INDEX IF NOT EXISTS idx_evidence_subject ON evidence(subject_id);
+                """
+            )
+
+    def upsert_entity(self, entity: Entity) -> Entity:
+        with self._connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO nodes(id, type, label, value, properties_json, first_seen, last_seen)
+                VALUES(?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    label=excluded.label,
+                    value=excluded.value,
+                    properties_json=excluded.properties_json,
+                    last_seen=excluded.last_seen
+                """,
+                (
+                    entity.id,
+                    entity.type.value,
+                    entity.label,
+                    entity.value,
+                    json.dumps(entity.properties, ensure_ascii=False),
+                    entity.first_seen,
+                    entity.last_seen,
+                ),
+            )
+        return entity
+
+    def upsert_edge(self, edge: Edge) -> Edge:
+        with self._connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO edges(
+                    id, source_id, target_id, type, label, confidence,
+                    properties_json, observed_at, run_id
+                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    label=excluded.label,
+                    confidence=excluded.confidence,
+                    properties_json=excluded.properties_json,
+                    observed_at=excluded.observed_at,
+                    run_id=excluded.run_id
+                """,
+                (
+                    edge.id,
+                    edge.source_id,
+                    edge.target_id,
+                    edge.type.value,
+                    edge.label,
+                    edge.confidence.value,
+                    json.dumps(edge.properties, ensure_ascii=False),
+                    edge.observed_at,
+                    edge.run_id,
+                ),
+            )
+        return edge
+
+    def add_evidence(self, evidence: Evidence) -> Evidence:
+        with self._connection() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO evidence(
+                    id, subject_id, kind, summary, source, observed_at, confidence, raw_ref, data_json
+                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    evidence.id,
+                    evidence.subject_id,
+                    evidence.kind,
+                    evidence.summary,
+                    evidence.source,
+                    evidence.observed_at,
+                    evidence.confidence.value,
+                    evidence.raw_ref,
+                    json.dumps(evidence.data, ensure_ascii=False),
+                ),
+            )
+        return evidence
+
+    def get_entity(self, entity_id: str) -> Entity | None:
+        with self._connection() as conn:
+            row = conn.execute("SELECT * FROM nodes WHERE id = ?", (entity_id,)).fetchone()
+        if row is None:
+            return None
+        return self._row_to_entity(row)
+
+    def list_entities(
+        self, *, entity_type: EntityType | str | None = None, limit: int = 200
+    ) -> list[Entity]:
+        query = "SELECT * FROM nodes"
+        params: list[Any] = []
+        if entity_type is not None:
+            query += " WHERE type = ?"
+            params.append(EntityType(entity_type).value)
+        query += " ORDER BY last_seen DESC LIMIT ?"
+        params.append(max(1, limit))
+        with self._connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [self._row_to_entity(row) for row in rows]
+
+    def list_edges(
+        self, *, source_id: str | None = None, target_id: str | None = None, limit: int = 500
+    ) -> list[Edge]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if source_id:
+            clauses.append("source_id = ?")
+            params.append(source_id)
+        if target_id:
+            clauses.append("target_id = ?")
+            params.append(target_id)
+        query = "SELECT * FROM edges"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY observed_at DESC LIMIT ?"
+        params.append(max(1, limit))
+        with self._connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [self._row_to_edge(row) for row in rows]
+
+    def list_evidence(self, *, subject_id: str | None = None, limit: int = 500) -> list[Evidence]:
+        query = "SELECT * FROM evidence"
+        params: list[Any] = []
+        if subject_id:
+            query += " WHERE subject_id = ?"
+            params.append(subject_id)
+        query += " ORDER BY observed_at DESC LIMIT ?"
+        params.append(max(1, limit))
+        with self._connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [self._row_to_evidence(row) for row in rows]
+
+    def subgraph(self, root_id: str, *, depth: int = 1, limit: int = 500) -> dict[str, Any]:
+        """Return nodes/edges within N hops of root_id (BFS)."""
+        depth = max(0, min(depth, 4))
+        limit = max(1, limit)
+        visited_nodes: set[str] = set()
+        frontier: set[str] = {root_id}
+        edges: list[Edge] = []
+        seen_edges: set[str] = set()
+
+        for _ in range(depth + 1):
+            if not frontier or len(visited_nodes) >= limit:
+                break
+            next_frontier: set[str] = set()
+            for node_id in list(frontier):
+                if node_id in visited_nodes or len(visited_nodes) >= limit:
+                    continue
+                visited_nodes.add(node_id)
+                with self._connection() as conn:
+                    rows = conn.execute(
+                        """
+                        SELECT * FROM edges
+                        WHERE source_id = ? OR target_id = ?
+                        ORDER BY observed_at DESC
+                        LIMIT ?
+                        """,
+                        (node_id, node_id, limit),
+                    ).fetchall()
+                for row in rows:
+                    edge = self._row_to_edge(row)
+                    if edge.id in seen_edges:
+                        continue
+                    seen_edges.add(edge.id)
+                    edges.append(edge)
+                    if edge.source_id not in visited_nodes:
+                        next_frontier.add(edge.source_id)
+                    if edge.target_id not in visited_nodes:
+                        next_frontier.add(edge.target_id)
+            frontier = next_frontier
+
+        nodes = [self.get_entity(node_id) for node_id in visited_nodes]
+        node_dicts = [node.to_dict() for node in nodes if node is not None]
+        return {
+            "root_id": root_id,
+            "depth": depth,
+            "nodes": node_dicts,
+            "edges": [edge.to_dict() for edge in edges],
+        }
+
+    @staticmethod
+    def _row_to_entity(row: sqlite3.Row) -> Entity:
+        return Entity(
+            id=row["id"],
+            type=EntityType(row["type"]),
+            label=row["label"],
+            value=row["value"],
+            properties=json.loads(row["properties_json"] or "{}"),
+            first_seen=row["first_seen"],
+            last_seen=row["last_seen"],
+        )
+
+    @staticmethod
+    def _row_to_edge(row: sqlite3.Row) -> Edge:
+        return Edge(
+            id=row["id"],
+            source_id=row["source_id"],
+            target_id=row["target_id"],
+            type=row["type"] if isinstance(row["type"], EdgeType) else EdgeType(row["type"]),
+            label=row["label"],
+            confidence=Confidence(row["confidence"]),
+            properties=json.loads(row["properties_json"] or "{}"),
+            observed_at=row["observed_at"],
+            run_id=row["run_id"],
+        )
+
+    @staticmethod
+    def _row_to_evidence(row: sqlite3.Row) -> Evidence:
+        return Evidence(
+            id=row["id"],
+            subject_id=row["subject_id"],
+            kind=row["kind"],
+            summary=row["summary"],
+            source=row["source"],
+            observed_at=row["observed_at"],
+            confidence=Confidence(row["confidence"]),
+            raw_ref=row["raw_ref"],
+            data=json.loads(row["data_json"] or "{}"),
+        )
