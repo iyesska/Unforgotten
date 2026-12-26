@@ -22,7 +22,7 @@ class GraphStore:
     """SQLite-backed graph store for cases, entities, edges, and evidence."""
 
     def __init__(self, path: Path | None = None) -> None:
-        self.path = path or get_paths().data_dir / "graph.db"
+        self.path = path or get_paths().graph_db
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._ensure()
 

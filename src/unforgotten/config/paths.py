@@ -21,6 +21,7 @@ class AppPaths:
     config_file: Path
     history_db: Path
     cache_db: Path
+    graph_db: Path
     reports_dir: Path
 
     def ensure(self) -> None:
@@ -39,6 +40,7 @@ def get_paths() -> AppPaths:
         config_file=config_dir / "config.yaml",
         history_db=data_dir / "history.db",
         cache_db=cache_dir / "cache.db",
+        graph_db=data_dir / "graph.db",
         reports_dir=data_dir / "reports",
     )
 

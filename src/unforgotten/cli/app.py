@@ -686,7 +686,7 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
     from unforgotten.core.graph import EntityType, entity_id
 
     if args.graph_command == "path":
-        console.print(str(_get_paths().data_dir / "graph.db"))
+        console.print(str(_get_paths().graph_db))
         return 0
 
     if args.graph_command == "stats":
@@ -697,7 +697,7 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         for entity in entities:
             key = entity.type.value
             by_type[key] = by_type.get(key, 0) + 1
-        console.print(f"Path:     {_get_paths().data_dir / 'graph.db'}")
+        console.print(f"Path:     {_get_paths().graph_db}")
         console.print(f"Nodes:    {len(entities)}")
         console.print(f"Edges:    {len(edges)}")
         console.print(f"Evidence: {len(evidence)}")
