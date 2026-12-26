@@ -87,6 +87,9 @@ class GraphApi:
     def cases(self, *, limit: int = 200) -> list[dict[str, Any]]:
         return [e.to_dict() for e in self.store.list_cases(limit=limit)]
 
+    def case_members(self, *, case_id: str, limit: int = 200) -> list[dict[str, Any]]:
+        return [e.to_dict() for e in self.store.case_members(case_id, limit=limit)]
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -172,6 +175,9 @@ GRAPH_UI_HTML = """<!doctype html>
       <button id="refreshStatsBtn" type="button">Refresh stats</button>
       <div id="err" class="err"></div>
       <div class="stats" id="stats"></div>
+      <label style="margin-top:14px;">Cases</label>
+      <select id="caseSelect"></select>
+      <button id="loadCaseBtn" type="button">Open selected case</button>
     </section>
 
     <section class="panel" id="graphWrap">
@@ -199,6 +205,16 @@ GRAPH_UI_HTML = """<!doctype html>
             <tbody id="evidenceBody"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <section class="panel" style="grid-column:1 / -1;">
+      <strong>Case members</strong> <span id="membersMeta" class="muted"></span>
+      <div style="overflow:auto; max-height:260px; margin-top:8px;">
+        <table>
+          <thead><tr><th>type</th><th>label</th><th>value</th><th>id</th></tr></thead>
+          <tbody id="membersBody"></tbody>
+        </table>
       </div>
     </section>
   </main>
@@ -229,6 +245,14 @@ async function loadStats(){
     <div class="stat"><div class="k">Evidence</div><div class="v">${esc(s.evidence)}</div></div>
     <div class="stat"><div class="k">Types</div><div class="v" style="font-size:12px">${esc(Object.entries(s.by_type||{}).map(([k,v])=>k+':'+v).join(' ? ') || '?')}</div></div>`;
   $('status').textContent = 'graph: ' + (s.path || '');
+}
+
+async function loadCases(){
+  const data = await api('/api/cases?limit=200');
+  const items = data.items || [];
+  const opts = ['<option value="">(select a case)</option>']
+    .concat(items.map(c => `<option value="${esc(c.id)}">${esc(c.label || c.id)}</option>`));
+  $('caseSelect').innerHTML = opts.join('');
 }
 
 function layout(nodes, edges, rootId){
@@ -328,6 +352,24 @@ function renderGraph(data){
     </tr>`).join('') || '<tr><td colspan="3" class="muted">No evidence.</td></tr>';
 }
 
+async function renderMembers(caseId){
+  if (!caseId) {
+    $('membersMeta').textContent = '';
+    $('membersBody').innerHTML = '<tr><td colspan="4" class="muted">Select a case to see members.</td></tr>';
+    return;
+  }
+  const data = await api('/api/case-members?case=' + encodeURIComponent(caseId) + '&limit=200');
+  const items = data.items || [];
+  $('membersMeta').textContent = `case=${caseId} members=${items.length}`;
+  $('membersBody').innerHTML = items.map(n => `
+    <tr>
+      <td><span class="pill">${esc(n.type)}</span></td>
+      <td>${esc(n.label||'')}</td>
+      <td>${esc(n.value||'')}</td>
+      <td class="muted" style="word-break:break-all">${esc(n.id)}</td>
+    </tr>`).join('') || '<tr><td colspan="4" class="muted">No members.</td></tr>';
+}
+
 async function loadSubgraph(){
   $('err').textContent = '';
   try {
@@ -345,14 +387,22 @@ async function loadSubgraph(){
     p.set('limit', limit);
     const data = await api('/api/subgraph?' + p.toString());
     renderGraph(data);
+    if (caseId) await renderMembers(caseId); else await renderMembers('');
   } catch (e) {
     $('err').textContent = String(e.message || e);
   }
 }
 
 $('loadBtn').addEventListener('click', loadSubgraph);
-$('refreshStatsBtn').addEventListener('click', ()=>loadStats().catch(e=>$('err').textContent=String(e.message||e)));
-loadStats().catch(e=>$('err').textContent=String(e.message||e));
+$('refreshStatsBtn').addEventListener('click', ()=>Promise.all([loadStats(), loadCases()]).catch(e=>$('err').textContent=String(e.message||e)));
+$('loadCaseBtn').addEventListener('click', ()=>{
+  const id = $('caseSelect').value;
+  $('caseId').value = id;
+  $('entityId').value = '';
+  $('username').value = '';
+  if (id) loadSubgraph(); else renderMembers('').catch(e=>$('err').textContent=String(e.message||e));
+});
+Promise.all([loadStats(), loadCases()]).then(()=>renderMembers('')).catch(e=>$('err').textContent=String(e.message||e));
 </script>
 </body>
 </html>"""
@@ -426,6 +476,21 @@ def make_handler(api: GraphApi):
                         {"items": api.cases(limit=int(self._q("limit", "200") or "200"))},
                     )
                     return
+                if path == "/api/case-members":
+                    case_id = self._q("case") or self._q("case_id") or self._q("id")
+                    if not case_id:
+                        raise ValueError("case is required")
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "case_id": case_id,
+                            "items": api.case_members(
+                                case_id=case_id,
+                                limit=int(self._q("limit", "200") or "200"),
+                            ),
+                        },
+                    )
+                    return
                 if path == "/api/transforms":
                     self._send_json(
                         HTTPStatus.OK,
@@ -460,6 +525,7 @@ def make_handler(api: GraphApi):
                                 "/api/subgraph?username=alice&depth=2",
                                 "/api/evidence?username=alice",
                                 "/api/cases",
+                                "/api/case-members?case=<case_id>",
                                 "/api/transforms?search=github",
                             ],
                         },

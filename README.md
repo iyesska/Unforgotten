@@ -242,6 +242,7 @@ unforgotten graph export --username alice --output alice.graphml
 # local JSON API + minimal graph UI
 unforgotten graph serve --host 127.0.0.1 --port 8787
 # then open http://127.0.0.1:8787/ui
+# API also exposes /api/cases and /api/case-members?case=<case_id>
 
 # backfill / maintenance
 unforgotten graph build-from-history
