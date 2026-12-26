@@ -272,7 +272,10 @@ def test_stackoverflow_requires_exact_display_name():
         status_code=200,
         data={
             "items": [
-                {"display_name": "Alice Smith", "link": "https://stackoverflow.com/users/2/alice-smith"},
+                {
+                    "display_name": "Alice Smith",
+                    "link": "https://stackoverflow.com/users/2/alice-smith",
+                },
                 {"display_name": "Alice", "link": "https://stackoverflow.com/users/1/alice"},
             ]
         },

@@ -171,7 +171,9 @@ def render_platforms_table(console: Console, providers) -> None:
     table.add_column("Notes")
     for provider in providers:
         meta = provider.metadata
-        table.add_row(meta.id, meta.name, meta.category, meta.method.value, meta.site_url, meta.notes or "-")
+        table.add_row(
+            meta.id, meta.name, meta.category, meta.method.value, meta.site_url, meta.notes or "-"
+        )
     console.print(table)
 
 

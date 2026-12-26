@@ -6,7 +6,9 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 
 from unforgotten.config.settings import AppConfig, load_config
+from unforgotten.core.errors import ValidationError
 from unforgotten.core.models import Investigation, ScanResult, UsernameScan
+from unforgotten.core.selection import select_providers
 from unforgotten.engine.scanner import ScanOptions, SearchEngine
 from unforgotten.intelligence.analysis import filter_results, rank_results, summarize_investigation
 from unforgotten.providers.registry import ProviderRegistry
@@ -32,9 +34,7 @@ class UnforgottenApp:
         include_nsfw: bool = False,
         search: str | None = None,
     ):
-        return self.registry.list(
-            category=category, include_nsfw=include_nsfw, search=search
-        )
+        return self.registry.list(category=category, include_nsfw=include_nsfw, search=search)
 
     def scan(
         self,
@@ -50,7 +50,7 @@ class UnforgottenApp:
         include_nsfw: bool | None = None,
         proxy: str | None = None,
         user_agent: str | None = None,
-        stealth: bool = False,
+        stealth: bool | None = None,
         delay_ms: int | None = None,
         jitter_ms: int | None = None,
         max_platforms: int | None = None,
@@ -74,53 +74,32 @@ class UnforgottenApp:
             options.proxy = proxy
         if user_agent is not None:
             options.user_agent = user_agent
-        options.stealth = stealth
+        explicit_stealth = stealth is True
+        if stealth is not None:
+            options.stealth = stealth
         if delay_ms is not None:
             options.delay_ms = max(0, delay_ms)
         if jitter_ms is not None:
             options.jitter_ms = max(0, jitter_ms)
-        elif stealth:
+        elif explicit_stealth and options.jitter_ms == 0 and delay_ms is None:
+            # CLI --stealth with no explicit pacing gets a sane default jitter.
             options.jitter_ms = 250
         options.use_cache = self.config.cache.enabled and not no_cache
         options.cache_ttl_seconds = self.config.cache.ttl_seconds
 
-        selected = self.registry.list(include_nsfw=options.include_nsfw)
-        if platforms:
-            wanted = {p.lower() for p in platforms}
-            selected = [
-                p
-                for p in selected
-                if p.metadata.id.lower() in wanted or p.metadata.name.lower() in wanted
-            ]
-        if categories:
-            wanted_categories = {c.lower() for c in categories}
-            selected = [p for p in selected if p.metadata.category.lower() in wanted_categories]
-        if exclude_platforms:
-            blocked = {p.lower() for p in exclude_platforms}
-            selected = [
-                p
-                for p in selected
-                if p.metadata.id.lower() not in blocked and p.metadata.name.lower() not in blocked
-            ]
-        if exclude_categories:
-            blocked_categories = {c.lower() for c in exclude_categories}
-            selected = [p for p in selected if p.metadata.category.lower() not in blocked_categories]
-        limit = max_platforms if max_platforms is not None else self.config.scan.max_platforms
-        if limit is not None and limit > 0:
-            selected = selected[:limit]
-
-        seen: set[str] = set()
-        providers = []
-        for provider in selected:
-            pid = provider.metadata.id
-            if pid in seen:
-                continue
-            seen.add(pid)
-            providers.append(provider)
-
+        providers = select_providers(
+            self.registry,
+            platforms=platforms,
+            categories=categories,
+            exclude_platforms=exclude_platforms,
+            exclude_categories=exclude_categories,
+            include_nsfw=options.include_nsfw,
+            max_platforms=max_platforms
+            if max_platforms is not None
+            else self.config.scan.max_platforms,
+            favorites=self.config.favorite_platforms,
+        )
         if not providers:
-            from unforgotten.core.errors import ValidationError
-
             raise ValidationError("No platforms matched the selected filters.")
 
         started = datetime.now(timezone.utc)

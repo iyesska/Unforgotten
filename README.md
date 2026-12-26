@@ -6,37 +6,42 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 
 > **Important:** A username match only indicates that the same username exists on a platform. It does **not** prove the same real-world identity behind those accounts.
 
-## Current release: v0.4.0
+## Current release: v0.5.0
 
-- **133 built-in platforms** (up from 94 in v0.3.0), including 23 Discourse forums, 4 GitLab instances, 4 Stack Exchange sites, 5 Lemmy instances, 2 PeerTube instances, and standalone providers across development, social, creative, gaming, security, and more.
-- **Stealth mode** via `--stealth`, with rotating realistic desktop/mobile browser headers, randomized provider order, and request jitter.
-- **Pacing controls** via `--delay-ms` and `--jitter-ms`.
-- All new provider endpoints were live-verified against real user profiles and 404/not-found responses.
+- **133 built-in platforms** across development, social, forums, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news.
+- **Anti-bot/challenge handling**: challenge-page detection (Cloudflare/DDOS-Guard/Turnstile/Recaptcha markers + cf-mitigated), same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
+- **Stealth mode** via `--stealth`: coherent rotating browser profiles (UA + Accept-Language + Sec-Fetch + Client Hints), shuffled provider order, and request jitter.
+- **GitHub token support**: set `GITHUB_TOKEN` or `GH_TOKEN` to use authenticated GitHub API requests (higher rate limit) with automatic HTML-profile fallback.
+- **Streaming output** via `--json-lines` (one JSON object per result, plus a final summary line).
+- **Config-aware defaults**: `output.show_progress`, `output.verbose`, `output.default_format`, `output.animate`, `favorite_platforms`, and `scan.follow_redirects` are applied.
 
 ## Features
 
 - Async username scans across multiple platforms (httpx + asyncio)
 - Single or multiple username checks, including file input (`--file usernames.txt`)
 - Per-scan controls for timeout, concurrency, and retries
-- Evidence-based results: `found`, `not_found`, `unknown`, `error`, `invalid` — each with confidence, reason, and evidence
+- Evidence-based results: `found`, `not_found`, `unknown`, `error`, `invalid` - each with confidence, reason, and evidence
 - Anti-bot challenge detection (reported as `unknown`, never a false `found`)
+- Block/challenge bypass tactics: rotated browser headers, per-host rate cooldown, same-origin warmup, retry on 403/408/425/429/5xx, and provider fallback endpoints
+- Redirect-to-login/challenge detection (never counted as a found profile)
 - Platform and category filters, exclusions, and a max-platform cap
 - Status and confidence filters (`--status`, `--min-confidence`, `--found-only`)
-- Output modes: Rich table, `--all`, `--exploded` evidence view, `--quiet`, `--json`
+- Output modes: Rich table, `--all`, `--exploded` evidence view, `--quiet`, `--json`, `--json-lines`
 - Report exports: JSON, CSV, TXT, HTML, and Markdown
 - Local SQLite cache with TTL and stats, plus saved investigation history
-- Bounded `Retry-After` handling for rate-limited responses
+- Bounded `Retry-After` handling (numeric seconds or HTTP-date)
 - Stealth mode: rotating browser headers, shuffled provider order, and request delay/jitter
 - Proxy and custom User-Agent support
+- GitHub auth via `GITHUB_TOKEN`/`GH_TOKEN` environment variables
 - Terminal UI: color output, progress bar, live hit ticker, and optional ASCII animations (`--animate`, TTY only)
 - Cross-platform paths and configuration (Windows, Linux, macOS)
-- Plain output fallback for automation (`--no-color`, `--quiet`, `--json`)
+- Plain output fallback for automation (`--no-color`, `--quiet`, `--json`, `--json-lines`)
 
 ## Quick start
 
 ### Requirements
 
-- Python 3.10+ (tested on 3.10–3.13)
+- Python 3.10+ (tested on 3.10â€“3.13)
 - Windows 10/11, Linux, or macOS
 
 ### Install from source
@@ -113,12 +118,26 @@ unforgotten scan alice --stealth
 unforgotten scan alice --stealth --delay-ms 100 --jitter-ms 400 --concurrency 5
 ```
 
-In stealth mode Unforgotten rotates realistic desktop and mobile browser headers per request, swaps the generic `Accept` header for a browser-style value (while keeping JSON `Accept` on API providers), shuffles provider scan order, and adds a default 0–250 ms jitter. Output order still follows the requested provider order.
+Stealth mode rotates coherent browser profiles per request (User-Agent, Accept-Language, Sec-Fetch headers, and matching Chromium Client Hints when applicable), swaps the generic `Accept` header for a browser-style value (while keeping JSON `Accept` on API providers), shuffles provider scan order, and adds jitter. Output order still follows the requested provider order.
 
 - `--delay-ms`: fixed delay before each request (default `0`)
-- `--jitter-ms`: random `0..N` ms delay added per request (default `250` in stealth mode)
+- `--jitter-ms`: random `0..N` ms delay added per request (default `250` when `--stealth` is set; config default is `0`)
 
 An explicit `--user-agent` always wins. Provider-specific browser User-Agents are preserved.
+
+### Anti-bot / 404 recovery
+
+- Challenge/edge-block pages (Cloudflare/DDOS-Guard/Turnstile/Recaptcha and similar markers) are classified as `unknown` evidence, never as `found` or `not_found`.
+- Blocked/rate-limited probes (403/408/425/429/5xx) retry with backoff, honor `Retry-After` (seconds or HTTP-date), and rotate headers/profile on the next attempt.
+- On challenge, the engine performs a same-origin warmup request to pick up cookies before retrying the probe.
+- Per-host cooldown prevents hammering a host that is already blocking.
+- Providers can declare fallback endpoints (for example GitHub API -> HTML profile, Reddit about.json -> old.reddit/about.json and listing endpoint); fallbacks are tried automatically after a blocked primary.
+- Redirects to login/challenge paths are treated as blocked (`unknown`), not a profile match.
+- Optional HTTP/2 is used automatically when `h2` is installed (`pip install "unforgotten[http2]"`).
+
+### GitHub rate limits
+
+Set `GITHUB_TOKEN` or `GH_TOKEN` to send authenticated GitHub API requests (higher rate limit). If the API is blocked/rate-limited, Unforgotten falls back to the public HTML profile page.
 
 ### Proxy and custom User-Agent
 
@@ -211,7 +230,11 @@ scan:
   include_nsfw: false
   max_platforms: null
   proxy: null
-  user_agent: "Unforgotten/0.4.0 (+https://github.com/iyesska/Unforgotten)"
+  user_agent: "Unforgotten/0.5.0 (+https://github.com/iyesska/Unforgotten)"
+  stealth: false
+  delay_ms: 0
+  jitter_ms: 0
+  warmup_on_challenge: true
 output:
   color: true
   show_progress: true
@@ -262,6 +285,7 @@ favorite_platforms: []
 - `--exploded`: expanded evidence per result
 - `--quiet`: print only found profile URLs
 - `--json`: print full scan result as JSON to stdout
+- `--json-lines`: stream one JSON object per result as it completes (NDJSON) plus a final summary line
 
 ## Output and evidence
 
@@ -332,7 +356,7 @@ Each platform provider defines:
 - response evaluation rules
 - confidence/status outcome
 
-Adding a platform means creating and registering a provider class — no scan engine changes required.
+Adding a platform means creating and registering a provider class â€” no scan engine changes required.
 
 ## Development
 
@@ -350,7 +374,7 @@ python -m ruff check src tests
 python -m ruff format src tests
 ```
 
-Current suite: **112 tests** (provider evaluation, engine/stealth behavior, CLI smoke tests).
+Current suite: **274 tests** (provider evaluation, anti-bot/stealth behavior, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -367,7 +391,7 @@ python -m unforgotten report export --output latest.html
 
 ### CI
 
-A GitHub Actions workflow template is available at `docs/github-actions-ci.yml` (Ubuntu/Windows/macOS × Python 3.10–3.13: lint, tests, CLI smoke). Copy it to `.github/workflows/ci.yml` and push with a workflow-enabled token to enable CI.
+A GitHub Actions workflow template is available at `docs/github-actions-ci.yml` (Ubuntu/Windows/macOS Ã- Python 3.10â€“3.13: lint, tests, CLI smoke). Copy it to `.github/workflows/ci.yml` and push with a workflow-enabled token to enable CI.
 
 ## Platform support
 

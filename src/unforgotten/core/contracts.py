@@ -27,6 +27,13 @@ class Provider(ABC):
     def build_request(self, username: str) -> ProbeRequest:
         """Build the HTTP request used to probe the username."""
 
+    def build_fallback_requests(self, username: str) -> list[ProbeRequest]:
+        """Optional alternate endpoints tried when the primary is blocked.
+
+        Return an empty list when the provider only has one endpoint.
+        """
+        return []
+
     @abstractmethod
     def evaluate(
         self,

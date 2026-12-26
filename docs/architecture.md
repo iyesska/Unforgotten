@@ -12,7 +12,8 @@
 
 - **CLI (`cli/`)**: parses commands and renders terminal output.
 - **Core (`core/`)**: coordinates scans, validates input, defines models/contracts.
-- **Engine (`engine/`)**: executes async HTTP probes with retries/timeouts/cache hooks; optional stealth header rotation, shuffled order, and request pacing.
+- **Engine (`engine/`)**: executes async HTTP probes with retries/timeouts/cache hooks; stealth browser-profile rotation, shuffled order, pacing, per-host cooldown, same-origin warmup on challenge, and fallback-endpoint retries.
+- **Anti-bot (`engine/antibot.py` + `core/challenge.py`)**: classifies challenge/edge-block pages and auth redirects as `unknown` evidence (never false found/not_found), and drives retry/fallback decisions.
 - **Providers (`providers/`)**: platform-specific request/response logic.
 - **Intelligence (`intelligence/`)**: ranking, filtering, summary statistics.
 - **Storage (`storage/`)**: SQLite persistence for history and cache.

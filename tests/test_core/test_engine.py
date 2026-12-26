@@ -38,7 +38,9 @@ class _QueryProvider(StatusCodeProvider):
         )
 
     def build_request(self, username: str) -> ProbeRequest:
-        return ProbeRequest(url=f"https://example.test/users?name={self.normalize_username(username)}")
+        return ProbeRequest(
+            url=f"https://example.test/users?name={self.normalize_username(username)}"
+        )
 
 
 class _ProviderUAProvider(StatusCodeProvider):
@@ -205,9 +207,7 @@ def test_stealth_rotates_headers_and_shuffles_schedule():
     assert len(agents) > 1
     assert all("unforgotten" not in agent.lower() for agent in agents)
     assert all(headers["accept"] == BROWSER_ACCEPT for _, headers in seen)
-    assert all(
-        headers["accept-language"] in ACCEPT_LANGUAGES for _, headers in seen
-    )
+    assert all(headers["accept-language"] in ACCEPT_LANGUAGES for _, headers in seen)
     assert all(headers["sec-fetch-mode"] == "navigate" for _, headers in seen)
 
 

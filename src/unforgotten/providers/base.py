@@ -5,6 +5,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from urllib.parse import quote
 
+from unforgotten.core.challenge import CHALLENGE_BODY_MARKERS
 from unforgotten.core.contracts import Provider
 from unforgotten.core.models import (
     Confidence,
@@ -117,21 +118,24 @@ class StatusCodeProvider(BaseProvider):
         json_body: Any | None = None,
     ) -> ProbeOutcome:
         profile_url = self.profile_url(username)
+        # Challenge/edge-block pages can arrive under any status (including 404),
+        # so they must be classified before status-based found/not_found rules.
+        challenge = self.body_contains_any(
+            body,
+            (*getattr(self, "challenge_markers", ()), *CHALLENGE_BODY_MARKERS),
+        )
+        if challenge:
+            return self.unknown(
+                profile_url=profile_url,
+                reason="Blocked by anti-bot challenge page.",
+                evidence=challenge,
+            )
         if status_code in self.found_statuses:
             # Extra guard: some platforms return 200 with a "not found" page.
             marker = self.body_contains_any(body, getattr(self, "not_found_markers", []))
             if marker:
                 return self.not_found(
                     reason="Response body indicates missing profile.", evidence=marker
-                )
-            challenge = self.body_contains_any(
-                body, getattr(self, "challenge_markers", self.challenge_markers)
-            )
-            if challenge:
-                return self.unknown(
-                    profile_url=profile_url,
-                    reason="Blocked by anti-bot challenge page.",
-                    evidence=challenge,
                 )
             found_marker = self.body_contains_any(body, getattr(self, "found_markers", []))
             if getattr(self, "found_markers", None):

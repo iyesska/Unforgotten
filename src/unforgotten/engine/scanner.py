@@ -1,19 +1,42 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import random
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
 
 from unforgotten.config.settings import ScanDefaults
 from unforgotten.core.contracts import Provider
-from unforgotten.core.models import Confidence, MatchStatus, ProbeOutcome, ScanResult
-from unforgotten.engine.stealth import delay_seconds, randomize_request_headers
+from unforgotten.core.models import (
+    Confidence,
+    MatchStatus,
+    ProbeOutcome,
+    ProbeRequest,
+    ScanResult,
+)
+from unforgotten.engine.antibot import (
+    detect_block_redirect,
+    detect_challenge,
+    host_key_for,
+    is_blocked_status,
+    is_retryable_status,
+    warmup_url_for,
+)
+from unforgotten.engine.stealth import (
+    BROWSER_ACCEPT,
+    BROWSER_USER_AGENTS,
+    delay_seconds,
+    pick_profile,
+    randomize_request_headers,
+)
 from unforgotten.storage.cache import CacheStore
 from unforgotten.utils.logging import get_logger
 from unforgotten.version import __version__
@@ -23,20 +46,38 @@ logger = get_logger(__name__)
 ProgressCallback = Callable[[int, int, ScanResult], None]
 DEFAULT_USER_AGENT = f"Unforgotten/{__version__} (+https://github.com/iyesska/Unforgotten)"
 MAX_RETRY_WAIT_SECONDS = 5.0
+PER_HOST_CONCURRENCY = 2
+MAX_FALLBACK_REQUESTS = 3
+_CLIENT_HINT_KEYS = ("sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform")
 
 
 def retry_delay_seconds(response: httpx.Response | None, attempt: int) -> float:
-    """Bounded wait before the next retry, honoring a numeric Retry-After header."""
+    """Bounded wait before the next retry, honoring numeric or HTTP-date Retry-After."""
     if response is not None:
         retry_after = response.headers.get("retry-after")
         if retry_after is not None:
+            raw = retry_after.strip()
             try:
-                requested = float(retry_after.strip())
+                requested = float(raw)
             except ValueError:
                 requested = None
             if requested is not None and requested >= 0:
                 return min(requested, MAX_RETRY_WAIT_SECONDS)
+            if requested is None:
+                try:
+                    when = parsedate_to_datetime(raw)
+                except (TypeError, ValueError, IndexError):
+                    when = None
+                if when is not None:
+                    if when.tzinfo is None:
+                        when = when.replace(tzinfo=timezone.utc)
+                    wait = (when - datetime.now(timezone.utc)).total_seconds()
+                    return max(0.0, min(wait, MAX_RETRY_WAIT_SECONDS))
     return min(0.4 * attempt, 1.2)
+
+
+def _http2_available() -> bool:
+    return importlib.util.find_spec("h2") is not None
 
 
 @dataclass(slots=True)
@@ -45,6 +86,7 @@ class ScanOptions:
     concurrency: int = 25
     retries: int = 1
     verify_tls: bool = True
+    follow_redirects: bool = True
     include_nsfw: bool = False
     use_cache: bool = True
     cache_ttl_seconds: int = 900
@@ -53,6 +95,7 @@ class ScanOptions:
     stealth: bool = False
     delay_ms: int = 0
     jitter_ms: int = 0
+    warmup_on_challenge: bool = True
 
     @classmethod
     def from_defaults(cls, defaults: ScanDefaults) -> ScanOptions:
@@ -61,10 +104,24 @@ class ScanOptions:
             concurrency=defaults.concurrency,
             retries=defaults.retries,
             verify_tls=defaults.verify_tls,
+            follow_redirects=defaults.follow_redirects,
             include_nsfw=defaults.include_nsfw,
             proxy=getattr(defaults, "proxy", None),
             user_agent=getattr(defaults, "user_agent", DEFAULT_USER_AGENT),
+            stealth=getattr(defaults, "stealth", False),
+            delay_ms=getattr(defaults, "delay_ms", 0),
+            jitter_ms=getattr(defaults, "jitter_ms", 0),
+            warmup_on_challenge=getattr(defaults, "warmup_on_challenge", True),
         )
+
+
+@dataclass(slots=True)
+class _ScanContext:
+    client: httpx.AsyncClient
+    semaphore: asyncio.Semaphore
+    host_semaphores: dict[str, asyncio.Semaphore] = field(default_factory=dict)
+    host_cooldowns: dict[str, float] = field(default_factory=dict)
+    warmed_hosts: set[str] = field(default_factory=set)
 
 
 class SearchEngine:
@@ -103,9 +160,11 @@ class SearchEngine:
         client_kwargs: dict[str, Any] = {
             "timeout": timeout,
             "limits": limits,
-            "follow_redirects": True,
+            "follow_redirects": self.options.follow_redirects,
             "verify": self.options.verify_tls,
-            "http2": False,
+            # HTTP/2 when the optional h2 package is installed; MockTransport
+            # tests stay on HTTP/1.1.
+            "http2": self.transport is None and _http2_available(),
         }
         if self.options.proxy:
             client_kwargs["proxy"] = self.options.proxy
@@ -113,14 +172,13 @@ class SearchEngine:
             client_kwargs["transport"] = self.transport
 
         async with httpx.AsyncClient(**client_kwargs) as client:
-            scheduled = [
-                (username, provider) for username in usernames for provider in providers
-            ]
+            context = _ScanContext(client=client, semaphore=semaphore)
+            scheduled = [(username, provider) for username in usernames for provider in providers]
             if self.options.stealth:
                 # Randomize request order so scan timing does not fingerprint the catalog order.
                 self._rng.shuffle(scheduled)
             tasks = [
-                asyncio.create_task(self._scan_one(client, semaphore, provider, username))
+                asyncio.create_task(self._scan_one(context, provider, username))
                 for username, provider in scheduled
             ]
             for task in asyncio.as_completed(tasks):
@@ -145,23 +203,121 @@ class SearchEngine:
 
     async def _scan_one(
         self,
-        client: httpx.AsyncClient,
-        semaphore: asyncio.Semaphore,
+        context: _ScanContext,
         provider: Provider,
         username: str,
     ) -> ScanResult:
-        async with semaphore:
-            return await self._scan_one_unlocked(client, provider, username)
+        async with context.semaphore:
+            return await self._scan_one_unlocked(context, provider, username)
+
+    def _host_semaphore(self, context: _ScanContext, host: str) -> asyncio.Semaphore:
+        semaphore = context.host_semaphores.get(host)
+        if semaphore is None:
+            semaphore = asyncio.Semaphore(PER_HOST_CONCURRENCY)
+            context.host_semaphores[host] = semaphore
+        return semaphore
+
+    async def _respect_cooldown(self, context: _ScanContext, host: str) -> None:
+        deadline = context.host_cooldowns.get(host)
+        if deadline is None:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            await asyncio.sleep(min(remaining, MAX_RETRY_WAIT_SECONDS))
+
+    async def _warmup_host(self, context: _ScanContext, request_url: str) -> None:
+        """Prime edge cookies with one same-origin root fetch before a retry."""
+        if not self.options.warmup_on_challenge:
+            return
+        warmup = warmup_url_for(request_url)
+        host = host_key_for(request_url)
+        if not warmup or host in context.warmed_hosts:
+            return
+        context.warmed_hosts.add(host)
+        headers = randomize_request_headers({"Accept": BROWSER_ACCEPT}, self._rng)
+        try:
+            async with self._host_semaphore(context, host):
+                await context.client.get(
+                    warmup,
+                    headers=headers,
+                    timeout=min(self.options.timeout, 5.0),
+                    follow_redirects=True,
+                )
+        except Exception:  # noqa: BLE001 - warmup failure must not abort the probe
+            logger.debug("warmup request failed for %s", warmup, exc_info=True)
+
+    def _build_headers(
+        self,
+        request: ProbeRequest,
+        *,
+        attempt: int,
+        previous_profile_ua: str | None,
+    ) -> dict[str, str]:
+        base = dict(request.headers)
+        provider_ua = base.get("User-Agent")
+        use_browser_profile = self.options.stealth or attempt > 1
+        if use_browser_profile:
+            profile = pick_profile(self._rng)
+            if attempt > 1 and previous_profile_ua and profile.user_agent == previous_profile_ua:
+                profile = pick_profile(self._rng)
+            headers = randomize_request_headers(base, self._rng, profile=profile)
+        else:
+            headers = base
+
+        explicit_ua = self.options.user_agent
+        if explicit_ua and explicit_ua != DEFAULT_USER_AGENT:
+            headers["User-Agent"] = explicit_ua
+            for key in _CLIENT_HINT_KEYS:
+                headers.pop(key, None)
+        elif provider_ua and provider_ua != DEFAULT_USER_AGENT:
+            # Provider-specific browser UAs (edge-filtered sites) stay intact.
+            headers["User-Agent"] = provider_ua
+            if use_browser_profile and provider_ua not in BROWSER_USER_AGENTS:
+                for key in _CLIENT_HINT_KEYS:
+                    headers.pop(key, None)
+        elif use_browser_profile:
+            pass
+        else:
+            # Plain mode: apply the project/custom UA the same way as before.
+            headers["User-Agent"] = explicit_ua or DEFAULT_USER_AGENT
+        return headers
+
+    def _fallback_requests(
+        self, provider: Provider, username: str, primary: ProbeRequest
+    ) -> list[ProbeRequest]:
+        builder = getattr(provider, "build_fallback_requests", None)
+        if builder is None:
+            return []
+        try:
+            extras = list(builder(username) or [])
+        except Exception as exc:  # noqa: BLE001 - provider isolation
+            logger.debug(
+                "provider build_fallback_requests failed for %s: %s",
+                provider.metadata.id,
+                exc,
+            )
+            return []
+        seen = {(primary.method.upper(), str(primary.url))}
+        unique: list[ProbeRequest] = []
+        for extra in extras:
+            key = (extra.method.upper(), str(extra.url))
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(extra)
+            if len(unique) >= MAX_FALLBACK_REQUESTS:
+                break
+        return unique
 
     async def _scan_one_unlocked(
         self,
-        client: httpx.AsyncClient,
+        context: _ScanContext,
         provider: Provider,
         username: str,
     ) -> ScanResult:
         meta = provider.metadata
         normalized = provider.normalize_username(username)
-        cache_key = f"{meta.id}:{normalized.lower()}"
+        cache_key = f"{meta.id}:{meta.method.value}:{normalized.lower()}"
 
         if self.cache and self.options.use_cache:
             cached = self.cache.get(cache_key)
@@ -183,27 +339,6 @@ class SearchEngine:
 
         try:
             request = provider.build_request(normalized)
-            provider_headers = dict(request.headers)
-            provider_ua = provider_headers.get("User-Agent")
-            headers = dict(provider_headers)
-            if not self.options.stealth and self.options.user_agent:
-                # An explicit custom UA always wins. Otherwise providers may opt
-                # into their own default UA (some reject the project UA at the edge).
-                if (
-                    self.options.user_agent != DEFAULT_USER_AGENT
-                    or not provider_ua
-                    or provider_ua == DEFAULT_USER_AGENT
-                ):
-                    headers["User-Agent"] = self.options.user_agent
-            request = type(request)(
-                url=request.url,
-                method=request.method,
-                headers=headers,
-                params=request.params,
-                json_body=request.json_body,
-                data=request.data,
-                allow_redirects=request.allow_redirects,
-            )
         except Exception as exc:  # noqa: BLE001 - provider isolation
             logger.debug("provider build_request failed for %s: %s", meta.id, exc)
             outcome = ProbeOutcome(
@@ -217,49 +352,97 @@ class SearchEngine:
                 provider, username, outcome, http_status=None, elapsed_ms=0
             )
 
+        requests = [request, *self._fallback_requests(provider, normalized, request)]
         start = time.perf_counter()
+        attempts = max(1, self.options.retries + 1)
         last_error: str | None = None
         response: httpx.Response | None = None
-        attempts = max(1, self.options.retries + 1)
+        chosen_request = request
+        body = ""
+        request_blocked = False
 
-        for attempt in range(1, attempts + 1):
-            request_headers = dict(request.headers)
-            if self.options.stealth:
-                request_headers = randomize_request_headers(provider_headers, self._rng)
-                if self.options.user_agent != DEFAULT_USER_AGENT:
-                    request_headers["User-Agent"] = self.options.user_agent
-                elif provider_ua and provider_ua != DEFAULT_USER_AGENT:
-                    # Provider-specific browser UAs (edge-filtered sites) stay intact.
-                    request_headers["User-Agent"] = provider_ua
-            pace = delay_seconds(
-                self.options.delay_ms, self.options.jitter_ms, self._rng
-            )
-            if pace > 0:
-                await asyncio.sleep(pace)
-            try:
-                response = await client.request(
-                    request.method.upper(),
-                    request.url,
-                    headers=request_headers,
-                    # Empty dict params would strip a query string already in the URL.
-                    params=dict(request.params) or None,
-                    json=request.json_body,
-                    data=request.data,
-                    follow_redirects=request.allow_redirects,
+        for request_index, current_request in enumerate(requests):
+            host = host_key_for(str(current_request.url))
+            previous_profile_ua: str | None = None
+            response = None
+            request_blocked = False
+
+            for attempt in range(1, attempts + 1):
+                request_headers = self._build_headers(
+                    current_request,
+                    attempt=attempt,
+                    previous_profile_ua=previous_profile_ua,
                 )
-                last_error = None
-                if response.status_code not in (429, 500, 502, 503, 504):
-                    break
-                last_error = f"HTTP {response.status_code}"
-            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPError) as exc:
-                last_error = str(exc)
-                response = None
-            except Exception as exc:  # noqa: BLE001 - network isolation
-                last_error = str(exc)
-                response = None
+                previous_profile_ua = request_headers.get("User-Agent")
+                pace = delay_seconds(self.options.delay_ms, self.options.jitter_ms, self._rng)
+                if pace > 0:
+                    await asyncio.sleep(pace)
+                await self._respect_cooldown(context, host)
 
-            if attempt < attempts:
-                await asyncio.sleep(retry_delay_seconds(response, attempt))
+                try:
+                    async with self._host_semaphore(context, host):
+                        response = await context.client.request(
+                            current_request.method.upper(),
+                            current_request.url,
+                            headers=request_headers,
+                            # Empty dict params would strip a query string already in the URL.
+                            params=dict(current_request.params) or None,
+                            json=current_request.json_body,
+                            data=current_request.data,
+                            follow_redirects=(
+                                current_request.allow_redirects and self.options.follow_redirects
+                            ),
+                        )
+                    body = response.text or ""
+                    last_error = None
+                    if (
+                        is_retryable_status(response.status_code)
+                        or detect_challenge(response.status_code, dict(response.headers), body)
+                        is not None
+                    ):
+                        marker = detect_challenge(
+                            response.status_code, dict(response.headers), body
+                        )
+                        request_blocked = True
+                        last_error = f"HTTP {response.status_code}" + (
+                            f" ({marker})" if marker else ""
+                        )
+                        if is_blocked_status(response.status_code) or marker:
+                            cooldown = retry_delay_seconds(response, attempt)
+                            context.host_cooldowns[host] = max(
+                                context.host_cooldowns.get(host, 0.0),
+                                time.monotonic() + cooldown,
+                            )
+                    else:
+                        request_blocked = False
+                        break
+                except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPError) as exc:
+                    last_error = str(exc)
+                    response = None
+                    request_blocked = True
+                except Exception as exc:  # noqa: BLE001 - network isolation
+                    last_error = str(exc)
+                    response = None
+                    request_blocked = True
+
+                if attempt < attempts:
+                    if response is not None and (
+                        is_blocked_status(response.status_code)
+                        or detect_challenge(response.status_code, dict(response.headers), body)
+                        is not None
+                    ):
+                        await self._warmup_host(context, str(current_request.url))
+                    await asyncio.sleep(retry_delay_seconds(response, attempt))
+
+            chosen_request = current_request
+            if not request_blocked:
+                break
+            if request_index < len(requests) - 1:
+                # Primary endpoint blocked/rate-limited: try the provider's fallback.
+                if response is not None:
+                    await self._warmup_host(context, str(current_request.url))
+                continue
+            break
 
         elapsed_ms = int((time.perf_counter() - start) * 1000)
 
@@ -267,7 +450,7 @@ class SearchEngine:
             outcome = ProbeOutcome(
                 status=MatchStatus.ERROR,
                 confidence=Confidence.NONE,
-                profile_url=request.url,
+                profile_url=None,
                 reason="Request failed.",
                 evidence=last_error or "unknown network error",
             )
@@ -280,7 +463,6 @@ class SearchEngine:
                 error=last_error,
             )
 
-        body = response.text or ""
         json_body: Any | None = None
         content_type = response.headers.get("content-type", "").lower()
         if "json" in content_type or body.lstrip().startswith(("{", "[")):
@@ -289,11 +471,14 @@ class SearchEngine:
             except (ValueError, json.JSONDecodeError):
                 json_body = None
 
+        response_headers = dict(response.headers)
+        challenge_marker = detect_challenge(response.status_code, response_headers, body)
+
         try:
             outcome = provider.evaluate(
                 username=normalized,
                 status_code=response.status_code,
-                headers=dict(response.headers),
+                headers=response_headers,
                 body=body,
                 url=str(response.url),
                 json_body=json_body,
@@ -303,10 +488,35 @@ class SearchEngine:
             outcome = ProbeOutcome(
                 status=MatchStatus.ERROR,
                 confidence=Confidence.NONE,
-                profile_url=request.url,
+                profile_url=chosen_request.url,
                 reason="Provider evaluation failed.",
                 evidence=str(exc),
             )
+
+        if challenge_marker and outcome.status in (
+            MatchStatus.FOUND,
+            MatchStatus.NOT_FOUND,
+        ):
+            # A challenge page served with 200/404 must never become a false
+            # found or a false not_found.
+            outcome = ProbeOutcome(
+                status=MatchStatus.UNKNOWN,
+                confidence=Confidence.LOW,
+                profile_url=None,
+                reason="Blocked by anti-bot challenge page.",
+                evidence=challenge_marker,
+            )
+
+        if outcome.status == MatchStatus.FOUND:
+            redirect_marker = detect_block_redirect(str(chosen_request.url), str(response.url))
+            if redirect_marker:
+                outcome = ProbeOutcome(
+                    status=MatchStatus.UNKNOWN,
+                    confidence=Confidence.LOW,
+                    profile_url=None,
+                    reason="Profile request was redirected to an auth/challenge page.",
+                    evidence=redirect_marker,
+                )
 
         result = self._result_from_outcome(
             provider,
@@ -318,7 +528,13 @@ class SearchEngine:
         )
         result.final_url = str(response.url)
 
-        if self.cache and self.options.use_cache and result.status != MatchStatus.ERROR:
+        if (
+            self.cache
+            and self.options.use_cache
+            and result.status != MatchStatus.ERROR
+            and challenge_marker is None
+            and not is_blocked_status(response.status_code)
+        ):
             self.cache.set(cache_key, result, ttl_seconds=self.options.cache_ttl_seconds)
         return result
 

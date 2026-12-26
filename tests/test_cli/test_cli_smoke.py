@@ -50,7 +50,9 @@ def test_cli_scan_json_no_history(monkeypatch, capsys):
 
     def fake_scan(self, usernames, **kwargs):
         assert kwargs.get("save_history") is False
-        inv = Investigation(id="inv_test", usernames=usernames, started_at="2026-01-01T00:00:00+00:00")
+        inv = Investigation(
+            id="inv_test", usernames=usernames, started_at="2026-01-01T00:00:00+00:00"
+        )
         inv.scans.append(
             UsernameScan(
                 username=usernames[0],
@@ -89,7 +91,9 @@ def test_cli_scan_animate_flag_no_tty(monkeypatch, capsys):
     from unforgotten.core.models import Investigation, UsernameScan
 
     def fake_scan(self, usernames, **kwargs):
-        inv = Investigation(id="inv_test2", usernames=usernames, started_at="2026-01-01T00:00:00+00:00")
+        inv = Investigation(
+            id="inv_test2", usernames=usernames, started_at="2026-01-01T00:00:00+00:00"
+        )
         inv.scans.append(UsernameScan(username=usernames[0], results=[]))
         return inv, {"total_found": 0, "total_checks": 0, "status_counts": {}}
 
@@ -127,7 +131,9 @@ def test_cli_scan_fail_on_found_exit_code(monkeypatch, capsys):
     from unforgotten.core.models import Investigation, UsernameScan
 
     def fake_scan(self, usernames, **kwargs):
-        inv = Investigation(id="inv_ff", usernames=usernames, started_at="2026-01-01T00:00:00+00:00")
+        inv = Investigation(
+            id="inv_ff", usernames=usernames, started_at="2026-01-01T00:00:00+00:00"
+        )
         inv.scans.append(UsernameScan(username=usernames[0], results=[]))
         return inv, {"total_found": 1, "total_checks": 1, "status_counts": {"found": 1}}
 
@@ -142,7 +148,9 @@ def test_cli_scan_fail_on_found_zero_matches(monkeypatch, capsys):
     from unforgotten.core.models import Investigation, UsernameScan
 
     def fake_scan(self, usernames, **kwargs):
-        inv = Investigation(id="inv_ff0", usernames=usernames, started_at="2026-01-01T00:00:00+00:00")
+        inv = Investigation(
+            id="inv_ff0", usernames=usernames, started_at="2026-01-01T00:00:00+00:00"
+        )
         inv.scans.append(UsernameScan(username=usernames[0], results=[]))
         return inv, {"total_found": 0, "total_checks": 1, "status_counts": {"not_found": 1}}
 

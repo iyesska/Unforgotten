@@ -26,6 +26,7 @@ python -m unforgotten --help
 ```bash
 python -m unforgotten scan octocat --platform github --no-cache
 python -m unforgotten scan octocat --platform github --stealth --no-cache
+python -m unforgotten scan octocat --platform github --json-lines --no-history
 python -m unforgotten scan octocat --category development --export out.json
 python -m unforgotten scan octocat --export out.md --format md
 python -m unforgotten platforms search graphql
@@ -33,6 +34,8 @@ python -m unforgotten history
 python -m unforgotten cache stats
 python -m unforgotten report export --output latest.html
 ```
+
+For higher GitHub rate limits, set `GITHUB_TOKEN` (or `GH_TOKEN`) before scanning.
 
 ## Notes
 

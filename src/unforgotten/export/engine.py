@@ -163,7 +163,9 @@ class ExportEngine:
         categories = summary.get("found_by_category", {})
         if isinstance(categories, dict) and categories:
             top = sorted(categories.items(), key=lambda kv: (-int(kv[1]), str(kv[0])))
-            lines.extend(["", "**Matches by category:** " + ", ".join(f"{cell(k)} ({v})" for k, v in top)])
+            lines.extend(
+                ["", "**Matches by category:** " + ", ".join(f"{cell(k)} ({v})" for k, v in top)]
+            )
 
         lines.extend(["", "## Results by username", ""])
         for scan in investigation.scans:

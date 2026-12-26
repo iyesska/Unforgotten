@@ -32,6 +32,7 @@ from unforgotten.config.settings import (
 )
 from unforgotten.core.app import UnforgottenApp
 from unforgotten.core.errors import UnforgottenError, ValidationError
+from unforgotten.core.selection import select_providers
 from unforgotten.core.validation import read_usernames_file, validate_usernames
 from unforgotten.export.engine import ExportEngine
 from unforgotten.utils.logging import configure_logging
@@ -114,8 +115,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="Exclude a category. Repeatable.",
     )
-    scan.add_argument("--max-platforms", type=int, default=None, help="Limit number of platforms scanned (after filters).")
-    scan.add_argument("--proxy", default=None, help="HTTP/HTTPS proxy URL (e.g. http://127.0.0.1:8080).")
+    scan.add_argument(
+        "--max-platforms",
+        type=int,
+        default=None,
+        help="Limit number of platforms scanned (after filters).",
+    )
+    scan.add_argument(
+        "--proxy", default=None, help="HTTP/HTTPS proxy URL (e.g. http://127.0.0.1:8080)."
+    )
     scan.add_argument("--user-agent", default=None, help="Custom User-Agent header.")
     scan.add_argument(
         "--stealth",
@@ -134,11 +142,26 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Random 0..N ms jitter added per request (defaults to 250 in stealth mode).",
     )
-    scan.add_argument("--no-history", action="store_true", help="Do not save this scan to investigation history.")
+    scan.add_argument(
+        "--no-history", action="store_true", help="Do not save this scan to investigation history."
+    )
     scan.add_argument("--no-progress", action="store_true", help="Disable progress bar.")
-    scan.add_argument("--quiet", action="store_true", help="Print only found profile URLs (one per line).")
-    scan.add_argument("--json", action="store_true", help="Print full scan result as JSON to stdout.")
-    scan.add_argument("--only-found-export", action="store_true", help="When exporting, include only found results.")
+    scan.add_argument(
+        "--quiet", action="store_true", help="Print only found profile URLs (one per line)."
+    )
+    scan.add_argument(
+        "--json", action="store_true", help="Print full scan result as JSON to stdout."
+    )
+    scan.add_argument(
+        "--json-lines",
+        action="store_true",
+        help="Stream one JSON object per result as it completes (NDJSON), then a summary line.",
+    )
+    scan.add_argument(
+        "--only-found-export",
+        action="store_true",
+        help="When exporting, include only found results.",
+    )
     scan.add_argument(
         "--fail-on-found",
         action="store_true",
@@ -200,14 +223,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _resolve_format(path: str, explicit: str | None) -> str:
+def _resolve_format(path: str, explicit: str | None, default: str | None = None) -> str:
+    aliases = {"markdown": "md"}
+    valid = {"json", "csv", "txt", "html", "md"}
     if explicit:
-        return "md" if explicit == "markdown" else explicit
+        return aliases.get(explicit, explicit)
     suffix = Path(path).suffix.lower().lstrip(".")
-    if suffix == "markdown":
-        return "md"
-    if suffix in {"json", "csv", "txt", "html", "md"}:
+    if suffix in valid:
         return suffix
+    candidate = aliases.get((default or "").strip().lower(), (default or "").strip().lower())
+    if candidate in valid:
+        return candidate
     raise ValidationError("Could not infer export format. Use --format json|csv|txt|html|md.")
 
 
@@ -224,47 +250,42 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
     usernames = _load_usernames(args)
     quiet = bool(getattr(args, "quiet", False))
     as_json = bool(getattr(args, "json", False))
+    json_lines = bool(getattr(args, "json_lines", False))
+    if as_json and json_lines:
+        raise ValidationError("Choose either --json or --json-lines, not both.")
+    machine_output = as_json or json_lines
     animate_flag = bool(getattr(args, "animate", False)) or bool(app.config.output.animate)
     animate = (
         animate_flag
         and not quiet
-        and not as_json
+        and not machine_output
         and supports_animation(no_color=bool(getattr(args, "no_color", False)))
     )
-    if not args.no_banner and not quiet and not as_json:
+    if not args.no_banner and not quiet and not machine_output:
         render_banner(
             console,
             animate=animate,
             no_color=bool(getattr(args, "no_color", False)),
         )
 
-    # Narrow count to match filters for progress accuracy.
+    # Mirror the coordinator's selection exactly so the progress total is real.
     include_nsfw = (
-        bool(args.include_nsfw)
-        if args.include_nsfw is not None
-        else app.config.scan.include_nsfw
+        bool(args.include_nsfw) if args.include_nsfw is not None else app.config.scan.include_nsfw
     )
-    providers = app.registry.list(include_nsfw=include_nsfw)
-    if args.platform:
-        wanted = {p.lower() for p in args.platform}
-        providers = [
-            p
-            for p in providers
-            if p.metadata.id.lower() in wanted or p.metadata.name.lower() in wanted
-        ]
-    if args.category:
-        wanted_categories = {c.lower() for c in args.category}
-        providers = [p for p in providers if p.metadata.category.lower() in wanted_categories]
-    if args.exclude_platform:
-        blocked = {p.lower() for p in args.exclude_platform}
-        providers = [p for p in providers if p.metadata.id.lower() not in blocked and p.metadata.name.lower() not in blocked]
-    if args.exclude_category:
-        blocked_categories = {c.lower() for c in args.exclude_category}
-        providers = [p for p in providers if p.metadata.category.lower() not in blocked_categories]
-    if args.max_platforms is not None and args.max_platforms > 0:
-        providers = providers[: args.max_platforms]
+    providers = select_providers(
+        app.registry,
+        platforms=args.platform or None,
+        categories=args.category or None,
+        exclude_platforms=args.exclude_platform or None,
+        exclude_categories=args.exclude_category or None,
+        include_nsfw=include_nsfw,
+        max_platforms=(
+            args.max_platforms if args.max_platforms is not None else app.config.scan.max_platforms
+        ),
+        favorites=app.config.favorite_platforms,
+    )
     total = len(usernames) * max(1, len(providers))
-    if animate and not quiet and not as_json:
+    if animate and not quiet and not machine_output:
         try:
             play_scan_intro(
                 usernames=usernames,
@@ -274,7 +295,13 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
         except Exception:
             pass
 
-    disable_progress = bool(args.no_progress) or quiet or as_json or (not console.is_terminal)
+    disable_progress = (
+        bool(args.no_progress)
+        or quiet
+        or machine_output
+        or (not console.is_terminal)
+        or not app.config.output.show_progress
+    )
     progress = Progress(
         SpinnerColumn(style="cyan"),
         TextColumn("[progress.description]{task.description}"),
@@ -291,6 +318,14 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
 
     def on_progress(completed: int, total_count: int, result) -> None:
         nonlocal task_id
+        if json_lines:
+            try:
+                import json
+
+                line = {"type": "result", **result.to_dict()}
+                print(json.dumps(line, ensure_ascii=False), flush=True)
+            except Exception:
+                pass
         if task_id is None:
             return
         status = getattr(getattr(result, "status", None), "value", "")
@@ -305,14 +340,14 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             "invalid": "[skip]",
         }.get(status, "[....]")
         desc = (
-            f"Scanning {completed}/{total_count} " 
-            f"| found:{live_counts['found']} unknown:{live_counts['unknown']} err:{live_counts['error']} " 
+            f"Scanning {completed}/{total_count} "
+            f"| found:{live_counts['found']} unknown:{live_counts['unknown']} err:{live_counts['error']} "
             f"| {marker} {name}"
         )
         progress.update(task_id, completed=completed, total=total_count, description=desc)
 
         # Live hit ticker (animated mode only, TTY-safe through Rich console).
-        if animate and status == "found" and not quiet and not as_json:
+        if animate and status == "found" and not quiet and not machine_output:
             try:
                 url = getattr(result, "profile_url", None) or "-"
                 console.print(f"  [bold green]+ hit[/bold green] {name}: {url}")
@@ -333,7 +368,7 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             include_nsfw=args.include_nsfw,
             proxy=args.proxy,
             user_agent=args.user_agent,
-            stealth=bool(getattr(args, "stealth", False)),
+            stealth=True if getattr(args, "stealth", False) else None,
             delay_ms=getattr(args, "delay_ms", None),
             jitter_ms=getattr(args, "jitter_ms", None),
             max_platforms=args.max_platforms,
@@ -351,6 +386,15 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
 
         payload = {"investigation": investigation.to_dict(), "summary": summary}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
+    elif json_lines:
+        import json
+
+        trailer = {
+            "type": "summary",
+            "investigation_id": investigation.id,
+            "summary": summary,
+        }
+        print(json.dumps(trailer, ensure_ascii=False), flush=True)
     elif quiet:
         for scan in investigation.scans:
             for result in scan.results:
@@ -375,7 +419,7 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
         render_summary(console, investigation, summary)
 
     if args.export:
-        fmt = _resolve_format(args.export, args.format)
+        fmt = _resolve_format(args.export, args.format, default=app.config.output.default_format)
         export_investigation = investigation
         if args.only_found_export and not args.found_only:
             from unforgotten.core.models import Investigation, MatchStatus, UsernameScan
@@ -400,7 +444,7 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
                 options=dict(investigation.options),
             )
         out = ExportEngine().export(export_investigation, output=args.export, fmt=fmt)
-        if not quiet and not as_json:
+        if not quiet and not machine_output:
             render_notice(console, f"Report exported: {out}")
 
     if getattr(args, "fail_on_found", False):
@@ -546,7 +590,7 @@ def _handle_report(args: argparse.Namespace, app: UnforgottenApp, console) -> in
         raise ValidationError("No investigation found to export.")
     investigation = _investigation_from_record(record)
 
-    fmt = _resolve_format(args.output, args.format)
+    fmt = _resolve_format(args.output, args.format, default=app.config.output.default_format)
     out = ExportEngine().export(investigation, output=args.output, fmt=fmt)
     render_notice(console, f"Report exported: {out}")
     return 0
@@ -593,10 +637,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     console = get_console(no_color=args.no_color)
-    configure_logging(verbose=args.verbose)
 
     try:
-        app = UnforgottenApp(load_config())
+        cfg = load_config()
+        configure_logging(verbose=args.verbose or cfg.output.verbose)
+        app = UnforgottenApp(cfg)
         if args.command == "scan":
             return _handle_scan(args, app, console)
         if args.command == "platforms":

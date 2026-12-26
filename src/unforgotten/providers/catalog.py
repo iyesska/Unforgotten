@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from unforgotten.core.models import Confidence, ProviderMetadata, QueryMethod
+import os
+from urllib.parse import quote
+
+from unforgotten.core.challenge import find_body_challenge_marker
+from unforgotten.core.models import Confidence, ProbeRequest, ProviderMetadata, QueryMethod
 from unforgotten.providers.base import JsonProvider, StatusCodeProvider
 
 # Some platforms reject non-browser User-Agents at the edge (403/429). Providers
@@ -27,11 +31,15 @@ class GitHubProvider(JsonProvider):
         )
 
     def build_request(self, username: str):
-        from urllib.parse import quote
         safe = quote(self.normalize_username(username), safe="._-")
         req = super().build_request(username)
         headers = dict(req.headers)
         headers["Accept"] = "application/vnd.github+json"
+        headers["X-GitHub-Api-Version"] = "2022-11-28"
+        token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+        if token:
+            # Authenticated requests raise the public limit from 60 to 5000/hour.
+            headers["Authorization"] = f"Bearer {token}"
         return req.__class__(
             url=f"https://api.github.com/users/{safe}",
             method="GET",
@@ -39,35 +47,79 @@ class GitHubProvider(JsonProvider):
             allow_redirects=True,
         )
 
-    def evaluate(self, *, username: str, status_code: int, headers: dict[str, str], body: str, url: str, json_body=None):
+    def build_fallback_requests(self, username: str) -> list[ProbeRequest]:
+        """HTML profile page used when the unauthenticated API is rate-limited."""
+        safe = quote(self.normalize_username(username), safe="._-")
+        return [
+            ProbeRequest(
+                url=f"https://github.com/{safe}",
+                method="GET",
+                headers={
+                    "User-Agent": _BROWSER_USER_AGENT,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "en-US,en;q=0.9",
+                },
+                allow_redirects=True,
+            )
+        ]
+
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
         data = json_body if json_body is not None else self.parse_json(body)
         profile_url = self.profile_url(username)
+        challenge = find_body_challenge_marker(body)
+        if challenge and not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url,
+                reason="Blocked by anti-bot challenge page.",
+                evidence=challenge,
+            )
         if isinstance(data, dict) and ("login" in data or "message" in data):
-            return self.evaluate_json(username=username, status_code=status_code, data=data, profile_url=profile_url)
+            return self.evaluate_json(
+                username=username, status_code=status_code, data=data, profile_url=profile_url
+            )
         # Fallback for non-API/HTML responses.
         if status_code == 404:
             return self.not_found(reason=f"HTTP {status_code} response.")
         if status_code in (401, 403, 429, 500, 502, 503):
-            return self.unknown(profile_url=profile_url, reason=f"Ambiguous HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Ambiguous HTTP {status_code} response."
+            )
         marker = self.body_contains_any(body, self.not_found_markers)
         if status_code == 200 and marker:
-            return self.not_found(reason="Response body indicates missing profile.", evidence=marker)
+            return self.not_found(
+                reason="Response body indicates missing profile.", evidence=marker
+            )
         if status_code == 200:
             return self.found(profile_url=profile_url, reason=f"HTTP {status_code} response.")
-        return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+        return self.unknown(
+            profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+        )
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code == 404:
             return self.not_found(reason="GitHub API returned 404.")
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if isinstance(data, dict) and data.get("login"):
             return self.found(
                 profile_url=str(data.get("html_url") or profile_url),
                 reason="GitHub API returned a user profile.",
                 evidence=f"login={data.get('login')}",
             )
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify GitHub response.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify GitHub response."
+        )
 
 
 class _GitLabInstanceProvider(JsonProvider):
@@ -148,6 +200,7 @@ class BitbucketProvider(JsonProvider):
 
     def build_request(self, username: str):
         from urllib.parse import quote
+
         safe = quote(self.normalize_username(username), safe="._-")
         req = super().build_request(username)
         headers = dict(req.headers)
@@ -163,11 +216,21 @@ class BitbucketProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Bitbucket API returned 404.")
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
-        if isinstance(data, dict) and (data.get("username") or data.get("display_name") or data.get("nickname")):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        if isinstance(data, dict) and (
+            data.get("username") or data.get("display_name") or data.get("nickname")
+        ):
             uname = data.get("username") or data.get("nickname") or data.get("display_name")
-            return self.found(profile_url=profile_url, reason="Bitbucket API returned a user/workspace.", evidence=f"username={uname}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Bitbucket response.")
+            return self.found(
+                profile_url=profile_url,
+                reason="Bitbucket API returned a user/workspace.",
+                evidence=f"username={uname}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Bitbucket response."
+        )
 
 
 class CodebergProvider(JsonProvider):
@@ -185,6 +248,7 @@ class CodebergProvider(JsonProvider):
 
     def build_request(self, username: str):
         from urllib.parse import quote
+
         safe = quote(self.normalize_username(username), safe="._-")
         req = super().build_request(username)
         headers = dict(req.headers)
@@ -200,12 +264,23 @@ class CodebergProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Codeberg API returned 404.")
         if status_code in (403, 429):
-            return self.unknown(profile_url=profile_url, reason=f"Codeberg returned HTTP {status_code} (blocked/rate-limited).")
+            return self.unknown(
+                profile_url=profile_url,
+                reason=f"Codeberg returned HTTP {status_code} (blocked/rate-limited).",
+            )
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if isinstance(data, dict) and data.get("login"):
-            return self.found(profile_url=str(data.get("html_url") or profile_url), reason="Codeberg API returned a user profile.", evidence=f"login={data.get('login')}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Codeberg response.")
+            return self.found(
+                profile_url=str(data.get("html_url") or profile_url),
+                reason="Codeberg API returned a user profile.",
+                evidence=f"login={data.get('login')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Codeberg response."
+        )
 
 
 class DevToProvider(JsonProvider):
@@ -222,6 +297,7 @@ class DevToProvider(JsonProvider):
 
     def build_request(self, username: str):
         from urllib.parse import quote
+
         safe = quote(self.normalize_username(username), safe="._-")
         req = super().build_request(username)
         headers = dict(req.headers)
@@ -237,10 +313,18 @@ class DevToProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="DEV API returned 404.")
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if isinstance(data, dict) and data.get("username"):
-            return self.found(profile_url=profile_url, reason="DEV API returned a user profile.", evidence=f"username={data.get('username')}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify DEV response.")
+            return self.found(
+                profile_url=profile_url,
+                reason="DEV API returned a user profile.",
+                evidence=f"username={data.get('username')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify DEV response."
+        )
 
 
 class PyPIProvider(StatusCodeProvider):
@@ -297,6 +381,7 @@ class DockerHubProvider(JsonProvider):
 
     def build_request(self, username: str):
         from urllib.parse import quote
+
         safe = quote(self.normalize_username(username), safe="._-")
         req = super().build_request(username)
         headers = dict(req.headers)
@@ -312,10 +397,18 @@ class DockerHubProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Docker Hub API returned 404.")
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if isinstance(data, dict) and (data.get("username") or data.get("id")):
-            return self.found(profile_url=profile_url, reason="Docker Hub API returned a user profile.", evidence=f"username={data.get('username') or data.get('id')}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Docker Hub response.")
+            return self.found(
+                profile_url=profile_url,
+                reason="Docker Hub API returned a user profile.",
+                evidence=f"username={data.get('username') or data.get('id')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Docker Hub response."
+        )
 
 
 class LaunchpadProvider(StatusCodeProvider):
@@ -416,25 +509,64 @@ class RedditProvider(JsonProvider):
             allow_redirects=False,
         )
 
+    def build_fallback_requests(self, username: str) -> list[ProbeRequest]:
+        """Public JSON mirrors tried when Reddit edge blocks the about.json probe."""
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        browser_headers = {
+            "User-Agent": _BROWSER_USER_AGENT,
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+        return [
+            ProbeRequest(
+                url=f"https://old.reddit.com/user/{safe}/about.json",
+                method="GET",
+                headers=browser_headers,
+                allow_redirects=False,
+            ),
+            ProbeRequest(
+                url=f"https://www.reddit.com/user/{safe}/.json?limit=1&raw_json=1",
+                method="GET",
+                headers=browser_headers,
+                allow_redirects=False,
+            ),
+        ]
+
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code == 404:
             return self.not_found(reason="HTTP 404 response.")
         if status_code in (403, 429):
             return self.unknown(
-                profile_url=profile_url, reason=f"Ambiguous HTTP {status_code} response (possible anti-bot block)."
+                profile_url=profile_url,
+                reason=f"Ambiguous HTTP {status_code} response (possible anti-bot block).",
             )
         if isinstance(data, dict):
             if data.get("error") == 404:
                 return self.not_found(reason="API returned error 404.")
             kind = data.get("kind")
-            name = (
-                (data.get("data") or {}).get("name") if isinstance(data.get("data"), dict) else None
+            payload = data.get("data")
+            payload_dict = payload if isinstance(payload, dict) else {}
+            name = payload_dict.get("name")
+            is_user = (
+                payload_dict.get("is_suspended") is not None
+                or payload_dict.get("is_employee") is not None
             )
-            if kind == "t2" or name:
+            if kind == "t2" or name or is_user:
                 return self.found(
                     profile_url=profile_url,
                     reason="Reddit profile API returned account data.",
                     evidence=str(name or "t2"),
+                )
+            # Public listing fallback (/.json) returns kind Listing with posts.
+            children = payload_dict.get("children")
+            if kind == "Listing" and isinstance(children, list) and children:
+                return self.found(
+                    profile_url=profile_url,
+                    reason="Reddit listing endpoint returned public profile content.",
+                    evidence="listing",
+                    confidence=Confidence.MEDIUM,
                 )
         return self.unknown(
             profile_url=profile_url, reason="Could not confidently classify Reddit response."
@@ -655,10 +787,22 @@ class CratesProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="crates.io API returned 404.")
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
-        if isinstance(data, dict) and isinstance(data.get("user"), dict) and data["user"].get("login"):
-            return self.found(profile_url=profile_url, reason="crates.io API returned a user record.", evidence=f"login={data['user'].get('login')}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify crates.io response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        if (
+            isinstance(data, dict)
+            and isinstance(data.get("user"), dict)
+            and data["user"].get("login")
+        ):
+            return self.found(
+                profile_url=profile_url,
+                reason="crates.io API returned a user record.",
+                evidence=f"login={data['user'].get('login')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify crates.io response."
+        )
 
 
 class PackagistProvider(StatusCodeProvider):
@@ -843,7 +987,9 @@ class RobloxProvider(JsonProvider):
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if data.get("success") is False or data.get("errorMessage"):
             return self.not_found(reason="Roblox API reported no matching user.")
         if data.get("Id") or data.get("id"):
@@ -853,7 +999,9 @@ class RobloxProvider(JsonProvider):
                 reason="Roblox API returned user data.",
                 evidence=f"id={user_id}",
             )
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Roblox response.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Roblox response."
+        )
 
 
 class SourceHutProvider(StatusCodeProvider):
@@ -930,16 +1078,40 @@ class TelegramProvider(StatusCodeProvider):
             notes="Public t.me page check; may be ambiguous for some names.",
         )
 
-    def evaluate(self, *, username: str, status_code: int, headers: dict[str, str], body: str, url: str, json_body=None):
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
         profile_url = self.profile_url(username)
         lower = body.lower()
         if status_code == 200:
             if "tgme_page_title" in lower and "tgme_page_extra" in lower:
-                return self.found(profile_url=profile_url, reason="Telegram public page markers found.", confidence=Confidence.MEDIUM)
+                return self.found(
+                    profile_url=profile_url,
+                    reason="Telegram public page markers found.",
+                    confidence=Confidence.MEDIUM,
+                )
             if "if you have <strong>telegram</strong>" in lower and "tgme_page_extra" not in lower:
                 return self.not_found(reason="Telegram returned a generic landing page.")
-            return self.unknown(profile_url=profile_url, reason="Telegram response is ambiguous for existence checks.")
-        return super().evaluate(username=username, status_code=status_code, headers=headers, body=body, url=url, json_body=json_body)
+            return self.unknown(
+                profile_url=profile_url,
+                reason="Telegram response is ambiguous for existence checks.",
+            )
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )
+
 
 class GistProvider(StatusCodeProvider):
     @property
@@ -985,14 +1157,18 @@ class GiteaProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Gitea API returned 404.")
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if isinstance(data, dict) and data.get("login"):
             return self.found(
                 profile_url=str(data.get("html_url") or profile_url),
                 reason="Gitea API returned a user profile.",
                 evidence=f"login={data.get('login')}",
             )
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Gitea response.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Gitea response."
+        )
 
 
 class SteamProvider(StatusCodeProvider):
@@ -1014,18 +1190,43 @@ class SteamProvider(StatusCodeProvider):
             notes="Checks custom /id/ vanity URLs (not SteamID64 numeric profiles).",
         )
 
-    def evaluate(self, *, username: str, status_code: int, headers: dict[str, str], body: str, url: str, json_body=None):
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
         profile_url = self.profile_url(username)
         if status_code == 200:
             marker = self.body_contains_any(body, self.not_found_markers)
             if marker:
-                return self.not_found(reason="Steam returned a profile-not-found page.", evidence=marker)
+                return self.not_found(
+                    reason="Steam returned a profile-not-found page.", evidence=marker
+                )
             # Public profile pages usually include profile content markers.
-            found_marker = self.body_contains_any(body, ("profile_header", "playeravatar", "actual_persona_name"))
+            found_marker = self.body_contains_any(
+                body, ("profile_header", "playeravatar", "actual_persona_name")
+            )
             if found_marker:
-                return self.found(profile_url=profile_url, reason="Steam profile markers found.", evidence=found_marker, confidence=Confidence.MEDIUM)
+                return self.found(
+                    profile_url=profile_url,
+                    reason="Steam profile markers found.",
+                    evidence=found_marker,
+                    confidence=Confidence.MEDIUM,
+                )
             return self.unknown(profile_url=profile_url, reason="Steam response was ambiguous.")
-        return super().evaluate(username=username, status_code=status_code, headers=headers, body=body, url=url, json_body=json_body)
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )
 
 
 class ItchIoProvider(StatusCodeProvider):
@@ -1253,14 +1454,18 @@ class CodewarsProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Codewars API returned 404.")
         if status_code != 200:
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if isinstance(data, dict) and data.get("username"):
             return self.found(
                 profile_url=profile_url,
                 reason="Codewars API returned a user profile.",
                 evidence=f"username={data.get('username')}",
             )
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Codewars response.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Codewars response."
+        )
 
 
 class SoundCloudProvider(StatusCodeProvider):
@@ -1299,7 +1504,16 @@ class GeocachingProvider(StatusCodeProvider):
         safe = quote(self.normalize_username(username), safe="._-")
         return f"https://www.geocaching.com/p/default.aspx?u={safe}"
 
-    def evaluate(self, *, username: str, status_code: int, headers: dict[str, str], body: str, url: str, json_body=None):
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
         profile_url = self.profile_url(username)
         if status_code == 404:
             return self.not_found(reason="HTTP 404 response.")
@@ -1307,11 +1521,30 @@ class GeocachingProvider(StatusCodeProvider):
             marker = self.body_contains_any(body, self.not_found_markers)
             title_missing = "dnf" in body.lower()[:5000] and "profile" in body.lower()[:5000]
             if marker and title_missing:
-                return self.not_found(reason="Geocaching returned a not-found page.", evidence=marker)
-            if "profile" in body.lower() and self.normalize_username(username).lower() in body.lower():
-                return self.found(profile_url=profile_url, reason="Geocaching profile markers found.", confidence=Confidence.MEDIUM)
-            return self.unknown(profile_url=profile_url, reason="Geocaching response was ambiguous.")
-        return super().evaluate(username=username, status_code=status_code, headers=headers, body=body, url=url, json_body=json_body)
+                return self.not_found(
+                    reason="Geocaching returned a not-found page.", evidence=marker
+                )
+            if (
+                "profile" in body.lower()
+                and self.normalize_username(username).lower() in body.lower()
+            ):
+                return self.found(
+                    profile_url=profile_url,
+                    reason="Geocaching profile markers found.",
+                    confidence=Confidence.MEDIUM,
+                )
+            return self.unknown(
+                profile_url=profile_url, reason="Geocaching response was ambiguous."
+            )
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )
+
 
 class GumroadProvider(StatusCodeProvider):
     not_found_markers = ("page not found", "404")
@@ -1329,7 +1562,11 @@ class GumroadProvider(StatusCodeProvider):
 
 
 class MyspaceProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "we couldn't find", "this profile is no longer available")
+    not_found_markers = (
+        "page not found",
+        "we couldn't find",
+        "this profile is no longer available",
+    )
 
     @property
     def metadata(self) -> ProviderMetadata:
@@ -1372,10 +1609,14 @@ class FreelancerProvider(JsonProvider):
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         result = data.get("result")
         if not isinstance(result, dict):
-            return self.unknown(profile_url=profile_url, reason="Unexpected Freelancer API response.")
+            return self.unknown(
+                profile_url=profile_url, reason="Unexpected Freelancer API response."
+            )
         users = result.get("users")
         if isinstance(users, dict) and len(users) > 0:
             # username key may differ by case; verify any returned user matches.
@@ -1388,10 +1629,16 @@ class FreelancerProvider(JsonProvider):
                         evidence=f"username={user.get('username')}",
                     )
             # If API returned users but not exact match, be conservative.
-            return self.unknown(profile_url=profile_url, reason="Freelancer API returned users but no exact username match.")
+            return self.unknown(
+                profile_url=profile_url,
+                reason="Freelancer API returned users but no exact username match.",
+            )
         if isinstance(users, dict) and len(users) == 0:
             return self.not_found(reason="Freelancer API returned no matching user.")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Freelancer response.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Freelancer response."
+        )
+
 
 class MonkeytypeProvider(JsonProvider):
     @property
@@ -1423,14 +1670,22 @@ class MonkeytypeProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Monkeytype API returned 404.")
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         payload = data.get("data")
         if isinstance(payload, dict) and (payload.get("name") or payload.get("personalBests")):
             name = payload.get("name") or self.normalize_username(username)
-            return self.found(profile_url=profile_url, reason="Monkeytype API returned a profile.", evidence=f"name={name}")
+            return self.found(
+                profile_url=profile_url,
+                reason="Monkeytype API returned a profile.",
+                evidence=f"name={name}",
+            )
         if isinstance(data.get("message"), str) and "not found" in data["message"].lower():
             return self.not_found(reason="Monkeytype API reported user not found.")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Monkeytype response.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Monkeytype response."
+        )
 
 
 class SpeedrunComProvider(JsonProvider):
@@ -1462,10 +1717,14 @@ class SpeedrunComProvider(JsonProvider):
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         items = data.get("data")
         if not isinstance(items, list):
-            return self.unknown(profile_url=profile_url, reason="Unexpected Speedrun.com API response.")
+            return self.unknown(
+                profile_url=profile_url, reason="Unexpected Speedrun.com API response."
+            )
         normalized = self.normalize_username(username).lower()
         for item in items:
             if not isinstance(item, dict):
@@ -1474,7 +1733,11 @@ class SpeedrunComProvider(JsonProvider):
             intl = str(names.get("international", "")).lower()
             if intl == normalized:
                 weblink = item.get("weblink") or profile_url
-                return self.found(profile_url=str(weblink), reason="Speedrun.com API returned a matching user.", evidence=f"name={names.get('international')}")
+                return self.found(
+                    profile_url=str(weblink),
+                    reason="Speedrun.com API returned a matching user.",
+                    evidence=f"name={names.get('international')}",
+                )
         if len(items) == 0:
             return self.not_found(reason="Speedrun.com API returned no matching user.")
         return self.not_found(reason="Speedrun.com API returned no exact username match.")
@@ -1510,10 +1773,18 @@ class ModrinthProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Modrinth API returned 404.")
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if data.get("username"):
-            return self.found(profile_url=profile_url, reason="Modrinth API returned a user profile.", evidence=f"username={data.get('username')}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Modrinth response.")
+            return self.found(
+                profile_url=profile_url,
+                reason="Modrinth API returned a user profile.",
+                evidence=f"username={data.get('username')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Modrinth response."
+        )
 
 
 class LiberapayProvider(JsonProvider):
@@ -1547,10 +1818,19 @@ class LiberapayProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Liberapay returned 404.")
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if data.get("username"):
-            return self.found(profile_url=profile_url, reason="Liberapay public profile returned.", evidence=f"username={data.get('username')}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Liberapay response.")
+            return self.found(
+                profile_url=profile_url,
+                reason="Liberapay public profile returned.",
+                evidence=f"username={data.get('username')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Liberapay response."
+        )
+
 
 class WordPressProvider(StatusCodeProvider):
     not_found_markers = ("page not found", "user not found", "oops! that page")
@@ -1613,11 +1893,19 @@ class FreeCodeCampProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="freeCodeCamp forum returned 404.")
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         user = data.get("user")
         if isinstance(user, dict) and user.get("username"):
-            return self.found(profile_url=profile_url, reason="freeCodeCamp forum returned a user profile.", evidence=f"username={user.get('username')}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify freeCodeCamp response.")
+            return self.found(
+                profile_url=profile_url,
+                reason="freeCodeCamp forum returned a user profile.",
+                evidence=f"username={user.get('username')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify freeCodeCamp response."
+        )
 
 
 class OpenLibraryProvider(JsonProvider):
@@ -1650,12 +1938,24 @@ class OpenLibraryProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="Open Library returned 404.")
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if data.get("key") and data.get("type", {}).get("key") == "/type/user":
-            return self.found(profile_url=profile_url, reason="Open Library returned a user profile.", evidence=f"key={data.get('key')}")
+            return self.found(
+                profile_url=profile_url,
+                reason="Open Library returned a user profile.",
+                evidence=f"key={data.get('key')}",
+            )
         if data.get("displayname") or data.get("username"):
-            return self.found(profile_url=profile_url, reason="Open Library returned a user profile.", evidence=f"name={data.get('displayname') or data.get('username')}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Open Library response.")
+            return self.found(
+                profile_url=profile_url,
+                reason="Open Library returned a user profile.",
+                evidence=f"name={data.get('displayname') or data.get('username')}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Open Library response."
+        )
 
 
 class DuolingoProvider(JsonProvider):
@@ -1687,17 +1987,25 @@ class DuolingoProvider(JsonProvider):
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         users = data.get("users")
         if isinstance(users, list):
             normalized = self.normalize_username(username).lower()
             for user in users:
                 if isinstance(user, dict) and str(user.get("username", "")).lower() == normalized:
-                    return self.found(profile_url=profile_url, reason="Duolingo API returned a matching user.", evidence=f"username={user.get('username')}")
+                    return self.found(
+                        profile_url=profile_url,
+                        reason="Duolingo API returned a matching user.",
+                        evidence=f"username={user.get('username')}",
+                    )
             if len(users) == 0:
                 return self.not_found(reason="Duolingo API returned no matching user.")
             return self.not_found(reason="Duolingo API returned no exact username match.")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Duolingo response.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Duolingo response."
+        )
 
 
 class OpenCollectiveProvider(StatusCodeProvider):
@@ -1747,11 +2055,15 @@ class BlueskyProvider(JsonProvider):
             # Bluesky returns 400 with "Profile not found" for missing handles.
             if isinstance(data, dict) and "not found" in str(data.get("message", "")).lower():
                 return self.not_found(reason="Bluesky API reported profile not found.")
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if status_code == 404:
             return self.not_found(reason="Bluesky API returned 404.")
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if data.get("handle") or data.get("did"):
             handle = data.get("handle") or self.normalize_username(username)
             return self.found(
@@ -1759,7 +2071,9 @@ class BlueskyProvider(JsonProvider):
                 reason="Bluesky API returned a profile.",
                 evidence=f"handle={handle}",
             )
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify Bluesky response.")
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify Bluesky response."
+        )
 
 
 class SpeakerDeckProvider(StatusCodeProvider):
@@ -1791,17 +2105,40 @@ class OpenBuildServiceProvider(StatusCodeProvider):
             method=QueryMethod.STATUS_CODE,
         )
 
-    def evaluate(self, *, username: str, status_code: int, headers: dict[str, str], body: str, url: str, json_body=None):
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
         profile_url = self.profile_url(username)
         if status_code == 200:
             lower = body.lower()
             if "profile of " in lower and self.normalize_username(username).lower() in lower:
-                return self.found(profile_url=profile_url, reason="OBS profile page markers found.", confidence=Confidence.MEDIUM)
+                return self.found(
+                    profile_url=profile_url,
+                    reason="OBS profile page markers found.",
+                    confidence=Confidence.MEDIUM,
+                )
             # OBS serves a generic welcome/home page for missing users.
             if "<title>welcome" in lower or "welcome - opensuse build service" in lower:
-                return self.not_found(reason="OBS returned the generic welcome page (user likely missing).")
+                return self.not_found(
+                    reason="OBS returned the generic welcome page (user likely missing)."
+                )
             return self.unknown(profile_url=profile_url, reason="OBS response was ambiguous.")
-        return super().evaluate(username=username, status_code=status_code, headers=headers, body=body, url=url, json_body=json_body)
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )
+
 
 class PixelfedProvider(StatusCodeProvider):
     not_found_markers = ("page not found", "404", "not found")
@@ -1866,16 +2203,22 @@ class FramatubeProvider(JsonProvider):
         if status_code == 404:
             return self.not_found(reason="PeerTube API returned 404.")
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response.")
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
         if data.get("name") or data.get("id"):
             name = data.get("name") or data.get("displayName") or self.normalize_username(username)
-            return self.found(profile_url=profile_url, reason="PeerTube API returned an account.", evidence=f"name={name}")
-        return self.unknown(profile_url=profile_url, reason="Could not confidently classify PeerTube response.")
+            return self.found(
+                profile_url=profile_url,
+                reason="PeerTube API returned an account.",
+                evidence=f"name={name}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify PeerTube response."
+        )
 
 
-_LEETCODE_QUERY = (
-    "query user($username: String!) { matchedUser(username: $username) { username } }"
-)
+_LEETCODE_QUERY = "query user($username: String!) { matchedUser(username: $username) { username } }"
 _ANILIST_QUERY = "query ($name: String) { User(name: $name) { id name } }"
 
 
@@ -2198,9 +2541,7 @@ class KitsuProvider(JsonProvider):
             )
         items = data.get("data")
         if not isinstance(items, list):
-            return self.unknown(
-                profile_url=profile_url, reason="Unexpected Kitsu API response."
-            )
+            return self.unknown(profile_url=profile_url, reason="Unexpected Kitsu API response.")
         normalized = self.normalize_username(username).lower()
         for item in items:
             if not isinstance(item, dict):
@@ -2316,12 +2657,12 @@ class GiphyProvider(StatusCodeProvider):
             lower = body.lower()
             slug = self.normalize_username(username).lower()
             final = str(url).split("?", 1)[0].rstrip("/").lower()
-            if "/explore/" in final or "gifs - find &amp; share on giphy" in lower or (
-                "gifs - find & share on giphy" in lower
+            if (
+                "/explore/" in final
+                or "gifs - find &amp; share on giphy" in lower
+                or ("gifs - find & share on giphy" in lower)
             ):
-                return self.not_found(
-                    reason="Giphy redirects missing handles to the explore page."
-                )
+                return self.not_found(reason="Giphy redirects missing handles to the explore page.")
             if final == f"https://giphy.com/{slug}":
                 return self.found(profile_url=profile_url, reason="Giphy profile page returned.")
             if "on giphy - be animated" in lower:
@@ -2429,9 +2770,7 @@ class TryHackMeProvider(StatusCodeProvider):
                     confidence=Confidence.MEDIUM,
                 )
             if "<title>tryhackme | cyber security training</title>" in lower:
-                return self.not_found(
-                    reason="TryHackMe returned the generic landing page title."
-                )
+                return self.not_found(reason="TryHackMe returned the generic landing page title.")
             return self.unknown(profile_url=profile_url, reason="TryHackMe response was ambiguous.")
         return super().evaluate(
             username=username,
@@ -2480,7 +2819,9 @@ class CodeChefProvider(StatusCodeProvider):
             if str(url).rstrip("/") == "https://www.codechef.com" or (
                 "codechef - learn and practice coding with problems" in lower
             ):
-                return self.not_found(reason="CodeChef redirected to the homepage (user not found).")
+                return self.not_found(
+                    reason="CodeChef redirected to the homepage (user not found)."
+                )
             return self.unknown(profile_url=profile_url, reason="CodeChef response was ambiguous.")
         return super().evaluate(
             username=username,
@@ -2914,11 +3255,7 @@ class _LemmyInstanceProvider(JsonProvider):
                 profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
             )
         person_view = data.get("person_view")
-        person = (
-            person_view.get("person")
-            if isinstance(person_view, dict)
-            else data.get("person")
-        )
+        person = person_view.get("person") if isinstance(person_view, dict) else data.get("person")
         if isinstance(person, dict) and (person.get("id") or person.get("name")):
             name = str(person.get("name") or "")
             if name.lower() == self.normalize_username(username).lower():
@@ -3075,9 +3412,7 @@ class StoryGraphProvider(StatusCodeProvider):
                 "<title>not found | the storygraph" in lower
                 or "not found | the storygraph</title>" in lower
             ):
-                return self.not_found(
-                    reason="The StoryGraph returned its Not Found profile page."
-                )
+                return self.not_found(reason="The StoryGraph returned its Not Found profile page.")
             slug = self.normalize_username(username).lower()
             if f"{slug} | the storygraph" in lower:
                 return self.found(

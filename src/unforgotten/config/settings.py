@@ -22,6 +22,10 @@ class ScanDefaults:
     max_platforms: int | None = None
     proxy: str | None = None
     user_agent: str = f"Unforgotten/{__version__} (+https://github.com/iyesska/Unforgotten)"
+    stealth: bool = False
+    delay_ms: int = 0
+    jitter_ms: int = 0
+    warmup_on_challenge: bool = True
 
 
 @dataclass(slots=True)

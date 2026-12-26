@@ -81,7 +81,9 @@ class HistoryStore:
             self._migrate(conn)
 
     def _migrate(self, conn: sqlite3.Connection) -> None:
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(scan_results)").fetchall()}
+        columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(scan_results)").fetchall()
+        }
         if "final_url" not in columns:
             conn.execute("ALTER TABLE scan_results ADD COLUMN final_url TEXT")
 

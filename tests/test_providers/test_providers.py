@@ -57,6 +57,7 @@ def test_wikipedia_ambiguous_when_no_markers():
     )
     assert outcome.status == MatchStatus.UNKNOWN
 
+
 def test_steam_not_found_marker_on_200():
     provider = SteamProvider()
     outcome = provider.evaluate(
