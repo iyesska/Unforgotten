@@ -328,6 +328,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_local.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_run = graph_sub.add_parser(
+        "run",
+        help="Run a transform on an entity (generic pivot: local or provider username transform).",
+    )
+    graph_run.add_argument("entity_id", help="Source entity id.")
+    graph_run.add_argument(
+        "--transform",
+        required=True,
+        help="Transform id (e.g. provider:github, builtin:domain-from-url).",
+    )
+    graph_run.add_argument("--case", dest="case_id", help="Optional case id to attach results to.")
+    graph_run.add_argument(
+        "--no-history", action="store_true", help="Do not save provider pivots to history."
+    )
+    graph_run.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_evidence = graph_sub.add_parser("evidence", help="List evidence records from the graph.")
     graph_evidence.add_argument("--subject", help="Filter by subject entity id.")
     graph_evidence.add_argument(
@@ -1071,6 +1087,84 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 for entity in new_entities[:50]:
                     table.add_row(entity.type.value, entity.label, entity.value, entity.id)
                 console.print(table)
+        return 0
+
+    if args.graph_command == "run":
+        from unforgotten.core.transform import TransformContext
+        from unforgotten.core.transform_registry import TransformRegistry
+
+        entity = app.graph.get_entity(args.entity_id)
+        if entity is None:
+            raise ValidationError(f"Graph entity not found: {args.entity_id}")
+        transform = TransformRegistry().get(args.transform)
+
+        if hasattr(transform, "run_local"):
+            if not transform.supports(entity):
+                raise ValidationError(
+                    f"Transform {transform.id} does not support entity type {entity.type.value}."
+                )
+            result = transform.run_local(
+                entity, TransformContext(case_id=getattr(args, "case_id", None))
+            )
+            for item in result.entities:
+                app.graph.upsert_entity(item)
+            for edge in result.edges:
+                app.graph.upsert_edge(edge)
+            for ev in result.evidence:
+                app.graph.add_evidence(ev)
+            case_id = getattr(args, "case_id", None)
+            if case_id:
+                case = app.graph.get_case(case_id)
+                if case is None:
+                    raise ValidationError(f"Unknown case id: {case_id}")
+                from unforgotten.core.graph import Confidence, Edge
+
+                for item in result.entities:
+                    app.graph.upsert_edge(
+                        Edge.create(
+                            item.id,
+                            case.id,
+                            EdgeType.PART_OF_CASE,
+                            label="part of case",
+                            confidence=Confidence.HIGH,
+                            properties={"case_id": case.id},
+                        )
+                    )
+            payload = {
+                "transform": transform.id,
+                "source": entity.to_dict(),
+                "result": result.to_dict(),
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                render_notice(
+                    console,
+                    f"Transform complete: {transform.id} (+{len(result.entities)} entities, +{len(result.edges)} edges)",
+                )
+            return 0
+
+        # Provider transform: only username -> profile pivots supported right now.
+        if entity.type != EntityType.USERNAME:
+            raise ValidationError("Provider transforms currently support username entities only.")
+        investigation, summary = app.scan(
+            [entity.value],
+            platforms=[transform.provider.metadata.id],
+            save_history=not bool(getattr(args, "no_history", False)),
+            case_id=getattr(args, "case_id", None),
+        )
+        payload = {
+            "transform": transform.id,
+            "source": entity.to_dict(),
+            "investigation": investigation.to_dict(),
+            "summary": summary,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            render_scan_table(console, investigation, show_all=True)
+            render_summary(console, investigation, summary)
+            render_notice(console, f"Transform complete: {transform.id} -> graph updated")
         return 0
 
     if args.graph_command == "evidence":

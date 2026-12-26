@@ -314,3 +314,75 @@ def test_graph_local_pivot_all_matching(monkeypatch, tmp_path, capsys):
     domains = {d.value for d in graph.list_entities(entity_type="domain", limit=100)}
     assert "github.com" in domains
     assert "gitlab.com" in domains
+
+
+def test_graph_run_transform_local_and_provider(monkeypatch, tmp_path, capsys):
+    import unforgotten.core.app as app_module
+    from unforgotten.core.graph import Entity, EntityType
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    # local transform run
+    profile = graph.upsert_entity(
+        Entity.create(EntityType.PROFILE, "https://github.com/alice", label="GitHub/alice")
+    )
+    code = main(
+        ["--no-color", "graph", "run", profile.id, "--transform", "builtin:domain-from-url"]
+    )
+    assert code == 0
+    _ = capsys.readouterr().out
+    assert any(
+        d.value == "github.com" for d in graph.list_entities(entity_type="domain", limit=100)
+    )
+
+    # provider transform run on username entity
+    username = graph.upsert_entity(Entity.create(EntityType.USERNAME, "alice", label="alice"))
+
+    class FakeEngine:
+        def __init__(self, *, options, cache):
+            pass
+
+        async def scan(self, usernames, providers, progress_callback=None):
+            return [
+                ScanResult(
+                    username=usernames[0],
+                    provider_id="github",
+                    provider_name="GitHub",
+                    category="development",
+                    site_url="https://github.com",
+                    profile_url=f"https://github.com/{usernames[0]}",
+                    status=MatchStatus.FOUND,
+                    confidence=Confidence.HIGH,
+                    reason="mock",
+                    evidence="ok",
+                    method=QueryMethod.JSON_MARKERS,
+                    http_status=200,
+                    elapsed_ms=1,
+                    checked_at="2026-01-01T00:00:00+00:00",
+                )
+            ]
+
+    monkeypatch.setattr(app_module, "SearchEngine", FakeEngine)
+    code = main(
+        [
+            "--no-color",
+            "graph",
+            "run",
+            username.id,
+            "--transform",
+            "provider:github",
+            "--no-history",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Transform complete: provider:github" in out
