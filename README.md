@@ -218,19 +218,25 @@ Caching is enabled by default with a 900-second TTL. Use `--no-cache` to bypass 
 unforgotten graph path
 unforgotten graph stats
 unforgotten graph entities --type username --limit 50
+unforgotten graph evidence --username alice
+unforgotten graph transforms --search github
 
-# show a username neighborhood (JSON)
+# pivot: run one provider transform and project into graph
+unforgotten graph pivot alice --transform github
+
+# show a username neighborhood (JSON, includes nodes/edges/evidence)
 unforgotten graph subgraph --username alice --depth 2
 
 # export graph for Gephi/Cytoscape (or other graph tools)
 unforgotten graph export --output graph.json
 unforgotten graph export --username alice --output alice.graphml
 
-# backfill graph from saved scan history
+# backfill / maintenance
 unforgotten graph build-from-history
+unforgotten graph clear --yes
 ```
 
-Scans project results into a local SQLite graph (`graph.db`) with entities (usernames/profiles/providers/URLs), edges, and evidence. This is the foundation for Maltego-style pivots/transforms.
+Scans project results into a local SQLite graph (`graph.db`) with entities (usernames/profiles/providers/URLs), edges, and evidence. Providers are also exposed as graph transforms (`provider:<id>`) so a username can be pivoted into profile nodes like a Maltego-style workflow.
 
 ### Configuration
 
