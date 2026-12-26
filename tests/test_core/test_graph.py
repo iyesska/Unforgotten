@@ -79,3 +79,9 @@ def test_graph_store_upsert_and_subgraph(tmp_path):
     evidence = store.list_evidence(subject_id=profile.id)
     assert len(evidence) == 1
     assert evidence[0].data["status_code"] == 200
+
+    deleted = store.clear()
+    assert deleted["nodes"] == 3
+    assert store.list_entities(limit=10) == []
+    assert store.list_edges(limit=10) == []
+    assert store.list_evidence(limit=10) == []

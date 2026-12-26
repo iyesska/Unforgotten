@@ -264,6 +264,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit", type=int, default=0, help="Max investigations to project (0 = all)."
     )
 
+    graph_clear = graph_sub.add_parser("clear", help="Delete all graph nodes/edges/evidence.")
+    graph_clear.add_argument("--yes", action="store_true", help="Confirm deletion.")
+
     return parser
 
 
@@ -812,6 +815,16 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             console,
             f"Projected {projected} investigations into graph "
             f"(+{counts['entities']} entities, +{counts['edges']} edges, +{counts['evidence']} evidence).",
+        )
+        return 0
+
+    if args.graph_command == "clear":
+        if not getattr(args, "yes", False):
+            raise ValidationError("Refusing to clear graph without --yes.")
+        deleted = app.graph.clear()
+        render_notice(
+            console,
+            f"Graph cleared (nodes={deleted.get('nodes', 0)}, edges={deleted.get('edges', 0)}, evidence={deleted.get('evidence', 0)}).",
         )
         return 0
 

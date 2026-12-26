@@ -240,6 +240,17 @@ class GraphStore:
             rows = conn.execute(query, params).fetchall()
         return [self._row_to_evidence(row) for row in rows]
 
+    def clear(self) -> dict[str, int]:
+        """Delete all graph data. Returns deleted row counts by table."""
+        with self._connection() as conn:
+            counts = {}
+            for table in ("evidence", "edges", "nodes"):
+                cur = conn.execute(f"SELECT COUNT(*) AS n FROM {table}")
+                row = cur.fetchone()
+                counts[table] = int(row["n"] if row else 0)
+                conn.execute(f"DELETE FROM {table}")
+        return counts
+
     def subgraph(self, root_id: str, *, depth: int = 1, limit: int = 500) -> dict[str, Any]:
         """Return nodes/edges within N hops of root_id (BFS)."""
         depth = max(0, min(depth, 4))
