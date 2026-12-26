@@ -235,3 +235,56 @@ class HistoryStore:
             conn.execute("DELETE FROM scan_results")
             conn.execute("DELETE FROM investigations")
             return count
+
+    def all_investigations(self) -> list[dict[str, Any]]:
+        """Return all saved investigations with full scan rows (oldest->newest)."""
+        with self._connection() as conn:
+            rows = conn.execute(
+                """SELECT id, started_at, finished_at, duration_ms, usernames, options_json, summary_json
+                   FROM investigations ORDER BY started_at ASC"""
+            ).fetchall()
+            out: list[dict[str, Any]] = []
+            for row in rows:
+                inv = {
+                    "id": row["id"],
+                    "started_at": row["started_at"],
+                    "finished_at": row["finished_at"],
+                    "duration_ms": row["duration_ms"],
+                    "usernames": json.loads(row["usernames"] or "[]"),
+                    "options": json.loads(row["options_json"] or "{}"),
+                    "summary": json.loads(row["summary_json"] or "{}"),
+                }
+                scans_rows = conn.execute(
+                    """SELECT * FROM scan_results WHERE investigation_id = ? ORDER BY id ASC""",
+                    (inv["id"],),
+                ).fetchall()
+                scans: dict[str, list[dict[str, Any]]] = {}
+                for scan in scans_rows:
+                    uname = scan["username"]
+                    scans.setdefault(uname, []).append(
+                        {
+                            "username": scan["username"],
+                            "provider_id": scan["provider_id"],
+                            "provider_name": scan["provider_name"],
+                            "category": scan["category"],
+                            "site_url": scan["site_url"],
+                            "profile_url": scan["profile_url"],
+                            "status": scan["status"],
+                            "confidence": scan["confidence"],
+                            "reason": scan["reason"],
+                            "evidence": scan["evidence"],
+                            "method": scan["method"],
+                            "http_status": scan["http_status"],
+                            "elapsed_ms": scan["elapsed_ms"],
+                            "checked_at": scan["checked_at"],
+                            "from_cache": bool(scan["from_cache"]),
+                            "error": scan["error"],
+                            "final_url": scan["final_url"],
+                        }
+                    )
+                inv["scans"] = [
+                    {"username": username, "results": results}
+                    for username, results in scans.items()
+                ]
+                out.append(inv)
+            return out

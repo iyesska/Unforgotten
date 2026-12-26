@@ -72,3 +72,19 @@ def test_history_roundtrip_and_connections_closed(tmp_path, monkeypatch):
     for conn in opened:
         with pytest.raises(sqlite3.ProgrammingError):
             conn.execute("SELECT 1")
+
+
+def test_history_all_investigations_returns_full_records(tmp_path):
+    store = HistoryStore(tmp_path / "history.db")
+    store.save(_investigation())
+    inv2 = _investigation()
+    inv2.id = "inv2"
+    inv2.usernames = ["bob"]
+    inv2.scans[0].username = "bob"
+    inv2.scans[0].results[0].username = "bob"
+    inv2.scans[0].results[0].profile_url = "https://github.com/bob"
+    store.save(inv2)
+
+    items = store.all_investigations()
+    assert [item["id"] for item in items] == ["inv1", "inv2"]
+    assert items[0]["scans"][0]["results"][0]["provider_id"] == "github"
