@@ -220,6 +220,26 @@ def build_parser() -> argparse.ArgumentParser:
     cache_sub.add_parser("stats", help="Show cache entry statistics.")
     cache_sub.add_parser("clear", help="Clear cached scan results.")
 
+    graph = sub.add_parser("graph", help="Graph/workspace commands (Maltego-like entity graph).")
+    graph_sub = graph.add_subparsers(dest="graph_command", required=True)
+    graph_sub.add_parser("path", help="Show graph database path.")
+    graph_sub.add_parser("stats", help="Show graph node/edge/evidence counts.")
+    graph_entities = graph_sub.add_parser("entities", help="List graph entities.")
+    graph_entities.add_argument(
+        "--type",
+        dest="entity_type",
+        help="Filter by entity type (username, profile, provider, domain, url, ...).",
+    )
+    graph_entities.add_argument("--limit", type=int, default=50, help="Max entities to show.")
+    graph_subgraph = graph_sub.add_parser("subgraph", help="Show entity subgraph as JSON.")
+    graph_subgraph.add_argument("entity_id", nargs="?", help="Root entity id (or use --username).")
+    graph_subgraph.add_argument(
+        "--username", help="Resolve root by username value instead of entity id."
+    )
+    graph_subgraph.add_argument("--depth", type=int, default=2, help="Traversal depth (0-4).")
+    graph_subgraph.add_argument("--limit", type=int, default=500, help="Max edges/nodes to walk.")
+    graph_subgraph.add_argument("--output", help="Write JSON to file instead of stdout.")
+
     return parser
 
 
@@ -633,6 +653,91 @@ def _handle_cache(args: argparse.Namespace, app: UnforgottenApp, console) -> int
     raise ValidationError("Unknown cache command.")
 
 
+def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
+    import json
+
+    from rich.table import Table
+
+    from unforgotten.config.paths import get_paths as _get_paths
+    from unforgotten.core.graph import EntityType, entity_id
+
+    if args.graph_command == "path":
+        console.print(str(_get_paths().data_dir / "graph.db"))
+        return 0
+
+    if args.graph_command == "stats":
+        entities = app.graph.list_entities(limit=100000)
+        edges = app.graph.list_edges(limit=100000)
+        evidence = app.graph.list_evidence(limit=100000)
+        by_type: dict[str, int] = {}
+        for entity in entities:
+            key = entity.type.value
+            by_type[key] = by_type.get(key, 0) + 1
+        console.print(f"Path:     {_get_paths().data_dir / 'graph.db'}")
+        console.print(f"Nodes:    {len(entities)}")
+        console.print(f"Edges:    {len(edges)}")
+        console.print(f"Evidence: {len(evidence)}")
+        if by_type:
+            console.print("By type:")
+            for key in sorted(by_type):
+                console.print(f"  - {key}: {by_type[key]}")
+        return 0
+
+    if args.graph_command == "entities":
+        etype = None
+        raw_type = getattr(args, "entity_type", None)
+        if raw_type:
+            try:
+                etype = EntityType(raw_type.strip().lower())
+            except ValueError as exc:
+                valid = ", ".join(t.value for t in EntityType)
+                raise ValidationError(f"Unknown entity type '{raw_type}'. Valid: {valid}") from exc
+        items = app.graph.list_entities(entity_type=etype, limit=max(1, int(args.limit)))
+        if not items:
+            render_notice(console, "No graph entities found.")
+            return 0
+        table = Table(title="Graph entities", show_lines=False)
+        table.add_column("Type", style="cyan")
+        table.add_column("Label")
+        table.add_column("Value")
+        table.add_column("ID", style="dim")
+        table.add_column("Last seen", style="dim")
+        for item in items:
+            table.add_row(item.type.value, item.label, item.value, item.id, item.last_seen)
+        console.print(table)
+        console.print(f"Total: {len(items)}")
+        return 0
+
+    if args.graph_command == "subgraph":
+        root_id = args.entity_id
+        username = getattr(args, "username", None)
+        if username:
+            root_id = entity_id(EntityType.USERNAME, username)
+        if not root_id:
+            raise ValidationError("Provide entity_id or --username.")
+        entity = app.graph.get_entity(root_id)
+        if entity is None:
+            hint = f" (username={username})" if username else ""
+            raise ValidationError(f"Graph entity not found: {root_id}{hint}")
+        data = app.graph.subgraph(
+            root_id,
+            depth=max(0, min(int(args.depth), 4)),
+            limit=max(1, int(args.limit)),
+        )
+        payload = json.dumps(data, ensure_ascii=False, indent=2)
+        out = getattr(args, "output", None)
+        if out:
+            out_path = Path(out)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(payload, encoding="utf-8")
+            render_notice(console, f"Subgraph exported: {out_path}")
+        else:
+            print(payload)
+        return 0
+
+    raise ValidationError("Unknown graph command.")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -654,6 +759,8 @@ def main(argv: list[str] | None = None) -> int:
             return _handle_config(args, console)
         if args.command == "cache":
             return _handle_cache(args, app, console)
+        if args.command == "graph":
+            return _handle_graph(args, app, console)
         parser.print_help()
         return 2
     except KeyboardInterrupt:
