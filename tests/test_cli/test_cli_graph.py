@@ -180,6 +180,21 @@ def test_graph_case_commands(monkeypatch, tmp_path, capsys):
     assert case_id in shown
     assert "demo" in shown
 
+    # attach an existing entity to the case
+    from unforgotten.core.graph import Entity, EntityType
+
+    domain = graph.upsert_entity(Entity.create(EntityType.DOMAIN, "github.com", label="github.com"))
+    code = main(["--no-color", "graph", "case", "add-entity", case_id, domain.id])
+    assert code == 0
+    added = capsys.readouterr().out
+    assert "Attached entity to case" in added
+
+    code = main(["--no-color", "graph", "subgraph", "--case", case_id, "--depth", "1"])
+    assert code == 0
+    sg = json.loads(capsys.readouterr().out)
+    assert any(n["id"] == domain.id for n in sg["nodes"])
+    assert any(e["type"] == "part_of_case" for e in sg["edges"])
+
 
 def test_scan_can_attach_to_case(monkeypatch, tmp_path, capsys):
     import unforgotten.core.app as app_module

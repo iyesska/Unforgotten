@@ -100,3 +100,17 @@ def test_graph_store_cases(tmp_path):
     cases = store.list_cases()
     assert len(cases) == 1
     assert cases[0].id == case.id
+
+
+def test_graph_store_attach_entity_to_case(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    case = store.create_case("Case A")
+    domain = store.upsert_entity(Entity.create(EntityType.DOMAIN, "github.com", label="github.com"))
+    edge = store.add_entity_to_case(case.id, domain.id, run_id="run-1")
+    assert edge.type.value == "part_of_case"
+    assert edge.source_id == domain.id
+    assert edge.target_id == case.id
+    sg = store.subgraph(case.id, depth=1)
+    ids = {n["id"] for n in sg["nodes"]}
+    assert case.id in ids
+    assert domain.id in ids

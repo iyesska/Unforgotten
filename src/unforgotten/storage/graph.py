@@ -283,6 +283,35 @@ class GraphStore:
             return None
         return entity
 
+    def add_entity_to_case(
+        self,
+        case_id: str,
+        entity_id: str,
+        *,
+        confidence: Confidence = Confidence.HIGH,
+        run_id: str | None = None,
+        observed_at: str | None = None,
+    ) -> Edge:
+        case = self.get_case(case_id)
+        if case is None:
+            raise ValueError(f"Case not found: {case_id}")
+        entity = self.get_entity(entity_id)
+        if entity is None:
+            raise ValueError(f"Entity not found: {entity_id}")
+        if entity.id == case.id:
+            raise ValueError("Cannot attach a case to itself")
+        edge = Edge.create(
+            entity.id,
+            case.id,
+            EdgeType.PART_OF_CASE,
+            label="part of case",
+            confidence=confidence,
+            properties={"case_id": case.id},
+            observed_at=observed_at,
+            run_id=run_id,
+        )
+        return self.upsert_edge(edge)
+
     def subgraph(self, root_id: str, *, depth: int = 1, limit: int = 500) -> dict[str, Any]:
         """Return nodes/edges/evidence within N hops of root_id (BFS)."""
         depth = max(0, min(depth, 4))

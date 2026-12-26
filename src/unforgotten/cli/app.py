@@ -364,6 +364,14 @@ def build_parser() -> argparse.ArgumentParser:
     graph_case_list.add_argument("--limit", type=int, default=50, help="Max cases to show.")
     graph_case_show = graph_case_sub.add_parser("show", help="Show one case by id.")
     graph_case_show.add_argument("case_id", help="Case entity id.")
+    graph_case_add = graph_case_sub.add_parser(
+        "add-entity", help="Attach an existing graph entity to a case."
+    )
+    graph_case_add.add_argument("case_id", help="Case entity id.")
+    graph_case_add.add_argument("entity_id", help="Entity id to attach.")
+    graph_case_add.add_argument(
+        "--run-id", default=None, help="Optional run/investigation id for the edge."
+    )
 
     return parser
 
@@ -1257,6 +1265,18 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             console.print(f"Description: {case.properties.get('description', '')}")
             console.print(f"First seen:  {case.first_seen}")
             console.print(f"Last seen:   {case.last_seen}")
+            return 0
+        if case_cmd == "add-entity":
+            try:
+                edge = app.graph.add_entity_to_case(
+                    args.case_id,
+                    args.entity_id,
+                    run_id=getattr(args, "run_id", None),
+                )
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+            console.print(f"Attached entity to case: {args.entity_id} -> {args.case_id}")
+            console.print(f"Edge: {edge.id}")
             return 0
         raise ValidationError("Unknown graph case command.")
 
