@@ -171,3 +171,62 @@ def test_graph_case_commands(monkeypatch, tmp_path, capsys):
     shown = capsys.readouterr().out
     assert case_id in shown
     assert "demo" in shown
+
+
+def test_scan_can_attach_to_case(monkeypatch, tmp_path, capsys):
+    import unforgotten.core.app as app_module
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    class FakeEngine:
+        def __init__(self, *, options, cache):
+            pass
+
+        async def scan(self, usernames, providers, progress_callback=None):
+            return [
+                ScanResult(
+                    username=usernames[0],
+                    provider_id="github",
+                    provider_name="GitHub",
+                    category="development",
+                    site_url="https://github.com",
+                    profile_url=f"https://github.com/{usernames[0]}",
+                    status=MatchStatus.FOUND,
+                    confidence=Confidence.HIGH,
+                    reason="mock",
+                    evidence="ok",
+                    method=QueryMethod.JSON_MARKERS,
+                    http_status=200,
+                    elapsed_ms=1,
+                    checked_at="2026-01-01T00:00:00+00:00",
+                )
+            ]
+
+    monkeypatch.setattr(app_module, "SearchEngine", FakeEngine)
+
+    code = main(["--no-color", "graph", "case", "create", "Case B"])
+    assert code == 0
+    out = capsys.readouterr().out
+    case_id = (
+        [line for line in out.splitlines() if line.startswith("Case created:")][0]
+        .split(":", 1)[1]
+        .strip()
+    )
+
+    code = main(["--no-color", "scan", "alice", "--case", case_id, "--no-banner", "--no-progress"])
+    assert code == 0
+    _ = capsys.readouterr().out
+
+    username = [n for n in graph.list_entities(entity_type="username", limit=10)][0]
+    sg = graph.subgraph(username.id, depth=2)
+    assert any(n["type"] == "case" and n["id"] == case_id for n in sg["nodes"])
+    assert any(e["type"] == "part_of_case" for e in sg["edges"])

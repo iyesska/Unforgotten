@@ -67,6 +67,7 @@ class UnforgottenApp:
         max_platforms: int | None = None,
         no_cache: bool = False,
         save_history: bool = True,
+        case_id: str | None = None,
         only_found: bool = False,
         status: str | None = None,
         min_confidence: str | None = None,
@@ -113,6 +114,10 @@ class UnforgottenApp:
         if not providers:
             raise ValidationError("No platforms matched the selected filters.")
 
+        clean_case_id = (case_id or "").strip() or None
+        if clean_case_id and self.graph.get_case(clean_case_id) is None:
+            raise ValidationError(f"Unknown case id: {clean_case_id}")
+
         started = datetime.now(timezone.utc)
         investigation = Investigation(
             id=uuid.uuid4().hex[:12],
@@ -130,6 +135,7 @@ class UnforgottenApp:
                 "delay_ms": options.delay_ms,
                 "jitter_ms": options.jitter_ms,
                 "provider_count": len(providers),
+                "case_id": clean_case_id,
             },
         )
 

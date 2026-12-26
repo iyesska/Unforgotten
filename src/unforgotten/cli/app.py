@@ -167,6 +167,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit with code 3 when at least one match is found (for automation).",
     )
+    scan.add_argument(
+        "--case",
+        dest="case_id",
+        help="Attach scan to an existing graph case/workspace id.",
+    )
 
     platforms = sub.add_parser("platforms", help="Platform catalog commands.")
     platforms_sub = platforms.add_subparsers(dest="platforms_command", required=True)
@@ -288,6 +293,7 @@ def build_parser() -> argparse.ArgumentParser:
     graph_pivot.add_argument(
         "--no-history", action="store_true", help="Do not save this pivot to history."
     )
+    graph_pivot.add_argument("--case", dest="case_id", help="Attach pivot to a case/workspace id.")
     graph_pivot.add_argument("--json", action="store_true", help="Print JSON result.")
 
     graph_evidence = graph_sub.add_parser("evidence", help="List evidence records from the graph.")
@@ -461,6 +467,7 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             max_platforms=args.max_platforms,
             no_cache=args.no_cache,
             save_history=not args.no_history,
+            case_id=getattr(args, "case_id", None),
             only_found=args.found_only,
             status=args.status,
             min_confidence=args.min_confidence,
@@ -912,6 +919,7 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             [args.username],
             platforms=[transform.provider.metadata.id],
             save_history=not bool(getattr(args, "no_history", False)),
+            case_id=getattr(args, "case_id", None),
         )
         if getattr(args, "json", False):
             payload = {
