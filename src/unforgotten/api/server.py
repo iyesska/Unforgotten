@@ -226,8 +226,10 @@ GRAPH_UI_HTML = """<!doctype html>
         </div>
       </div>
       <div>
+        <strong>Node detail</strong>
+        <div id="nodeDetail" class="muted" style="margin:8px 0 10px; white-space:pre-wrap;">Click a node to inspect it.</div>
         <strong>Evidence</strong>
-        <div style="overflow:auto; max-height:320px; margin-top:8px;">
+        <div style="overflow:auto; max-height:240px; margin-top:8px;">
           <table>
             <thead><tr><th>when</th><th>kind</th><th>summary</th></tr></thead>
             <tbody id="evidenceBody"></tbody>
@@ -365,7 +367,6 @@ function renderGraph(data){
   const edges = data.edges || [];
   const rootId = data.root_id;
   const pos = layout(nodes, edges, rootId);
-  const byId = new Map(nodes.map(n=>[n.id,n]));
   const edgeSvg = edges.map(e=>{
     const a = pos.get(e.source_id), b = pos.get(e.target_id);
     if (!a || !b) return '';
@@ -386,6 +387,8 @@ function renderGraph(data){
   $('svg').querySelectorAll('.node').forEach(g=>{
     g.addEventListener('click', ()=>{
       const id = g.getAttribute('data-id');
+      const node = nodes.find(n => n.id === id);
+      if (node) showNodeDetail(node);
       $('entityId').value = id;
       $('username').value = '';
       $('caseId').value = '';
@@ -394,6 +397,8 @@ function renderGraph(data){
   });
 
   $('meta').textContent = `root=${data.root_id || '?'} nodes=${nodes.length} edges=${edges.length} evidence=${(data.evidence||[]).length}`;
+  const root = nodes.find(n => n.id === rootId) || nodes[0];
+  if (root) showNodeDetail(root);
   $('nodesBody').innerHTML = nodes.map(n => `
     <tr>
       <td><span class="pill">${esc(n.type)}</span></td>
@@ -408,6 +413,18 @@ function renderGraph(data){
       <td><span class="pill">${esc(e.kind||'')}</span></td>
       <td>${esc(e.summary||'')}</td>
     </tr>`).join('') || '<tr><td colspan="3" class="muted">No evidence.</td></tr>';
+}
+
+function showNodeDetail(node){
+  if (!node) {
+    $('nodeDetail').textContent = 'Click a node to inspect it.';
+    return;
+  }
+  const props = node.properties && Object.keys(node.properties).length
+    ? JSON.stringify(node.properties, null, 2)
+    : '{}';
+  $('nodeDetail').textContent =
+    `type: ${node.type || ''}\nlabel: ${node.label || ''}\nvalue: ${node.value || ''}\nid: ${node.id || ''}\nfirst_seen: ${node.first_seen || ''}\nlast_seen: ${node.last_seen || ''}\nproperties: ${props}`;
 }
 
 async function renderMembers(caseId){

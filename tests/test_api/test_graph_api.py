@@ -50,6 +50,7 @@ def test_graph_api_serves_ui(tmp_path):
         body = resp.read().decode("utf-8")
         content_type = resp.headers.get("Content-Type", "")
     assert "Unforgotten graph" in body
+    assert "Node detail" in body
     assert "text/html" in content_type
     server.server_close()
 
