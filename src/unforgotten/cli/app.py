@@ -267,6 +267,29 @@ def build_parser() -> argparse.ArgumentParser:
     graph_clear = graph_sub.add_parser("clear", help="Delete all graph nodes/edges/evidence.")
     graph_clear.add_argument("--yes", action="store_true", help="Confirm deletion.")
 
+    graph_transforms = graph_sub.add_parser(
+        "transforms", help="List available graph transforms (provider pivots)."
+    )
+    graph_transforms.add_argument(
+        "--search", help="Filter transforms by id/name/category/provider."
+    )
+    graph_transforms.add_argument("--limit", type=int, default=200, help="Max transforms to show.")
+
+    graph_pivot = graph_sub.add_parser(
+        "pivot",
+        help="Run one provider transform on a username and project results into graph.",
+    )
+    graph_pivot.add_argument("username", help="Username to pivot on.")
+    graph_pivot.add_argument(
+        "--transform",
+        required=True,
+        help="Transform id or provider id (e.g. provider:github or github).",
+    )
+    graph_pivot.add_argument(
+        "--no-history", action="store_true", help="Do not save this pivot to history."
+    )
+    graph_pivot.add_argument("--json", action="store_true", help="Print JSON result.")
+
     return parser
 
 
@@ -826,6 +849,65 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             console,
             f"Graph cleared (nodes={deleted.get('nodes', 0)}, edges={deleted.get('edges', 0)}, evidence={deleted.get('evidence', 0)}).",
         )
+        return 0
+
+    if args.graph_command == "transforms":
+        from unforgotten.core.transform_registry import TransformRegistry
+
+        specs = TransformRegistry().specs()
+        needle = (getattr(args, "search", None) or "").strip().lower()
+        if needle:
+            specs = [
+                s
+                for s in specs
+                if needle in s.id.lower()
+                or needle in s.name.lower()
+                or needle in s.provider_id.lower()
+                or needle in s.category.lower()
+            ]
+        specs = specs[: max(1, int(getattr(args, "limit", 200) or 200))]
+        if not specs:
+            render_notice(console, "No transforms matched.")
+            return 0
+        table = Table(title="Graph transforms", show_lines=False)
+        table.add_column("Transform", style="cyan")
+        table.add_column("Input")
+        table.add_column("Output")
+        table.add_column("Category", style="dim")
+        table.add_column("Provider", style="dim")
+        for spec in specs:
+            table.add_row(
+                spec.id,
+                ",".join(spec.input_types),
+                ",".join(spec.output_types),
+                spec.category,
+                spec.provider_id,
+            )
+        console.print(table)
+        console.print(f"Total: {len(specs)}")
+        return 0
+
+    if args.graph_command == "pivot":
+        from unforgotten.core.transform_registry import TransformRegistry
+
+        transform = TransformRegistry().get(args.transform)
+        investigation, summary = app.scan(
+            [args.username],
+            platforms=[transform.provider.metadata.id],
+            save_history=not bool(getattr(args, "no_history", False)),
+        )
+        if getattr(args, "json", False):
+            payload = {
+                "transform": transform.id,
+                "username": args.username,
+                "investigation": investigation.to_dict(),
+                "summary": summary,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        render_scan_table(console, investigation, show_all=True)
+        render_summary(console, investigation, summary)
+        render_notice(console, f"Pivot complete: {transform.id} -> graph updated")
         return 0
 
     raise ValidationError("Unknown graph command.")

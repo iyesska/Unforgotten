@@ -76,3 +76,55 @@ def test_graph_build_export_and_subgraph(monkeypatch, tmp_path, capsys):
     assert code == 0
     built = capsys.readouterr().out
     assert "Projected 1 investigations into graph" in built
+
+
+def test_graph_pivot_runs_single_transform(monkeypatch, tmp_path, capsys):
+    import unforgotten.core.app as app_module
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    class FakeEngine:
+        def __init__(self, *, options, cache):
+            pass
+
+        async def scan(self, usernames, providers, progress_callback=None):
+            assert [p.metadata.id for p in providers] == ["github"]
+            return [
+                ScanResult(
+                    username=usernames[0],
+                    provider_id="github",
+                    provider_name="GitHub",
+                    category="development",
+                    site_url="https://github.com",
+                    profile_url=f"https://github.com/{usernames[0]}",
+                    status=MatchStatus.FOUND,
+                    confidence=Confidence.HIGH,
+                    reason="mock",
+                    evidence="ok",
+                    method=QueryMethod.JSON_MARKERS,
+                    http_status=200,
+                    elapsed_ms=1,
+                    checked_at="2026-01-01T00:00:00+00:00",
+                )
+            ]
+
+    monkeypatch.setattr(app_module, "SearchEngine", FakeEngine)
+
+    code = main(["--no-color", "graph", "pivot", "alice", "--transform", "github", "--no-history"])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Pivot complete: provider:github" in out
+
+    nodes = graph.list_entities(limit=100)
+    assert any(
+        n.type.value == "profile" and n.properties.get("provider_id") == "github" for n in nodes
+    )
