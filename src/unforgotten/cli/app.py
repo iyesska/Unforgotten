@@ -290,6 +290,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_pivot.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_evidence = graph_sub.add_parser("evidence", help="List evidence records from the graph.")
+    graph_evidence.add_argument("--subject", help="Filter by subject entity id.")
+    graph_evidence.add_argument(
+        "--username", help="Filter by username (resolves to username entity id)."
+    )
+    graph_evidence.add_argument("--limit", type=int, default=100, help="Max evidence rows to show.")
+
     return parser
 
 
@@ -908,6 +915,35 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         render_scan_table(console, investigation, show_all=True)
         render_summary(console, investigation, summary)
         render_notice(console, f"Pivot complete: {transform.id} -> graph updated")
+        return 0
+
+    if args.graph_command == "evidence":
+        subject_id = getattr(args, "subject", None)
+        username = getattr(args, "username", None)
+        if username:
+            subject_id = entity_id(EntityType.USERNAME, username)
+        items = app.graph.list_evidence(subject_id=subject_id, limit=max(1, int(args.limit)))
+        if not items:
+            render_notice(console, "No evidence found.")
+            return 0
+        table = Table(title="Graph evidence", show_lines=False)
+        table.add_column("Observed", style="dim")
+        table.add_column("Confidence")
+        table.add_column("Kind", style="cyan")
+        table.add_column("Source", style="dim")
+        table.add_column("Summary")
+        table.add_column("Subject", style="dim")
+        for item in items:
+            table.add_row(
+                item.observed_at,
+                item.confidence.value,
+                item.kind,
+                item.source,
+                item.summary,
+                item.subject_id,
+            )
+        console.print(table)
+        console.print(f"Total: {len(items)}")
         return 0
 
     raise ValidationError("Unknown graph command.")

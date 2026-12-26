@@ -128,3 +128,10 @@ def test_graph_pivot_runs_single_transform(monkeypatch, tmp_path, capsys):
     assert any(
         n.type.value == "profile" and n.properties.get("provider_id") == "github" for n in nodes
     )
+
+    code = main(["--no-color", "graph", "evidence", "--username", "alice"])
+    assert code == 0
+    ev_out = capsys.readouterr().out
+    assert "Graph evidence" in ev_out
+    assert "Total: 2" in ev_out
+    assert "github" in ev_out.lower()
