@@ -87,3 +87,16 @@ def test_graph_store_upsert_and_subgraph(tmp_path):
     assert store.list_entities(limit=10) == []
     assert store.list_edges(limit=10) == []
     assert store.list_evidence(limit=10) == []
+
+
+def test_graph_store_cases(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    case = store.create_case("Investigation Alpha", description="test case")
+    assert case.type.value == "case"
+    assert case.label == "Investigation Alpha"
+    got = store.get_case(case.id)
+    assert got is not None
+    assert got.id == case.id
+    cases = store.list_cases()
+    assert len(cases) == 1
+    assert cases[0].id == case.id

@@ -251,6 +251,38 @@ class GraphStore:
                 conn.execute(f"DELETE FROM {table}")
         return counts
 
+    def create_case(self, name: str, *, description: str = "") -> Entity:
+        """Create a case/workspace entity."""
+        from uuid import uuid4
+
+        from unforgotten.core.graph import Entity as _Entity
+        from unforgotten.core.graph import EntityType as _EntityType
+        from unforgotten.core.graph import utc_now_iso
+
+        clean = " ".join(name.strip().split())
+        if not clean:
+            raise ValueError("case name cannot be empty")
+        now = utc_now_iso()
+        case = _Entity(
+            id=f"case:{uuid4().hex[:16]}",
+            type=_EntityType.CASE,
+            label=clean,
+            value=clean,
+            properties={"description": description.strip()} if description.strip() else {},
+            first_seen=now,
+            last_seen=now,
+        )
+        return self.upsert_entity(case)
+
+    def list_cases(self, limit: int = 200) -> list[Entity]:
+        return self.list_entities(entity_type=EntityType.CASE, limit=limit)
+
+    def get_case(self, case_id: str) -> Entity | None:
+        entity = self.get_entity(case_id)
+        if entity is None or entity.type != EntityType.CASE:
+            return None
+        return entity
+
     def subgraph(self, root_id: str, *, depth: int = 1, limit: int = 500) -> dict[str, Any]:
         """Return nodes/edges/evidence within N hops of root_id (BFS)."""
         depth = max(0, min(depth, 4))

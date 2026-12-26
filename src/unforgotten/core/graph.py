@@ -61,6 +61,7 @@ class EdgeType(str, Enum):
     DERIVED_FROM = "derived_from"
     MENTIONS = "mentions"
     SAME_HANDLE_AS = "same_handle_as"
+    PART_OF_CASE = "part_of_case"
 
 
 class Confidence(str, Enum):
