@@ -201,6 +201,17 @@ def test_graph_case_commands(monkeypatch, tmp_path, capsys):
     assert "github.com" in members_out
     assert domain.id in members_out
 
+    code = main(["--no-color", "graph", "case", "show", case_id, "--json"])
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["case"]["id"] == case_id
+    assert any(m["id"] == domain.id for m in payload["members"])
+
+    code = main(["--no-color", "graph", "case", "list", "--json"])
+    assert code == 0
+    case_list = json.loads(capsys.readouterr().out)
+    assert any(c["id"] == case_id for c in case_list)
+
 
 def test_scan_can_attach_to_case(monkeypatch, tmp_path, capsys):
     import unforgotten.core.app as app_module

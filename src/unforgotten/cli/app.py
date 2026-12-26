@@ -362,8 +362,10 @@ def build_parser() -> argparse.ArgumentParser:
     graph_case_create.add_argument("--description", default="", help="Optional case description.")
     graph_case_list = graph_case_sub.add_parser("list", help="List cases/workspaces.")
     graph_case_list.add_argument("--limit", type=int, default=50, help="Max cases to show.")
+    graph_case_list.add_argument("--json", action="store_true", help="Print JSON result.")
     graph_case_show = graph_case_sub.add_parser("show", help="Show one case by id.")
     graph_case_show.add_argument("case_id", help="Case entity id.")
+    graph_case_show.add_argument("--json", action="store_true", help="Print JSON result.")
     graph_case_add = graph_case_sub.add_parser(
         "add-entity", help="Attach an existing graph entity to a case."
     )
@@ -377,6 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_case_members.add_argument("case_id", help="Case entity id.")
     graph_case_members.add_argument("--limit", type=int, default=100, help="Max members to show.")
+    graph_case_members.add_argument("--json", action="store_true", help="Print JSON result.")
 
     return parser
 
@@ -1243,6 +1246,9 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             return 0
         if case_cmd == "list":
             cases = app.graph.list_cases(limit=max(1, int(args.limit)))
+            if getattr(args, "json", False):
+                print(json.dumps([c.to_dict() for c in cases], ensure_ascii=False, indent=2))
+                return 0
             if not cases:
                 render_notice(console, "No cases found.")
                 return 0
@@ -1265,6 +1271,11 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             case = app.graph.get_case(args.case_id)
             if case is None:
                 raise ValidationError(f"Case not found: {args.case_id}")
+            if getattr(args, "json", False):
+                members = app.graph.case_members(case.id, limit=100000)
+                payload = {"case": case.to_dict(), "members": [m.to_dict() for m in members]}
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+                return 0
             console.print(f"ID:          {case.id}")
             console.print(f"Name:        {case.label}")
             console.print(f"Description: {case.properties.get('description', '')}")
@@ -1288,6 +1299,15 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 members = app.graph.case_members(args.case_id, limit=max(1, int(args.limit)))
             except ValueError as exc:
                 raise ValidationError(str(exc)) from exc
+            if getattr(args, "json", False):
+                print(
+                    json.dumps(
+                        {"case_id": args.case_id, "members": [m.to_dict() for m in members]},
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+                return 0
             if not members:
                 render_notice(console, "No case members found.")
                 return 0
