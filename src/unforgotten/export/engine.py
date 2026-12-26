@@ -117,7 +117,7 @@ class ExportEngine:
                         lines.append(f"  Evidence:   {result.evidence}")
             lines.append("")
 
-        path.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+        path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
     def _write_markdown(
         self, path: Path, investigation: Investigation, summary: dict[str, Any]

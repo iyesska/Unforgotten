@@ -3,6 +3,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from unforgotten.core.models import Confidence, MatchStatus, QueryMethod, ScanResult
 from unforgotten.storage.cache import CacheStore
 
@@ -23,6 +25,48 @@ def _result(username: str = "alice") -> ScanResult:
         http_status=200,
         elapsed_ms=10,
     )
+
+
+def test_cache_ignores_and_drops_unreadable_payloads(tmp_path):
+    store = CacheStore(tmp_path / "cache.db")
+    expires_at = (datetime.now(timezone.utc) + timedelta(seconds=60)).isoformat()
+    with sqlite3.connect(store.path) as conn:
+        for key, payload in (
+            ("legacy:alice", '{"username": "alice"}'),
+            ("broken:alice", "not-json"),
+            ("list:alice", "[1, 2]"),
+        ):
+            conn.execute(
+                "INSERT INTO scan_cache(cache_key, payload, expires_at) VALUES (?, ?, ?)",
+                (key, payload, expires_at),
+            )
+
+    for key in ("legacy:alice", "broken:alice", "list:alice"):
+        assert store.get(key) is None
+    assert store.stats()["total"] == 0
+
+
+def test_cache_connections_are_closed(tmp_path, monkeypatch):
+    opened: list[sqlite3.Connection] = []
+    real_connect = sqlite3.connect
+
+    def tracking_connect(*args, **kwargs):
+        conn = real_connect(*args, **kwargs)
+        opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", tracking_connect)
+
+    store = CacheStore(tmp_path / "cache.db")
+    store.set("k", _result(), ttl_seconds=60)
+    assert store.get("k") is not None
+    store.stats()
+    store.clear()
+
+    assert opened
+    for conn in opened:
+        with pytest.raises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")
 
 
 def test_cache_stats_counts_valid_and_expired_entries(tmp_path):

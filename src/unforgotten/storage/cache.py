@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -24,8 +27,17 @@ class CacheStore:
         conn.row_factory = sqlite3.Row
         return conn
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        conn = self._connect()
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _ensure(self) -> None:
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS scan_cache (
@@ -41,7 +53,7 @@ class CacheStore:
 
     def get(self, key: str) -> ScanResult | None:
         now = datetime.now(timezone.utc)
-        with self._connect() as conn:
+        with self._connection() as conn:
             row = conn.execute(
                 "SELECT payload, expires_at FROM scan_cache WHERE cache_key = ?",
                 (key,),
@@ -50,23 +62,30 @@ class CacheStore:
                 return None
             try:
                 expires_at = datetime.fromisoformat(row["expires_at"])
-            except ValueError:
+            except (TypeError, ValueError):
                 conn.execute("DELETE FROM scan_cache WHERE cache_key = ?", (key,))
                 return None
             if expires_at <= now:
                 conn.execute("DELETE FROM scan_cache WHERE cache_key = ?", (key,))
                 return None
             try:
-                payload = __import__("json").loads(row["payload"])
-            except ValueError:
+                payload = json.loads(row["payload"])
+            except (TypeError, ValueError):
                 conn.execute("DELETE FROM scan_cache WHERE cache_key = ?", (key,))
                 return None
-        return self._decode(payload)
+            if not isinstance(payload, dict):
+                conn.execute("DELETE FROM scan_cache WHERE cache_key = ?", (key,))
+                return None
+            try:
+                return self._decode(payload)
+            except (KeyError, TypeError, ValueError):
+                conn.execute("DELETE FROM scan_cache WHERE cache_key = ?", (key,))
+                return None
 
     def set(self, key: str, result: ScanResult, *, ttl_seconds: int) -> None:
         expires_at = datetime.now(timezone.utc) + timedelta(seconds=max(1, ttl_seconds))
-        payload = __import__("json").dumps(result.to_dict(), ensure_ascii=False)
-        with self._connect() as conn:
+        payload = json.dumps(result.to_dict(), ensure_ascii=False)
+        with self._connection() as conn:
             conn.execute(
                 """
                 INSERT INTO scan_cache(cache_key, payload, expires_at)
@@ -77,14 +96,14 @@ class CacheStore:
             )
 
     def clear(self) -> int:
-        with self._connect() as conn:
+        with self._connection() as conn:
             cur = conn.execute("DELETE FROM scan_cache")
             return int(cur.rowcount or 0)
 
     def stats(self) -> dict[str, int]:
         """Return cache entry counts without mutating the store."""
         now_iso = datetime.now(timezone.utc).isoformat()
-        with self._connect() as conn:
+        with self._connection() as conn:
             total = int(conn.execute("SELECT COUNT(*) FROM scan_cache").fetchone()[0])
             expired = int(
                 conn.execute(

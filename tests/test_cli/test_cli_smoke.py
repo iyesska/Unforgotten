@@ -186,3 +186,53 @@ def test_cli_scan_stealth_flags_passed_to_app(monkeypatch, capsys):
     assert captured["stealth"] is True
     assert captured["delay_ms"] == 150
     assert captured["jitter_ms"] == 300
+
+
+def test_cli_scan_keyboard_interrupt_prints_real_newline(monkeypatch, capsys):
+    from unforgotten.core.app import UnforgottenApp
+
+    def fake_scan(self, usernames, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    code = main(["--no-color", "scan", "alice", "--no-history", "--no-banner"])
+    out = capsys.readouterr().out
+    assert code == 130
+    assert "\\nInterrupted." not in out
+    assert "Interrupted." in out
+
+
+def test_cli_scan_include_nsfw_defers_to_config_when_omitted(monkeypatch, capsys):
+    from unforgotten.core.app import UnforgottenApp
+    from unforgotten.core.models import Investigation, UsernameScan
+
+    captured: dict[str, object] = {}
+
+    def fake_scan(self, usernames, **kwargs):
+        captured.update(kwargs)
+        inv = Investigation(
+            id="inv_nsfw", usernames=usernames, started_at="2026-01-01T00:00:00+00:00"
+        )
+        inv.scans.append(UsernameScan(username=usernames[0], results=[]))
+        return inv, {"total_found": 0, "total_checks": 0, "status_counts": {}}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    code = main(["--no-color", "scan", "alice", "--json", "--no-history", "--no-banner"])
+    _ = capsys.readouterr().out
+    assert code == 0
+    assert captured["include_nsfw"] is None
+
+    code = main(
+        [
+            "--no-color",
+            "scan",
+            "alice",
+            "--include-nsfw",
+            "--json",
+            "--no-history",
+            "--no-banner",
+        ]
+    )
+    _ = capsys.readouterr().out
+    assert code == 0
+    assert captured["include_nsfw"] is True

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -64,8 +66,17 @@ class HistoryStore:
         conn.row_factory = sqlite3.Row
         return conn
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        conn = self._connect()
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _ensure(self) -> None:
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.executescript(_SCHEMA)
             self._migrate(conn)
 
@@ -82,7 +93,7 @@ class HistoryStore:
             "requested_platforms": investigation.requested_platforms,
             "requested_categories": investigation.requested_categories,
         }
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO investigations(
@@ -133,7 +144,7 @@ class HistoryStore:
                     )
 
     def list(self, limit: int = 20) -> list[dict[str, Any]]:
-        with self._connect() as conn:
+        with self._connection() as conn:
             rows = conn.execute(
                 """
                 SELECT id, started_at, finished_at, duration_ms, usernames, summary_json
@@ -158,7 +169,7 @@ class HistoryStore:
         return items
 
     def get(self, investigation_id: str) -> dict[str, Any] | None:
-        with self._connect() as conn:
+        with self._connection() as conn:
             row = conn.execute(
                 "SELECT * FROM investigations WHERE id = ?",
                 (investigation_id,),
@@ -215,7 +226,7 @@ class HistoryStore:
         return self.get(items[0]["id"])
 
     def clear(self) -> int:
-        with self._connect() as conn:
+        with self._connection() as conn:
             cur = conn.execute("SELECT COUNT(*) AS n FROM investigations")
             row = cur.fetchone()
             count = int(row["n"] if row else 0)

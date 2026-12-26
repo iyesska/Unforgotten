@@ -70,6 +70,17 @@ def test_export_csv_html_txt(tmp_path):
     assert "UNFORGOTTEN INVESTIGATION REPORT" in txt_path.read_text(encoding="utf-8")
 
 
+def test_export_txt_uses_real_newlines(tmp_path):
+    path = tmp_path / "r.txt"
+    ExportEngine().export(_investigation(), output=path, fmt="txt")
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("UNFORGOTTEN INVESTIGATION REPORT\n")
+    assert "\\n" not in text
+    lines = text.splitlines()
+    assert len(lines) > 10
+    assert any(line.startswith("Username: alice") for line in lines)
+
+
 def test_export_markdown(tmp_path):
     engine = ExportEngine()
     inv = _investigation()

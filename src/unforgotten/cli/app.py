@@ -71,7 +71,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--retries", type=int, default=None, help="Retry count for transient failures."
     )
     scan.add_argument(
-        "--include-nsfw", action="store_true", help="Include NSFW platforms when available."
+        "--include-nsfw",
+        action="store_true",
+        default=None,
+        help="Include NSFW platforms when available (defaults to config).",
     )
     scan.add_argument("--no-cache", action="store_true", help="Bypass local cache.")
     scan.add_argument("--found-only", action="store_true", help="Show only found matches.")
@@ -236,7 +239,12 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
         )
 
     # Narrow count to match filters for progress accuracy.
-    providers = app.registry.list(include_nsfw=args.include_nsfw)
+    include_nsfw = (
+        bool(args.include_nsfw)
+        if args.include_nsfw is not None
+        else app.config.scan.include_nsfw
+    )
+    providers = app.registry.list(include_nsfw=include_nsfw)
     if args.platform:
         wanted = {p.lower() for p in args.platform}
         providers = [
@@ -406,7 +414,7 @@ def _handle_platforms(args: argparse.Namespace, app: UnforgottenApp, console) ->
     if args.platforms_command == "list":
         providers = app.list_platforms(
             category=args.category,
-            include_nsfw=args.include_nsfw,
+            include_nsfw=bool(args.include_nsfw) or app.config.scan.include_nsfw,
             search=getattr(args, "search", None),
         )
         render_platforms_table(console, providers)
@@ -418,7 +426,7 @@ def _handle_platforms(args: argparse.Namespace, app: UnforgottenApp, console) ->
             raise ValidationError("Search query cannot be empty.")
         providers = app.list_platforms(
             category=args.category,
-            include_nsfw=args.include_nsfw,
+            include_nsfw=bool(args.include_nsfw) or app.config.scan.include_nsfw,
             search=query,
         )
         if not providers:
@@ -604,7 +612,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 2
     except KeyboardInterrupt:
-        console.print("\\nInterrupted.")
+        console.print("\nInterrupted.")
         return 130
     except UnforgottenError as exc:
         render_error(console, str(exc))
