@@ -260,7 +260,10 @@ def build_parser() -> argparse.ArgumentParser:
     graph_export.add_argument("--username", help="Export only the subgraph for this username.")
     graph_export.add_argument("--entity-id", help="Export only the subgraph for this entity id.")
     graph_export.add_argument(
-        "--depth", type=int, default=2, help="Subgraph depth when username/entity-id is set."
+        "--case", dest="case_id", help="Export only the subgraph for this case id."
+    )
+    graph_export.add_argument(
+        "--depth", type=int, default=2, help="Subgraph depth when username/entity-id/case is set."
     )
     graph_export.add_argument("--limit", type=int, default=5000, help="Max nodes/edges to export.")
 
@@ -821,10 +824,14 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
 
         root_id = getattr(args, "entity_id", None)
         username = getattr(args, "username", None)
+        case_id = getattr(args, "case_id", None)
         if username:
             root_id = entity_id(EntityType.USERNAME, username)
+        if case_id:
+            root_id = case_id
         if root_id and app.graph.get_entity(root_id) is None:
             hint = f" (username={username})" if username else ""
+            hint = f" (case={case_id})" if case_id else hint
             raise ValidationError(f"Graph entity not found: {root_id}{hint}")
 
         out_path = Path(args.output)
