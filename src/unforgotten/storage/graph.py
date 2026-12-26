@@ -93,6 +93,26 @@ class GraphStore:
 
     def upsert_entity(self, entity: Entity) -> Entity:
         with self._connection() as conn:
+            existing = conn.execute(
+                "SELECT properties_json, first_seen, label FROM nodes WHERE id = ?",
+                (entity.id,),
+            ).fetchone()
+            props = dict(entity.properties)
+            first_seen = entity.first_seen
+            label = entity.label
+            if existing:
+                old_props = json.loads(existing["properties_json"] or "{}")
+                old_props.update(props)
+                props = old_props
+                if existing["first_seen"] and existing["first_seen"] < first_seen:
+                    first_seen = existing["first_seen"]
+                # Keep a richer label over a raw-value fallback.
+                if (
+                    label == entity.value
+                    and existing["label"]
+                    and existing["label"] != entity.value
+                ):
+                    label = existing["label"]
             conn.execute(
                 """
                 INSERT INTO nodes(id, type, label, value, properties_json, first_seen, last_seen)
@@ -101,15 +121,16 @@ class GraphStore:
                     label=excluded.label,
                     value=excluded.value,
                     properties_json=excluded.properties_json,
+                    first_seen=excluded.first_seen,
                     last_seen=excluded.last_seen
                 """,
                 (
                     entity.id,
                     entity.type.value,
-                    entity.label,
+                    label,
                     entity.value,
-                    json.dumps(entity.properties, ensure_ascii=False),
-                    entity.first_seen,
+                    json.dumps(props, ensure_ascii=False),
+                    first_seen,
                     entity.last_seen,
                 ),
             )
