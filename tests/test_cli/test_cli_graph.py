@@ -228,6 +228,16 @@ def test_graph_case_commands(monkeypatch, tmp_path, capsys):
     case_list = json.loads(capsys.readouterr().out)
     assert any(c["id"] == case_id for c in case_list)
 
+    code = main(["--no-color", "graph", "case", "remove-entity", case_id, domain.id])
+    assert code == 0
+    removed_out = capsys.readouterr().out
+    assert "Detached entity from case" in removed_out
+
+    code = main(["--no-color", "graph", "case", "members", case_id, "--json"])
+    assert code == 0
+    members_payload = json.loads(capsys.readouterr().out)
+    assert members_payload["members"] == []
+
 
 def test_scan_can_attach_to_case(monkeypatch, tmp_path, capsys):
     import unforgotten.core.app as app_module

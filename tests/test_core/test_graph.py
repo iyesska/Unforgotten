@@ -118,6 +118,14 @@ def test_graph_store_attach_entity_to_case(tmp_path):
     members = store.case_members(case.id)
     assert [m.id for m in members] == [domain.id]
 
+    removed = store.remove_entity_from_case(case.id, domain.id)
+    assert removed == 1
+    assert store.case_members(case.id) == []
+    sg2 = store.subgraph(case.id, depth=1)
+    assert not any(
+        e["type"] == "part_of_case" and e["source_id"] == domain.id for e in sg2["edges"]
+    )
+
 
 def test_graph_store_search_entities(tmp_path):
     store = GraphStore(tmp_path / "graph.db")

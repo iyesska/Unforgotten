@@ -99,6 +99,9 @@ class GraphApi:
     def case_members(self, *, case_id: str, limit: int = 200) -> list[dict[str, Any]]:
         return [e.to_dict() for e in self.store.case_members(case_id, limit=limit)]
 
+    def detach_case_member(self, *, case_id: str, entity_id: str) -> int:
+        return self.store.remove_entity_from_case(case_id, entity_id)
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -442,7 +445,7 @@ function showNodeDetail(node){
 async function renderMembers(caseId){
   if (!caseId) {
     $('membersMeta').textContent = '';
-    $('membersBody').innerHTML = '<tr><td colspan="4" class="muted">Select a case to see members.</td></tr>';
+    $('membersBody').innerHTML = '<tr><td colspan="5" class="muted">Select a case to see members.</td></tr>';
     return;
   }
   const data = await api('/api/case-members?case=' + encodeURIComponent(caseId) + '&limit=200');
@@ -454,7 +457,10 @@ async function renderMembers(caseId){
       <td>${esc(n.label||'')}</td>
       <td>${esc(n.value||'')}</td>
       <td class="muted" style="word-break:break-all">${esc(n.id)}</td>
-      <td><button type="button" data-open-member="${esc(n.id)}" style="margin:0;padding:4px 6px;width:auto">open</button></td>
+      <td style="white-space:nowrap">
+        <button type="button" data-open-member="${esc(n.id)}" style="margin:0;padding:4px 6px;width:auto">open</button>
+        <button type="button" data-detach-member="${esc(n.id)}" style="margin:0 0 0 4px;padding:4px 6px;width:auto;background:#2a1d1d;border-color:#5a3333">detach</button>
+      </td>
     </tr>`).join('') || '<tr><td colspan="5" class="muted">No members.</td></tr>';
   $('membersBody').querySelectorAll('button[data-open-member]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -462,6 +468,21 @@ async function renderMembers(caseId){
       $('username').value = '';
       $('caseId').value = '';
       loadSubgraph();
+    });
+  });
+  $('membersBody').querySelectorAll('button[data-detach-member]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const entityId = btn.getAttribute('data-detach-member') || '';
+      if (!caseId || !entityId) return;
+      $('err').textContent = '';
+      try {
+        await api(`/api/case-members/remove?case=${encodeURIComponent(caseId)}&entity=${encodeURIComponent(entityId)}`);
+        await renderMembers(caseId);
+        await loadSubgraph();
+        await loadStats();
+      } catch (e) {
+        $('err').textContent = String(e.message || e);
+      }
     });
   });
 }
@@ -590,6 +611,28 @@ def make_handler(api: GraphApi):
                         },
                     )
                     return
+                if path == "/api/case-members/remove":
+                    case_id = self._q("case") or self._q("case_id")
+                    entity_id = self._q("entity") or self._q("entity_id")
+                    if not case_id or not entity_id:
+                        raise ValueError("case and entity are required")
+                    removed = api.detach_case_member(case_id=case_id, entity_id=entity_id)
+                    if removed <= 0:
+                        self._send_json(
+                            HTTPStatus.NOT_FOUND,
+                            {"error": "not_found", "detail": "No case membership edge found"},
+                        )
+                        return
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "case_id": case_id,
+                            "entity_id": entity_id,
+                            "removed": removed,
+                        },
+                    )
+                    return
                 if path == "/api/transforms":
                     self._send_json(
                         HTTPStatus.OK,
@@ -625,6 +668,7 @@ def make_handler(api: GraphApi):
                                 "/api/evidence?username=alice",
                                 "/api/cases",
                                 "/api/case-members?case=<case_id>",
+                                "/api/case-members/remove?case=<case_id>&entity=<entity_id>",
                                 "/api/transforms?search=github",
                             ],
                         },

@@ -350,6 +350,23 @@ class GraphStore:
             out.append(entity)
         return out
 
+    def remove_entity_from_case(self, case_id: str, entity_id: str) -> int:
+        case = self.get_case(case_id)
+        if case is None:
+            raise ValueError(f"Case not found: {case_id}")
+        entity = self.get_entity(entity_id)
+        if entity is None:
+            raise ValueError(f"Entity not found: {entity_id}")
+        with self._connection() as conn:
+            cur = conn.execute(
+                """
+                DELETE FROM edges
+                WHERE source_id = ? AND target_id = ? AND type = ?
+                """,
+                (entity.id, case.id, EdgeType.PART_OF_CASE.value),
+            )
+        return int(cur.rowcount or 0)
+
     def subgraph(self, root_id: str, *, depth: int = 1, limit: int = 500) -> dict[str, Any]:
         """Return nodes/edges/evidence within N hops of root_id (BFS)."""
         depth = max(0, min(depth, 4))

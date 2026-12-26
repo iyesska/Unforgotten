@@ -383,6 +383,11 @@ def build_parser() -> argparse.ArgumentParser:
     graph_case_members.add_argument("case_id", help="Case entity id.")
     graph_case_members.add_argument("--limit", type=int, default=100, help="Max members to show.")
     graph_case_members.add_argument("--json", action="store_true", help="Print JSON result.")
+    graph_case_remove = graph_case_sub.add_parser(
+        "remove-entity", help="Detach an entity from a case."
+    )
+    graph_case_remove.add_argument("case_id", help="Case entity id.")
+    graph_case_remove.add_argument("entity_id", help="Entity id to detach.")
 
     return parser
 
@@ -1340,6 +1345,15 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 table.add_row(item.type.value, item.label, item.value, item.id)
             console.print(table)
             console.print(f"Total: {len(members)}")
+            return 0
+        if case_cmd == "remove-entity":
+            try:
+                removed = app.graph.remove_entity_from_case(args.case_id, args.entity_id)
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+            if removed <= 0:
+                raise ValidationError("No case membership edge found for that entity.")
+            console.print(f"Detached entity from case: {args.entity_id} -> {args.case_id}")
             return 0
         raise ValidationError("Unknown graph case command.")
 
