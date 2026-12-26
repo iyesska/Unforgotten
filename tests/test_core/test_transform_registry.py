@@ -19,3 +19,12 @@ def test_transform_registry_get_by_id_and_provider_id():
     t2 = reg.get("github")
     assert t1.provider.metadata.id == "github"
     assert t2.provider.metadata.id == "github"
+
+
+def test_transform_registry_includes_local_builtin_transform():
+    reg = TransformRegistry()
+    specs = reg.specs()
+    builtin = next(s for s in specs if s.id == "builtin:domain-from-url")
+    assert builtin.provider_id == "builtin"
+    t = reg.get("builtin:domain-from-url")
+    assert t.id == "builtin:domain-from-url"
