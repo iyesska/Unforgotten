@@ -220,7 +220,7 @@ GRAPH_UI_HTML = """<!doctype html>
         <strong>Nodes</strong>
         <div style="overflow:auto; max-height:320px; margin-top:8px;">
           <table>
-            <thead><tr><th>type</th><th>label</th><th>value</th><th>id</th></tr></thead>
+            <thead><tr><th>type</th><th>label</th><th>value</th><th>id</th><th></th></tr></thead>
             <tbody id="nodesBody"></tbody>
           </table>
         </div>
@@ -242,7 +242,7 @@ GRAPH_UI_HTML = """<!doctype html>
       <strong>Case members</strong> <span id="membersMeta" class="muted"></span>
       <div style="overflow:auto; max-height:260px; margin-top:8px;">
         <table>
-          <thead><tr><th>type</th><th>label</th><th>value</th><th>id</th></tr></thead>
+          <thead><tr><th>type</th><th>label</th><th>value</th><th>id</th><th></th></tr></thead>
           <tbody id="membersBody"></tbody>
         </table>
       </div>
@@ -405,7 +405,19 @@ function renderGraph(data){
       <td>${esc(n.label||'')}</td>
       <td>${esc(n.value||'')}</td>
       <td class="muted" style="word-break:break-all">${esc(n.id)}</td>
-    </tr>`).join('') || '<tr><td colspan="4" class="muted">No nodes.</td></tr>';
+      <td><button type="button" data-open-node="${esc(n.id)}" style="margin:0;padding:4px 6px;width:auto">open</button></td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">No nodes.</td></tr>';
+  $('nodesBody').querySelectorAll('button[data-open-node]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-open-node') || '';
+      const node = nodes.find(n => n.id === id);
+      if (node) showNodeDetail(node);
+      $('entityId').value = id;
+      $('username').value = '';
+      $('caseId').value = '';
+      loadSubgraph();
+    });
+  });
   const ev = data.evidence || [];
   $('evidenceBody').innerHTML = ev.map(e => `
     <tr>
@@ -442,7 +454,16 @@ async function renderMembers(caseId){
       <td>${esc(n.label||'')}</td>
       <td>${esc(n.value||'')}</td>
       <td class="muted" style="word-break:break-all">${esc(n.id)}</td>
-    </tr>`).join('') || '<tr><td colspan="4" class="muted">No members.</td></tr>';
+      <td><button type="button" data-open-member="${esc(n.id)}" style="margin:0;padding:4px 6px;width:auto">open</button></td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">No members.</td></tr>';
+  $('membersBody').querySelectorAll('button[data-open-member]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $('entityId').value = btn.getAttribute('data-open-member') || '';
+      $('username').value = '';
+      $('caseId').value = '';
+      loadSubgraph();
+    });
+  });
 }
 
 async function loadSubgraph(){
