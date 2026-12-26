@@ -7,12 +7,14 @@ from datetime import datetime, timezone
 
 from unforgotten.config.settings import AppConfig, load_config
 from unforgotten.core.errors import ValidationError
+from unforgotten.core.graph_projection import GraphProjection
 from unforgotten.core.models import Investigation, ScanResult, UsernameScan
 from unforgotten.core.selection import select_providers
 from unforgotten.engine.scanner import ScanOptions, SearchEngine
 from unforgotten.intelligence.analysis import filter_results, rank_results, summarize_investigation
 from unforgotten.providers.registry import ProviderRegistry
 from unforgotten.storage.cache import CacheStore
+from unforgotten.storage.graph import GraphStore
 from unforgotten.storage.history import HistoryStore
 
 ProgressCallback = Callable[[int, int, ScanResult], None]
@@ -21,11 +23,20 @@ ProgressCallback = Callable[[int, int, ScanResult], None]
 class UnforgottenApp:
     """Application coordinator used by the CLI."""
 
-    def __init__(self, config: AppConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: AppConfig | None = None,
+        *,
+        history: HistoryStore | None = None,
+        cache: CacheStore | None = None,
+        graph: GraphStore | None = None,
+    ) -> None:
         self.config = config or load_config()
         self.registry = ProviderRegistry()
-        self.history = HistoryStore()
-        self.cache = CacheStore()
+        self.history = history or HistoryStore()
+        self.cache = cache or CacheStore()
+        self.graph = graph or GraphStore()
+        self.graph_projection = GraphProjection(store=self.graph)
 
     def list_platforms(
         self,
@@ -147,5 +158,10 @@ class UnforgottenApp:
 
         if save_history:
             self.history.save(investigation)
+        try:
+            self.graph_projection.project_investigation(investigation)
+        except Exception:
+            # Graph projection is additive; scan result remains the source of truth.
+            pass
         summary = summarize_investigation(investigation)
         return investigation, summary

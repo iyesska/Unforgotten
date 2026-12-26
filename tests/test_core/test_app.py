@@ -16,9 +16,46 @@ class _DummyStore:
         return None
 
 
+def test_app_scan_projects_to_graph(monkeypatch):
+    monkeypatch.setattr(app_module, "HistoryStore", _DummyStore)
+    monkeypatch.setattr(app_module, "CacheStore", _DummyStore)
+    monkeypatch.setattr(app_module, "GraphStore", _DummyStore)
+    projected = {}
+
+    class FakeProjection:
+        def __init__(self, store=None):
+            pass
+
+        def project_investigation(self, investigation):
+            projected["id"] = investigation.id
+            projected["usernames"] = list(investigation.usernames)
+            return {"entities": 1}
+
+    monkeypatch.setattr(app_module, "GraphProjection", FakeProjection)
+
+    class FakeEngine:
+        def __init__(self, *, options, cache):
+            pass
+
+        async def scan(self, usernames, providers, progress_callback=None):
+            return []
+
+    monkeypatch.setattr(app_module, "SearchEngine", FakeEngine)
+    app = UnforgottenApp(config=AppConfig())
+    inv, _summary = app.scan(["alice"], platforms=["github"], save_history=False)
+    assert projected["id"] == inv.id
+    assert projected["usernames"] == ["alice"]
+
+
 def test_app_scan_uses_include_nsfw_from_config(monkeypatch):
     monkeypatch.setattr(app_module, "HistoryStore", _DummyStore)
     monkeypatch.setattr(app_module, "CacheStore", _DummyStore)
+    monkeypatch.setattr(app_module, "GraphStore", _DummyStore)
+    monkeypatch.setattr(
+        app_module,
+        "GraphProjection",
+        lambda store=None: type("P", (), {"project_investigation": lambda self, inv: {}})(),
+    )
 
     captured: dict[str, object] = {}
 
