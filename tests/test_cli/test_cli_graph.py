@@ -135,3 +135,39 @@ def test_graph_pivot_runs_single_transform(monkeypatch, tmp_path, capsys):
     assert "Graph evidence" in ev_out
     assert "Total: 2" in ev_out
     assert "github" in ev_out.lower()
+
+
+def test_graph_case_commands(monkeypatch, tmp_path, capsys):
+    import unforgotten.core.app as app_module
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    code = main(["--no-color", "graph", "case", "create", "Case Alpha", "--description", "demo"])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Case created:" in out
+    case_id = (
+        [line for line in out.splitlines() if line.startswith("Case created:")][0]
+        .split(":", 1)[1]
+        .strip()
+    )
+
+    code = main(["--no-color", "graph", "case", "list"])
+    assert code == 0
+    listed = capsys.readouterr().out
+    assert "Case Alpha" in listed
+
+    code = main(["--no-color", "graph", "case", "show", case_id])
+    assert code == 0
+    shown = capsys.readouterr().out
+    assert case_id in shown
+    assert "demo" in shown

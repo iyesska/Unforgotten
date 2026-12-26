@@ -297,6 +297,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_evidence.add_argument("--limit", type=int, default=100, help="Max evidence rows to show.")
 
+    graph_case = graph_sub.add_parser("case", help="Manage graph cases/workspaces.")
+    graph_case_sub = graph_case.add_subparsers(dest="graph_case_command", required=True)
+    graph_case_create = graph_case_sub.add_parser("create", help="Create a new case/workspace.")
+    graph_case_create.add_argument("name", help="Case name.")
+    graph_case_create.add_argument("--description", default="", help="Optional case description.")
+    graph_case_list = graph_case_sub.add_parser("list", help="List cases/workspaces.")
+    graph_case_list.add_argument("--limit", type=int, default=50, help="Max cases to show.")
+    graph_case_show = graph_case_sub.add_parser("show", help="Show one case by id.")
+    graph_case_show.add_argument("case_id", help="Case entity id.")
+
     return parser
 
 
@@ -945,6 +955,50 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         console.print(table)
         console.print(f"Total: {len(items)}")
         return 0
+
+    if args.graph_command == "case":
+        case_cmd = args.graph_case_command
+        if case_cmd == "create":
+            name = (args.name or "").strip()
+            if not name:
+                raise ValidationError("Case name cannot be empty.")
+            case = app.graph.create_case(name, description=getattr(args, "description", ""))
+            console.print(f"Case created: {case.id}")
+            console.print(f"Name: {case.label}")
+            if case.properties.get("description"):
+                console.print(f"Description: {case.properties['description']}")
+            return 0
+        if case_cmd == "list":
+            cases = app.graph.list_cases(limit=max(1, int(args.limit)))
+            if not cases:
+                render_notice(console, "No cases found.")
+                return 0
+            table = Table(title="Graph cases", show_lines=False)
+            table.add_column("ID", style="cyan")
+            table.add_column("Name")
+            table.add_column("Description")
+            table.add_column("Last seen", style="dim")
+            for case in cases:
+                table.add_row(
+                    case.id,
+                    case.label,
+                    str(case.properties.get("description", "")),
+                    case.last_seen,
+                )
+            console.print(table)
+            console.print(f"Total: {len(cases)}")
+            return 0
+        if case_cmd == "show":
+            case = app.graph.get_case(args.case_id)
+            if case is None:
+                raise ValidationError(f"Case not found: {args.case_id}")
+            console.print(f"ID:          {case.id}")
+            console.print(f"Name:        {case.label}")
+            console.print(f"Description: {case.properties.get('description', '')}")
+            console.print(f"First seen:  {case.first_seen}")
+            console.print(f"Last seen:   {case.last_seen}")
+            return 0
+        raise ValidationError("Unknown graph case command.")
 
     raise ValidationError("Unknown graph command.")
 
