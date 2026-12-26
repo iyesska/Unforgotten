@@ -21,6 +21,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Single or multiple username checks, including file input (`--file usernames.txt`)
 - Per-scan controls for timeout, concurrency, and retries
 - Evidence-based results: `found`, `not_found`, `unknown`, `error`, `invalid` - each with confidence, reason, and evidence
+- Local entity graph (SQLite): usernames/profiles/providers/URLs + edges + evidence, with JSON/GraphML export (Maltego-style foundation)
 - Anti-bot challenge detection (reported as `unknown`, never a false `found`)
 - Block/challenge bypass tactics: rotated browser headers, per-host rate cooldown, same-origin warmup, retry on 403/408/425/429/5xx, and provider fallback endpoints
 - Redirect-to-login/challenge detection (never counted as a found profile)
@@ -210,6 +211,27 @@ unforgotten cache clear
 
 Caching is enabled by default with a 900-second TTL. Use `--no-cache` to bypass it for a scan.
 
+### `graph` (entity graph / workspace)
+
+```bash
+# inspect local graph store
+unforgotten graph path
+unforgotten graph stats
+unforgotten graph entities --type username --limit 50
+
+# show a username neighborhood (JSON)
+unforgotten graph subgraph --username alice --depth 2
+
+# export graph for Gephi/Cytoscape (or other graph tools)
+unforgotten graph export --output graph.json
+unforgotten graph export --username alice --output alice.graphml
+
+# backfill graph from saved scan history
+unforgotten graph build-from-history
+```
+
+Scans project results into a local SQLite graph (`graph.db`) with entities (usernames/profiles/providers/URLs), edges, and evidence. This is the foundation for Maltego-style pivots/transforms.
+
 ### Configuration
 
 ```bash
@@ -337,12 +359,12 @@ unforgotten platforms info github
 ```text
 src/unforgotten/
   cli/            # argument parsing, terminal rendering, animations
-  core/           # app orchestration, models, validation, contracts
-  engine/         # async scanning engine + stealth header/pacing helpers
+  core/           # app orchestration, models, validation, graph/transform contracts
+  engine/         # async scanning engine + stealth/anti-bot helpers
   providers/      # provider base classes, platform catalog, registry
   intelligence/   # scoring, ranking, summary analysis
-  storage/        # SQLite history + cache
-  export/         # JSON/CSV/TXT/HTML/Markdown exporters
+  storage/        # SQLite history + cache + graph store
+  export/         # JSON/CSV/TXT/HTML/Markdown + graph JSON/GraphML exporters
   config/         # settings + OS paths
   utils/          # logging/helpers
 ```
@@ -415,6 +437,14 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 - ASCII animation inspiration: [diquu/ascii-anim](https://github.com/diquu/ascii-anim) (terminal ASCII animation project). Unforgotten includes original terminal animations inspired by that style (banner reveal, scan intro, completion pulse).
 - Sherlock Project was used only as functional reference for the problem domain (no code reused).
+
+## Roadmap (toward Maltego-like)
+
+- Transform plugins (`Username -> Profile/Domain/Image/Email/...`) with evidence/provenance per edge
+- Case/workspace model + API server (`unforgotten serve`) + job queue
+- Web graph UI (Cytoscape) for pivots/expand/filter
+- More connectors (DNS/WHOIS/RDAP/Gravatar/GitHub enrichments) and confidence scoring
+- GraphML/JSON import-export round trips and report packs
 
 ## License
 
