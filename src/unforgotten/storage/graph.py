@@ -252,7 +252,7 @@ class GraphStore:
         return counts
 
     def subgraph(self, root_id: str, *, depth: int = 1, limit: int = 500) -> dict[str, Any]:
-        """Return nodes/edges within N hops of root_id (BFS)."""
+        """Return nodes/edges/evidence within N hops of root_id (BFS)."""
         depth = max(0, min(depth, 4))
         limit = max(1, limit)
         visited_nodes: set[str] = set()
@@ -292,11 +292,27 @@ class GraphStore:
 
         nodes = [self.get_entity(node_id) for node_id in visited_nodes]
         node_dicts = [node.to_dict() for node in nodes if node is not None]
+        evidence: list[dict[str, Any]] = []
+        if visited_nodes:
+            placeholders = ",".join("?" for _ in visited_nodes)
+            params: list[Any] = [*visited_nodes, max(1, limit)]
+            with self._connection() as conn:
+                rows = conn.execute(
+                    f"""
+                    SELECT * FROM evidence
+                    WHERE subject_id IN ({placeholders})
+                    ORDER BY observed_at DESC
+                    LIMIT ?
+                    """,
+                    params,
+                ).fetchall()
+            evidence = [self._row_to_evidence(row).to_dict() for row in rows]
         return {
             "root_id": root_id,
             "depth": depth,
             "nodes": node_dicts,
             "edges": [edge.to_dict() for edge in edges],
+            "evidence": evidence,
         }
 
     @staticmethod

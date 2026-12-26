@@ -75,6 +75,8 @@ def test_graph_store_upsert_and_subgraph(tmp_path):
     assert provider.id in node_ids
     assert "has_profile" in edge_types
     assert "found_on" in edge_types
+    assert len(graph["evidence"]) == 1
+    assert graph["evidence"][0]["subject_id"] == profile.id
 
     evidence = store.list_evidence(subject_id=profile.id)
     assert len(evidence) == 1
