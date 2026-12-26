@@ -78,8 +78,11 @@ def test_graph_projection_projects_investigation(tmp_path):
 
     graph = store.subgraph(usernames[0].id, depth=2)
     edge_types = {e["type"] for e in graph["edges"]}
+    node_types = {n["type"] for n in graph["nodes"]}
     assert "has_profile" in edge_types
     assert "found_on" in edge_types
+    assert "links_to" in edge_types
+    assert "domain" in node_types
 
 
 def test_graph_projection_links_username_to_case(tmp_path):

@@ -8,6 +8,7 @@ from unforgotten.core.graph import (
     EntityType,
     Evidence,
 )
+from unforgotten.core.local_transforms import DomainFromUrlTransform
 from unforgotten.core.models import Investigation, MatchStatus, ScanResult
 from unforgotten.core.transform import TransformContext
 from unforgotten.core.transforms import ProviderTransform
@@ -85,9 +86,31 @@ class GraphProjection:
         for ev in out.evidence:
             self.store.add_evidence(ev)
 
-        # Record an explicit observation on the username for auditability.
+        extra_entities = 0
+        extra_edges = 0
         extra_evidence = 0
+
+        # Automatic local enrichment pivot: Profile/URL -> Domain.
         if result.status == MatchStatus.FOUND and result.profile_url:
+            profile = Entity.create(
+                EntityType.PROFILE,
+                result.profile_url,
+                label=f"{result.provider_name}/{source.value}",
+                observed_at=result.checked_at,
+            )
+            domain_out = DomainFromUrlTransform().run_local(
+                profile, TransformContext(run_id=run_id)
+            )
+            for entity in domain_out.entities:
+                self.store.upsert_entity(entity)
+            for edge in domain_out.edges:
+                self.store.upsert_edge(edge)
+            for ev in domain_out.evidence:
+                self.store.add_evidence(ev)
+            extra_entities += len(domain_out.entities)
+            extra_edges += len(domain_out.edges)
+            extra_evidence += len(domain_out.evidence)
+
             self.store.add_evidence(
                 Evidence.create(
                     source.id,
@@ -103,8 +126,8 @@ class GraphProjection:
             extra_evidence += 1
 
         return {
-            "entities": len(out.entities),
-            "edges": len(out.edges),
+            "entities": len(out.entities) + extra_entities,
+            "edges": len(out.edges) + extra_edges,
             "evidence": len(out.evidence) + extra_evidence,
         }
 
