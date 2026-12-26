@@ -228,7 +228,8 @@ def build_parser() -> argparse.ArgumentParser:
     graph = sub.add_parser("graph", help="Graph/workspace commands (Maltego-like entity graph).")
     graph_sub = graph.add_subparsers(dest="graph_command", required=True)
     graph_sub.add_parser("path", help="Show graph database path.")
-    graph_sub.add_parser("stats", help="Show graph node/edge/evidence counts.")
+    graph_stats = graph_sub.add_parser("stats", help="Show graph node/edge/evidence counts.")
+    graph_stats.add_argument("--json", action="store_true", help="Print JSON result.")
     graph_entities = graph_sub.add_parser("entities", help="List graph entities.")
     graph_entities.add_argument(
         "--type",
@@ -236,6 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Filter by entity type (username, profile, provider, domain, url, ...).",
     )
     graph_entities.add_argument("--limit", type=int, default=50, help="Max entities to show.")
+    graph_entities.add_argument("--json", action="store_true", help="Print JSON result.")
     graph_subgraph = graph_sub.add_parser("subgraph", help="Show entity subgraph as JSON.")
     graph_subgraph.add_argument(
         "entity_id", nargs="?", help="Root entity id (or use --username/--case)."
@@ -815,10 +817,20 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         for entity in entities:
             key = entity.type.value
             by_type[key] = by_type.get(key, 0) + 1
-        console.print(f"Path:     {_get_paths().graph_db}")
-        console.print(f"Nodes:    {len(entities)}")
-        console.print(f"Edges:    {len(edges)}")
-        console.print(f"Evidence: {len(evidence)}")
+        payload = {
+            "path": str(_get_paths().graph_db),
+            "nodes": len(entities),
+            "edges": len(edges),
+            "evidence": len(evidence),
+            "by_type": dict(sorted(by_type.items())),
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        console.print(f"Path:     {payload['path']}")
+        console.print(f"Nodes:    {payload['nodes']}")
+        console.print(f"Edges:    {payload['edges']}")
+        console.print(f"Evidence: {payload['evidence']}")
         if by_type:
             console.print("By type:")
             for key in sorted(by_type):
@@ -835,6 +847,9 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 valid = ", ".join(t.value for t in EntityType)
                 raise ValidationError(f"Unknown entity type '{raw_type}'. Valid: {valid}") from exc
         items = app.graph.list_entities(entity_type=etype, limit=max(1, int(args.limit)))
+        if getattr(args, "json", False):
+            print(json.dumps([item.to_dict() for item in items], ensure_ascii=False, indent=2))
+            return 0
         if not items:
             render_notice(console, "No graph entities found.")
             return 0

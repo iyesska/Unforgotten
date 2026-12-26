@@ -71,6 +71,17 @@ def test_graph_build_export_and_subgraph(monkeypatch, tmp_path, capsys):
     assert "Nodes:" in stats
     assert "username: 1" in stats
 
+    code = main(["--no-color", "graph", "stats", "--json"])
+    assert code == 0
+    stats_payload = json.loads(capsys.readouterr().out)
+    assert stats_payload["nodes"] >= 1
+    assert stats_payload["by_type"].get("username") == 1
+
+    code = main(["--no-color", "graph", "entities", "--type", "username", "--json"])
+    assert code == 0
+    entities_payload = json.loads(capsys.readouterr().out)
+    assert any(e["value"] == "alice" for e in entities_payload)
+
     # Build-from-history should be idempotent/safe (projects again).
     code = main(["--no-color", "graph", "build-from-history"])
     assert code == 0
