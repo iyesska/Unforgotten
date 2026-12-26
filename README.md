@@ -224,6 +224,9 @@ unforgotten graph transforms --search github
 # pivot: run one provider transform and project into graph
 unforgotten graph pivot alice --transform github
 
+# local pivot (no network): profile/url -> domain
+unforgotten graph local-pivot <profile_entity_id>
+
 # optional case/workspace
 unforgotten graph case create "Investigation Alpha"
 unforgotten scan alice --case <case_id>
@@ -241,7 +244,7 @@ unforgotten graph build-from-history
 unforgotten graph clear --yes
 ```
 
-Scans project results into a local SQLite graph (`graph.db`) with entities (usernames/profiles/providers/URLs/cases), edges, and evidence. Providers are also exposed as graph transforms (`provider:<id>`) so a username can be pivoted into profile nodes like a Maltego-style workflow. Scans/pivots can be attached to a case (`--case <case_id>`).
+Scans project results into a local SQLite graph (`graph.db`) with entities (usernames/profiles/providers/URLs/domains/cases), edges, and evidence. Providers are exposed as graph transforms (`provider:<id>`) and there are local pivots (e.g. profile/URL -> domain) so a username can be expanded like a Maltego-style workflow. Scans/pivots can be attached to a case (`--case <case_id>`).
 
 ### Configuration
 
