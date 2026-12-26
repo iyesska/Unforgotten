@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from unforgotten.core.graph import (
     Confidence,
+    Edge,
+    EdgeType,
     Entity,
     EntityType,
     Evidence,
@@ -22,6 +24,14 @@ class GraphProjection:
 
     def project_investigation(self, investigation: Investigation) -> dict[str, int]:
         counts = {"entities": 0, "edges": 0, "evidence": 0}
+        case_id = str(investigation.options.get("case_id") or "").strip() or None
+        case_entity: Entity | None = None
+        if case_id:
+            case_entity = self.store.get_case(case_id)
+            if case_entity is not None:
+                self.store.upsert_entity(case_entity)
+                counts["entities"] += 1
+
         for scan in investigation.scans:
             source = Entity.create(
                 EntityType.USERNAME,
@@ -32,6 +42,20 @@ class GraphProjection:
             )
             self.store.upsert_entity(source)
             counts["entities"] += 1
+            if case_entity is not None:
+                self.store.upsert_edge(
+                    Edge.create(
+                        source.id,
+                        case_entity.id,
+                        EdgeType.PART_OF_CASE,
+                        label="part of case",
+                        confidence=Confidence.HIGH,
+                        observed_at=investigation.started_at,
+                        run_id=investigation.id,
+                        properties={"case_id": case_entity.id},
+                    )
+                )
+                counts["edges"] += 1
             for result in scan.results:
                 projected = self._project_result(source, result, run_id=investigation.id)
                 for key in counts:

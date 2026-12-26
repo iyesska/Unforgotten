@@ -80,3 +80,20 @@ def test_graph_projection_projects_investigation(tmp_path):
     edge_types = {e["type"] for e in graph["edges"]}
     assert "has_profile" in edge_types
     assert "found_on" in edge_types
+
+
+def test_graph_projection_links_username_to_case(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    case = store.create_case("Case A")
+    projection = GraphProjection(store=store)
+    inv = _investigation()
+    inv.options["case_id"] = case.id
+
+    projection.project_investigation(inv)
+
+    usernames = store.list_entities(entity_type="username")
+    graph = store.subgraph(usernames[0].id, depth=2)
+    edge_types = {e["type"] for e in graph["edges"]}
+    node_types = {n["type"] for n in graph["nodes"]}
+    assert "part_of_case" in edge_types
+    assert "case" in node_types
