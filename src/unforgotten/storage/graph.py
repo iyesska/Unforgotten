@@ -312,6 +312,32 @@ class GraphStore:
         )
         return self.upsert_edge(edge)
 
+    def case_members(self, case_id: str, *, limit: int = 200) -> list[Entity]:
+        case = self.get_case(case_id)
+        if case is None:
+            raise ValueError(f"Case not found: {case_id}")
+        with self._connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT n.*
+                FROM edges e
+                JOIN nodes n ON n.id = e.source_id
+                WHERE e.target_id = ? AND e.type = ?
+                ORDER BY e.observed_at DESC
+                LIMIT ?
+                """,
+                (case_id, EdgeType.PART_OF_CASE.value, max(1, limit)),
+            ).fetchall()
+        seen: set[str] = set()
+        out: list[Entity] = []
+        for row in rows:
+            entity = self._row_to_entity(row)
+            if entity.id in seen:
+                continue
+            seen.add(entity.id)
+            out.append(entity)
+        return out
+
     def subgraph(self, root_id: str, *, depth: int = 1, limit: int = 500) -> dict[str, Any]:
         """Return nodes/edges/evidence within N hops of root_id (BFS)."""
         depth = max(0, min(depth, 4))

@@ -195,6 +195,12 @@ def test_graph_case_commands(monkeypatch, tmp_path, capsys):
     assert any(n["id"] == domain.id for n in sg["nodes"])
     assert any(e["type"] == "part_of_case" for e in sg["edges"])
 
+    code = main(["--no-color", "graph", "case", "members", case_id])
+    assert code == 0
+    members_out = capsys.readouterr().out
+    assert "github.com" in members_out
+    assert domain.id in members_out
+
 
 def test_scan_can_attach_to_case(monkeypatch, tmp_path, capsys):
     import unforgotten.core.app as app_module

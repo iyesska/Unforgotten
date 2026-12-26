@@ -114,3 +114,6 @@ def test_graph_store_attach_entity_to_case(tmp_path):
     ids = {n["id"] for n in sg["nodes"]}
     assert case.id in ids
     assert domain.id in ids
+
+    members = store.case_members(case.id)
+    assert [m.id for m in members] == [domain.id]

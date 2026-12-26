@@ -372,6 +372,11 @@ def build_parser() -> argparse.ArgumentParser:
     graph_case_add.add_argument(
         "--run-id", default=None, help="Optional run/investigation id for the edge."
     )
+    graph_case_members = graph_case_sub.add_parser(
+        "members", help="List entities attached to a case."
+    )
+    graph_case_members.add_argument("case_id", help="Case entity id.")
+    graph_case_members.add_argument("--limit", type=int, default=100, help="Max members to show.")
 
     return parser
 
@@ -1277,6 +1282,24 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 raise ValidationError(str(exc)) from exc
             console.print(f"Attached entity to case: {args.entity_id} -> {args.case_id}")
             console.print(f"Edge: {edge.id}")
+            return 0
+        if case_cmd == "members":
+            try:
+                members = app.graph.case_members(args.case_id, limit=max(1, int(args.limit)))
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+            if not members:
+                render_notice(console, "No case members found.")
+                return 0
+            table = Table(title=f"Case members: {args.case_id}", show_lines=False)
+            table.add_column("Type", style="cyan")
+            table.add_column("Label")
+            table.add_column("Value")
+            table.add_column("ID", style="dim")
+            for item in members:
+                table.add_row(item.type.value, item.label, item.value, item.id)
+            console.print(table)
+            console.print(f"Total: {len(members)}")
             return 0
         raise ValidationError("Unknown graph case command.")
 
