@@ -70,6 +70,17 @@ def test_graph_api_case_members(tmp_path):
     assert any(item["id"] == domain.id for item in payload["items"])
     server.server_close()
 
+    # cases list includes member_count
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+    t = threading.Thread(target=server.handle_request, daemon=True)
+    t.start()
+    with urlopen(f"http://127.0.0.1:{port}/api/cases", timeout=3) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    row = next(item for item in payload["items"] if item["id"] == case.id)
+    assert row["member_count"] == 1
+    server.server_close()
+
 
 def test_graph_api_entity_search(tmp_path):
     store = GraphStore(tmp_path / "graph.db")

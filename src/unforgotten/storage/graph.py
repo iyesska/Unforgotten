@@ -350,6 +350,21 @@ class GraphStore:
             out.append(entity)
         return out
 
+    def case_member_count(self, case_id: str) -> int:
+        case = self.get_case(case_id)
+        if case is None:
+            raise ValueError(f"Case not found: {case_id}")
+        with self._connection() as conn:
+            row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT source_id) AS n
+                FROM edges
+                WHERE target_id = ? AND type = ?
+                """,
+                (case_id, EdgeType.PART_OF_CASE.value),
+            ).fetchone()
+        return int(row["n"] if row else 0)
+
     def remove_entity_from_case(self, case_id: str, entity_id: str) -> int:
         case = self.get_case(case_id)
         if case is None:

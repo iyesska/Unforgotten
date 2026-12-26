@@ -117,10 +117,12 @@ def test_graph_store_attach_entity_to_case(tmp_path):
 
     members = store.case_members(case.id)
     assert [m.id for m in members] == [domain.id]
+    assert store.case_member_count(case.id) == 1
 
     removed = store.remove_entity_from_case(case.id, domain.id)
     assert removed == 1
     assert store.case_members(case.id) == []
+    assert store.case_member_count(case.id) == 0
     sg2 = store.subgraph(case.id, depth=1)
     assert not any(
         e["type"] == "part_of_case" and e["source_id"] == domain.id for e in sg2["edges"]

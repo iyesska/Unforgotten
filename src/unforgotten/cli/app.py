@@ -1272,7 +1272,12 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         if case_cmd == "list":
             cases = app.graph.list_cases(limit=max(1, int(args.limit)))
             if getattr(args, "json", False):
-                print(json.dumps([c.to_dict() for c in cases], ensure_ascii=False, indent=2))
+                payload = []
+                for case in cases:
+                    item = case.to_dict()
+                    item["member_count"] = app.graph.case_member_count(case.id)
+                    payload.append(item)
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
                 return 0
             if not cases:
                 render_notice(console, "No cases found.")
@@ -1280,12 +1285,14 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             table = Table(title="Graph cases", show_lines=False)
             table.add_column("ID", style="cyan")
             table.add_column("Name")
+            table.add_column("Members")
             table.add_column("Description")
             table.add_column("Last seen", style="dim")
             for case in cases:
                 table.add_row(
                     case.id,
                     case.label,
+                    str(app.graph.case_member_count(case.id)),
                     str(case.properties.get("description", "")),
                     case.last_seen,
                 )

@@ -94,7 +94,12 @@ class GraphApi:
         return [e.to_dict() for e in self.store.list_evidence(subject_id=resolved, limit=limit)]
 
     def cases(self, *, limit: int = 200) -> list[dict[str, Any]]:
-        return [e.to_dict() for e in self.store.list_cases(limit=limit)]
+        out: list[dict[str, Any]] = []
+        for case in self.store.list_cases(limit=limit):
+            item = case.to_dict()
+            item["member_count"] = self.store.case_member_count(case.id)
+            out.append(item)
+        return out
 
     def case_members(self, *, case_id: str, limit: int = 200) -> list[dict[str, Any]]:
         return [e.to_dict() for e in self.store.case_members(case_id, limit=limit)]
@@ -284,7 +289,10 @@ async function loadCases(){
   const data = await api('/api/cases?limit=200');
   const items = data.items || [];
   const opts = ['<option value="">(select a case)</option>']
-    .concat(items.map(c => `<option value="${esc(c.id)}">${esc(c.label || c.id)}</option>`));
+    .concat(items.map(c => {
+      const n = (c.member_count ?? 0);
+      return `<option value="${esc(c.id)}">${esc(c.label || c.id)} (${esc(n)})</option>`;
+    }));
   $('caseSelect').innerHTML = opts.join('');
 }
 

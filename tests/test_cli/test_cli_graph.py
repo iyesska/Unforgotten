@@ -226,7 +226,8 @@ def test_graph_case_commands(monkeypatch, tmp_path, capsys):
     code = main(["--no-color", "graph", "case", "list", "--json"])
     assert code == 0
     case_list = json.loads(capsys.readouterr().out)
-    assert any(c["id"] == case_id for c in case_list)
+    row = next(c for c in case_list if c["id"] == case_id)
+    assert row["member_count"] == 1
 
     code = main(["--no-color", "graph", "case", "remove-entity", case_id, domain.id])
     assert code == 0
