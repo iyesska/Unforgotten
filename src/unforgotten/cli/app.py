@@ -240,6 +240,22 @@ def build_parser() -> argparse.ArgumentParser:
     graph_subgraph.add_argument("--limit", type=int, default=500, help="Max edges/nodes to walk.")
     graph_subgraph.add_argument("--output", help="Write JSON to file instead of stdout.")
 
+    graph_export = graph_sub.add_parser(
+        "export", help="Export graph (full or subgraph) to JSON/GraphML."
+    )
+    graph_export.add_argument(
+        "--output", required=True, help="Output file path (.json or .graphml)."
+    )
+    graph_export.add_argument(
+        "--format", choices=["json", "graphml"], help="Export format (defaults to file extension)."
+    )
+    graph_export.add_argument("--username", help="Export only the subgraph for this username.")
+    graph_export.add_argument("--entity-id", help="Export only the subgraph for this entity id.")
+    graph_export.add_argument(
+        "--depth", type=int, default=2, help="Subgraph depth when username/entity-id is set."
+    )
+    graph_export.add_argument("--limit", type=int, default=5000, help="Max nodes/edges to export.")
+
     return parser
 
 
@@ -733,6 +749,42 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             render_notice(console, f"Subgraph exported: {out_path}")
         else:
             print(payload)
+        return 0
+
+    if args.graph_command == "export":
+        from unforgotten.export.graph_export import export_graph_graphml, export_graph_json
+
+        root_id = getattr(args, "entity_id", None)
+        username = getattr(args, "username", None)
+        if username:
+            root_id = entity_id(EntityType.USERNAME, username)
+        if root_id and app.graph.get_entity(root_id) is None:
+            hint = f" (username={username})" if username else ""
+            raise ValidationError(f"Graph entity not found: {root_id}{hint}")
+
+        out_path = Path(args.output)
+        fmt = (getattr(args, "format", None) or out_path.suffix.lstrip(".") or "json").lower()
+        if fmt not in {"json", "graphml"}:
+            raise ValidationError("Graph export format must be json or graphml.")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+
+        if fmt == "json":
+            data = export_graph_json(
+                store=app.graph,
+                root_id=root_id,
+                depth=max(0, min(int(args.depth), 4)),
+                limit=max(1, int(args.limit)),
+            )
+            out_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        else:
+            xml = export_graph_graphml(
+                store=app.graph,
+                root_id=root_id,
+                depth=max(0, min(int(args.depth), 4)),
+                limit=max(1, int(args.limit)),
+            )
+            out_path.write_text(xml, encoding="utf-8")
+        render_notice(console, f"Graph exported: {out_path}")
         return 0
 
     raise ValidationError("Unknown graph command.")
