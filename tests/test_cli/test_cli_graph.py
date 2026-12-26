@@ -238,3 +238,37 @@ def test_scan_can_attach_to_case(monkeypatch, tmp_path, capsys):
     sg = graph.subgraph(username.id, depth=2)
     assert any(n["type"] == "case" and n["id"] == case_id for n in sg["nodes"])
     assert any(e["type"] == "part_of_case" for e in sg["edges"])
+
+
+def test_graph_local_pivot_domain_from_profile(monkeypatch, tmp_path, capsys):
+    import unforgotten.core.app as app_module
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    # Seed a profile entity.
+    from unforgotten.core.graph import Entity, EntityType
+
+    profile = graph.upsert_entity(
+        Entity.create(EntityType.PROFILE, "https://github.com/alice", label="GitHub/alice")
+    )
+
+    code = main(
+        ["--no-color", "graph", "local-pivot", profile.id, "--transform", "builtin:domain-from-url"]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Local pivot complete" in out
+
+    domains = graph.list_entities(entity_type="domain")
+    assert any(d.value == "github.com" for d in domains)
+    sg = graph.subgraph(profile.id, depth=1)
+    assert any(n["type"] == "domain" and n["value"] == "github.com" for n in sg["nodes"])

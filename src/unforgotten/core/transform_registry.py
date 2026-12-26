@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from unforgotten.core.local_transforms import DomainFromUrlTransform
 from unforgotten.core.transforms import ProviderTransform
 from unforgotten.providers.registry import ProviderRegistry
 
@@ -32,6 +33,9 @@ class TransformRegistry:
             for provider in self.provider_registry.list(include_nsfw=True)
         ]
 
+    def local_transforms(self) -> list[DomainFromUrlTransform]:
+        return [DomainFromUrlTransform()]
+
     def specs(self) -> list[TransformSpec]:
         specs: list[TransformSpec] = []
         for transform in self.provider_transforms():
@@ -46,11 +50,25 @@ class TransformRegistry:
                     category=meta.category,
                 )
             )
+        for transform in self.local_transforms():
+            specs.append(
+                TransformSpec(
+                    id=transform.id,
+                    name=transform.name,
+                    input_types=tuple(sorted(t.value for t in transform.input_types)),
+                    output_types=tuple(sorted(t.value for t in transform.output_types)),
+                    provider_id="builtin",
+                    category="builtin",
+                )
+            )
         return specs
 
-    def get(self, transform_id: str) -> ProviderTransform:
+    def get(self, transform_id: str):
         needle = transform_id.strip().lower()
         for transform in self.provider_transforms():
             if transform.id.lower() == needle or transform.provider.metadata.id.lower() == needle:
+                return transform
+        for transform in self.local_transforms():
+            if transform.id.lower() == needle:
                 return transform
         raise KeyError(transform_id)
