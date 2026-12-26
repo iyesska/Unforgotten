@@ -306,7 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
         "local-pivot",
         help="Run a local graph transform (no network), e.g. URL/Profile -> Domain.",
     )
-    graph_local.add_argument("entity_id", help="Source entity id to pivot from.")
+    graph_local.add_argument("entity_id", nargs="?", help="Source entity id to pivot from.")
     graph_local.add_argument(
         "--transform",
         default="builtin:domain-from-url",
@@ -314,6 +314,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_local.add_argument(
         "--case", dest="case_id", help="Optional case id to link new nodes to."
+    )
+    graph_local.add_argument(
+        "--all-matching",
+        action="store_true",
+        help="Run on all entities whose type is supported by the transform.",
+    )
+    graph_local.add_argument(
+        "--limit",
+        type=int,
+        default=1000,
+        help="Max source entities when using --all-matching.",
     )
     graph_local.add_argument("--json", action="store_true", help="Print JSON result.")
 
@@ -965,63 +976,99 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         return 0
 
     if args.graph_command == "local-pivot":
+        from unforgotten.core.graph import Entity
         from unforgotten.core.transform import TransformContext
         from unforgotten.core.transform_registry import TransformRegistry
 
-        source = app.graph.get_entity(args.entity_id)
-        if source is None:
-            raise ValidationError(f"Graph entity not found: {args.entity_id}")
         transform = TransformRegistry().get(args.transform)
         if not hasattr(transform, "run_local"):
             raise ValidationError(f"Transform is not a local transform: {args.transform}")
-        if not transform.supports(source):
-            raise ValidationError(
-                f"Transform {transform.id} does not support entity type {source.type.value}."
-            )
-        result = transform.run_local(
-            source, TransformContext(case_id=getattr(args, "case_id", None))
-        )
-        for entity in result.entities:
-            app.graph.upsert_entity(entity)
-        for edge in result.edges:
-            app.graph.upsert_edge(edge)
-        for ev in result.evidence:
-            app.graph.add_evidence(ev)
 
         case_id = getattr(args, "case_id", None)
+        case = None
         if case_id:
             case = app.graph.get_case(case_id)
             if case is None:
                 raise ValidationError(f"Unknown case id: {case_id}")
-            from unforgotten.core.graph import Confidence, Edge, EdgeType
 
-            for entity in result.entities:
-                app.graph.upsert_edge(
-                    Edge.create(
-                        entity.id,
-                        case.id,
-                        EdgeType.PART_OF_CASE,
-                        label="part of case",
-                        confidence=Confidence.HIGH,
-                        properties={"case_id": case.id},
-                    )
+        sources: list[Entity] = []
+        if getattr(args, "all_matching", False):
+            for etype in transform.input_types:
+                sources.extend(
+                    app.graph.list_entities(entity_type=etype, limit=max(1, int(args.limit)))
                 )
+            # de-dupe by id
+            seen: set[str] = set()
+            uniq: list[Entity] = []
+            for entity in sources:
+                if entity.id in seen:
+                    continue
+                seen.add(entity.id)
+                uniq.append(entity)
+            sources = [e for e in uniq if transform.supports(e)]
+        else:
+            if not args.entity_id:
+                raise ValidationError("Provide entity_id or use --all-matching.")
+            source = app.graph.get_entity(args.entity_id)
+            if source is None:
+                raise ValidationError(f"Graph entity not found: {args.entity_id}")
+            if not transform.supports(source):
+                raise ValidationError(
+                    f"Transform {transform.id} does not support entity type {source.type.value}."
+                )
+            sources = [source]
 
-        payload = result.to_dict()
+        total = {"sources": 0, "entities": 0, "edges": 0, "evidence": 0}
+        new_entities: list[Entity] = []
+        for source in sources:
+            result = transform.run_local(source, TransformContext(case_id=case_id))
+            total["sources"] += 1
+            for entity in result.entities:
+                app.graph.upsert_entity(entity)
+                new_entities.append(entity)
+            for edge in result.edges:
+                app.graph.upsert_edge(edge)
+            for ev in result.evidence:
+                app.graph.add_evidence(ev)
+            total["entities"] += len(result.entities)
+            total["edges"] += len(result.edges)
+            total["evidence"] += len(result.evidence)
+
+            if case is not None:
+                from unforgotten.core.graph import Confidence, Edge, EdgeType
+
+                for entity in result.entities:
+                    app.graph.upsert_edge(
+                        Edge.create(
+                            entity.id,
+                            case.id,
+                            EdgeType.PART_OF_CASE,
+                            label="part of case",
+                            confidence=Confidence.HIGH,
+                            properties={"case_id": case.id},
+                        )
+                    )
+                    total["edges"] += 1
+
+        payload = {
+            "transform": transform.id,
+            "totals": total,
+            "entities": [e.to_dict() for e in new_entities[:200]],
+        }
         if getattr(args, "json", False):
             print(json.dumps(payload, ensure_ascii=False, indent=2))
         else:
             render_notice(
                 console,
-                f"Local pivot complete: {transform.id} (+{len(result.entities)} entities, +{len(result.edges)} edges)",
+                f"Local pivot complete: {transform.id} (sources={total['sources']}, +{total['entities']} entities, +{total['edges']} edges)",
             )
-            if result.entities:
+            if new_entities:
                 table = Table(title="New entities", show_lines=False)
                 table.add_column("Type", style="cyan")
                 table.add_column("Label")
                 table.add_column("Value")
                 table.add_column("ID", style="dim")
-                for entity in result.entities:
+                for entity in new_entities[:50]:
                     table.add_row(entity.type.value, entity.label, entity.value, entity.id)
                 console.print(table)
         return 0

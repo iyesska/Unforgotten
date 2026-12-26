@@ -272,3 +272,45 @@ def test_graph_local_pivot_domain_from_profile(monkeypatch, tmp_path, capsys):
     assert any(d.value == "github.com" for d in domains)
     sg = graph.subgraph(profile.id, depth=1)
     assert any(n["type"] == "domain" and n["value"] == "github.com" for n in sg["nodes"])
+
+
+def test_graph_local_pivot_all_matching(monkeypatch, tmp_path, capsys):
+    import unforgotten.core.app as app_module
+    from unforgotten.core.graph import Entity, EntityType
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    graph.upsert_entity(
+        Entity.create(EntityType.PROFILE, "https://github.com/alice", label="GitHub/alice")
+    )
+    graph.upsert_entity(
+        Entity.create(EntityType.URL, "https://gitlab.com/alice", label="gitlab url")
+    )
+
+    code = main(
+        [
+            "--no-color",
+            "graph",
+            "local-pivot",
+            "--all-matching",
+            "--transform",
+            "builtin:domain-from-url",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Local pivot complete" in out
+    assert "sources=2" in out
+
+    domains = {d.value for d in graph.list_entities(entity_type="domain", limit=100)}
+    assert "github.com" in domains
+    assert "gitlab.com" in domains
