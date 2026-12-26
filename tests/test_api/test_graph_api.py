@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+import json
+import threading
+from urllib.request import urlopen
+
+from unforgotten.api.server import GraphApi, serve_graph_api
+from unforgotten.core.graph import Entity, EntityType
+from unforgotten.storage.graph import GraphStore
+
+
+def test_graph_api_reads_graph(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    store.upsert_entity(Entity.create(EntityType.USERNAME, "alice"))
+    api = GraphApi(store=store)
+    stats = api.stats()
+    assert stats["nodes"] == 1
+    assert stats["by_type"]["username"] == 1
+    entities = api.entities(entity_type="username")
+    assert entities[0]["value"] == "alice"
+    sg = api.subgraph(username="alice", depth=1)
+    assert any(n["value"] == "alice" for n in sg["nodes"])
+
+
+def test_graph_api_server_health_and_subgraph(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    store.upsert_entity(Entity.create(EntityType.USERNAME, "alice"))
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+    t = threading.Thread(target=server.handle_request, daemon=True)
+    t.start()
+    with urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    assert payload["ok"] is True
+    t2 = threading.Thread(target=server.handle_request, daemon=True)
+    t2.start()
+    with urlopen(f"http://127.0.0.1:{port}/api/subgraph?username=alice&depth=1", timeout=3) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    assert any(n["value"] == "alice" for n in payload["nodes"])
+    server.server_close()
+
+
+def test_graph_api_serves_ui(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+    t = threading.Thread(target=server.handle_request, daemon=True)
+    t.start()
+    with urlopen(f"http://127.0.0.1:{port}/ui", timeout=3) as resp:
+        body = resp.read().decode("utf-8")
+        content_type = resp.headers.get("Content-Type", "")
+    assert "Unforgotten graph" in body
+    assert "text/html" in content_type
+    server.server_close()

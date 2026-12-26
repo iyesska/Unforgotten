@@ -344,6 +344,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_run.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_serve = graph_sub.add_parser("serve", help="Serve local read-only graph API (JSON).")
+    graph_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
+    graph_serve.add_argument("--port", type=int, default=8787, help="Bind port (default: 8787).")
+
     graph_evidence = graph_sub.add_parser("evidence", help="List evidence records from the graph.")
     graph_evidence.add_argument("--subject", help="Filter by subject entity id.")
     graph_evidence.add_argument(
@@ -1165,6 +1169,22 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             render_scan_table(console, investigation, show_all=True)
             render_summary(console, investigation, summary)
             render_notice(console, f"Transform complete: {transform.id} -> graph updated")
+        return 0
+
+    if args.graph_command == "serve":
+        from unforgotten.api.server import serve_graph_api
+
+        server = serve_graph_api(host=args.host, port=args.port, store=app.graph)
+        render_notice(
+            console,
+            f"Graph API serving on http://{args.host}:{args.port} (Ctrl+C to stop)",
+        )
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
         return 0
 
     if args.graph_command == "evidence":
