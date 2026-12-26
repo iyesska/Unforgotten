@@ -256,6 +256,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_export.add_argument("--limit", type=int, default=5000, help="Max nodes/edges to export.")
 
+    graph_build = graph_sub.add_parser(
+        "build-from-history",
+        help="Project saved scan history into the graph store (backfill/migration).",
+    )
+    graph_build.add_argument(
+        "--limit", type=int, default=0, help="Max investigations to project (0 = all)."
+    )
+
     return parser
 
 
@@ -785,6 +793,26 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             )
             out_path.write_text(xml, encoding="utf-8")
         render_notice(console, f"Graph exported: {out_path}")
+        return 0
+
+    if args.graph_command == "build-from-history":
+        records = app.history.all_investigations()
+        limit = max(0, int(getattr(args, "limit", 0) or 0))
+        if limit:
+            records = records[-limit:]
+        projected = 0
+        counts = {"entities": 0, "edges": 0, "evidence": 0}
+        for record in records:
+            investigation = _investigation_from_record(record)
+            delta = app.graph_projection.project_investigation(investigation)
+            projected += 1
+            for key in counts:
+                counts[key] += int(delta.get(key, 0))
+        render_notice(
+            console,
+            f"Projected {projected} investigations into graph "
+            f"(+{counts['entities']} entities, +{counts['edges']} edges, +{counts['evidence']} evidence).",
+        )
         return 0
 
     raise ValidationError("Unknown graph command.")

@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import json
+
+import unforgotten.core.app as app_module
+from unforgotten.cli.app import main
+from unforgotten.core.models import Confidence, MatchStatus, QueryMethod, ScanResult
+
+
+def test_graph_build_export_and_subgraph(monkeypatch, tmp_path, capsys):
+    # Isolate stores to temp dir.
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    class FakeEngine:
+        def __init__(self, *, options, cache):
+            pass
+
+        async def scan(self, usernames, providers, progress_callback=None):
+            results = []
+            for username in usernames:
+                results.append(
+                    ScanResult(
+                        username=username,
+                        provider_id="github",
+                        provider_name="GitHub",
+                        category="development",
+                        site_url="https://github.com",
+                        profile_url=f"https://github.com/{username}",
+                        status=MatchStatus.FOUND,
+                        confidence=Confidence.HIGH,
+                        reason="mock",
+                        evidence="ok",
+                        method=QueryMethod.JSON_MARKERS,
+                        http_status=200,
+                        elapsed_ms=1,
+                        checked_at="2026-01-01T00:00:00+00:00",
+                    )
+                )
+            return results
+
+    monkeypatch.setattr(app_module, "SearchEngine", FakeEngine)
+
+    # Run a scan (saves history + projects graph through real app path).
+    code = main(["--no-color", "scan", "alice", "--no-banner", "--no-progress"])
+    assert code == 0
+    _ = capsys.readouterr().out
+
+    # Export graph subgraph by username.
+    out = tmp_path / "graph.json"
+    code = main(["--no-color", "graph", "export", "--username", "alice", "--output", str(out)])
+    assert code == 0
+    msg = capsys.readouterr().out
+    assert "Graph exported" in msg
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert any(n["type"] == "username" and n["value"] == "alice" for n in data["nodes"])
+
+    # Stats should show nodes.
+    code = main(["--no-color", "graph", "stats"])
+    assert code == 0
+    stats = capsys.readouterr().out
+    assert "Nodes:" in stats
+    assert "username: 1" in stats
+
+    # Build-from-history should be idempotent/safe (projects again).
+    code = main(["--no-color", "graph", "build-from-history"])
+    assert code == 0
+    built = capsys.readouterr().out
+    assert "Projected 1 investigations into graph" in built
