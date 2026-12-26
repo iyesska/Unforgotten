@@ -77,6 +77,14 @@ def test_graph_build_export_and_subgraph(monkeypatch, tmp_path, capsys):
     built = capsys.readouterr().out
     assert "Projected 1 investigations into graph" in built
 
+    # Subgraph by username should include evidence.
+    code = main(["--no-color", "graph", "subgraph", "--username", "alice", "--depth", "2"])
+    assert code == 0
+    sg_out = capsys.readouterr().out
+    sg = json.loads(sg_out)
+    assert any(n["type"] == "username" and n["value"] == "alice" for n in sg["nodes"])
+    assert len(sg["evidence"]) >= 1
+
 
 def test_graph_pivot_runs_single_transform(monkeypatch, tmp_path, capsys):
     import unforgotten.core.app as app_module

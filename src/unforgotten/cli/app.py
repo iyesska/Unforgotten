@@ -237,10 +237,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_entities.add_argument("--limit", type=int, default=50, help="Max entities to show.")
     graph_subgraph = graph_sub.add_parser("subgraph", help="Show entity subgraph as JSON.")
-    graph_subgraph.add_argument("entity_id", nargs="?", help="Root entity id (or use --username).")
+    graph_subgraph.add_argument(
+        "entity_id", nargs="?", help="Root entity id (or use --username/--case)."
+    )
     graph_subgraph.add_argument(
         "--username", help="Resolve root by username value instead of entity id."
     )
+    graph_subgraph.add_argument("--case", dest="case_id", help="Resolve root by case/workspace id.")
     graph_subgraph.add_argument("--depth", type=int, default=2, help="Traversal depth (0-4).")
     graph_subgraph.add_argument("--limit", type=int, default=500, help="Max edges/nodes to walk.")
     graph_subgraph.add_argument("--output", help="Write JSON to file instead of stdout.")
@@ -785,13 +788,17 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
     if args.graph_command == "subgraph":
         root_id = args.entity_id
         username = getattr(args, "username", None)
+        case_id = getattr(args, "case_id", None)
         if username:
             root_id = entity_id(EntityType.USERNAME, username)
+        if case_id:
+            root_id = case_id
         if not root_id:
-            raise ValidationError("Provide entity_id or --username.")
+            raise ValidationError("Provide entity_id, --username, or --case.")
         entity = app.graph.get_entity(root_id)
         if entity is None:
             hint = f" (username={username})" if username else ""
+            hint = f" (case={case_id})" if case_id else hint
             raise ValidationError(f"Graph entity not found: {root_id}{hint}")
         data = app.graph.subgraph(
             root_id,
