@@ -43,9 +43,18 @@ class GraphApi:
             "by_type": dict(sorted(by_type.items())),
         }
 
-    def entities(self, *, entity_type: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    def entities(
+        self,
+        *,
+        entity_type: str | None = None,
+        search: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
         etype = EntityType(entity_type) if entity_type else None
-        return [e.to_dict() for e in self.store.list_entities(entity_type=etype, limit=limit)]
+        return [
+            e.to_dict()
+            for e in self.store.list_entities(entity_type=etype, search=search, limit=limit)
+        ]
 
     def entity(self, entity_id_value: str) -> dict[str, Any] | None:
         item = self.store.get_entity(entity_id_value)
@@ -175,6 +184,25 @@ GRAPH_UI_HTML = """<!doctype html>
       <button id="refreshStatsBtn" type="button">Refresh stats</button>
       <div id="err" class="err"></div>
       <div class="stats" id="stats"></div>
+      <label style="margin-top:14px;">Find entity</label>
+      <input id="entitySearch" placeholder="search label/value/id..." />
+      <div class="row">
+        <select id="searchType">
+          <option value="">any type</option>
+          <option value="username">username</option>
+          <option value="profile">profile</option>
+          <option value="domain">domain</option>
+          <option value="case">case</option>
+          <option value="provider">provider</option>
+        </select>
+        <button id="searchBtn" type="button" style="margin-top:0">Search</button>
+      </div>
+      <div style="overflow:auto; max-height:180px; margin-top:8px; border:1px solid var(--line); border-radius:8px;">
+        <table>
+          <thead><tr><th>type</th><th>label</th><th></th></tr></thead>
+          <tbody id="searchBody"><tr><td colspan="3" class="muted">No search yet.</td></tr></tbody>
+        </table>
+      </div>
       <label style="margin-top:14px;">Cases</label>
       <select id="caseSelect"></select>
       <button id="loadCaseBtn" type="button">Open selected case</button>
@@ -253,6 +281,36 @@ async function loadCases(){
   const opts = ['<option value="">(select a case)</option>']
     .concat(items.map(c => `<option value="${esc(c.id)}">${esc(c.label || c.id)}</option>`));
   $('caseSelect').innerHTML = opts.join('');
+}
+
+async function searchEntities(){
+  $('err').textContent = '';
+  try {
+    const q = $('entitySearch').value.trim();
+    const type = $('searchType').value;
+    const p = new URLSearchParams();
+    if (q) p.set('search', q);
+    if (type) p.set('type', type);
+    p.set('limit', '50');
+    const data = await api('/api/entities?' + p.toString());
+    const items = data.items || [];
+    $('searchBody').innerHTML = items.map(n => `
+      <tr>
+        <td><span class="pill">${esc(n.type)}</span></td>
+        <td title="${esc(n.value || '')}">${esc((n.label || n.value || n.id).slice(0, 28))}</td>
+        <td><button type="button" data-open="${esc(n.id)}" style="margin:0;padding:4px 6px;width:auto">open</button></td>
+      </tr>`).join('') || '<tr><td colspan="3" class="muted">No matches.</td></tr>';
+    $('searchBody').querySelectorAll('button[data-open]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $('entityId').value = btn.getAttribute('data-open') || '';
+        $('username').value = '';
+        $('caseId').value = '';
+        loadSubgraph();
+      });
+    });
+  } catch (e) {
+    $('err').textContent = String(e.message || e);
+  }
 }
 
 function layout(nodes, edges, rootId){
@@ -394,6 +452,8 @@ async function loadSubgraph(){
 }
 
 $('loadBtn').addEventListener('click', loadSubgraph);
+$('searchBtn').addEventListener('click', searchEntities);
+$('entitySearch').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); searchEntities(); } });
 $('refreshStatsBtn').addEventListener('click', ()=>Promise.all([loadStats(), loadCases()]).catch(e=>$('err').textContent=String(e.message||e)));
 $('loadCaseBtn').addEventListener('click', ()=>{
   const id = $('caseSelect').value;
@@ -439,10 +499,11 @@ def make_handler(api: GraphApi):
                     return
                 if path == "/api/entities":
                     etype = self._q("type")
+                    search = self._q("search") or self._q("q")
                     limit = int(self._q("limit", "200") or "200")
                     self._send_json(
                         HTTPStatus.OK,
-                        {"items": api.entities(entity_type=etype, limit=limit)},
+                        {"items": api.entities(entity_type=etype, search=search, limit=limit)},
                     )
                     return
                 if path == "/api/entity":
@@ -520,7 +581,7 @@ def make_handler(api: GraphApi):
                                 "/ui",
                                 "/api/health",
                                 "/api/graph/stats",
-                                "/api/entities?type=username&limit=200",
+                                "/api/entities?type=username&search=alice&limit=200",
                                 "/api/entity?id=<id>",
                                 "/api/subgraph?username=alice&depth=2",
                                 "/api/evidence?username=alice",

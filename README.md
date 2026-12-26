@@ -218,6 +218,7 @@ Caching is enabled by default with a 900-second TTL. Use `--no-cache` to bypass 
 unforgotten graph path
 unforgotten graph stats
 unforgotten graph entities --type username --limit 50
+unforgotten graph entities --search alice --json
 unforgotten graph evidence --username alice
 unforgotten graph transforms --search github
 

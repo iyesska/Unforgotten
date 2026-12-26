@@ -68,3 +68,18 @@ def test_graph_api_case_members(tmp_path):
     assert payload["case_id"] == case.id
     assert any(item["id"] == domain.id for item in payload["items"])
     server.server_close()
+
+
+def test_graph_api_entity_search(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    store.upsert_entity(Entity.create(EntityType.USERNAME, "alice", label="alice"))
+    store.upsert_entity(Entity.create(EntityType.DOMAIN, "github.com", label="github.com"))
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+    t = threading.Thread(target=server.handle_request, daemon=True)
+    t.start()
+    with urlopen(f"http://127.0.0.1:{port}/api/entities?search=git&limit=10", timeout=3) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["value"] == "github.com"
+    server.server_close()

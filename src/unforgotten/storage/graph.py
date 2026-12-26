@@ -195,13 +195,25 @@ class GraphStore:
         return self._row_to_entity(row)
 
     def list_entities(
-        self, *, entity_type: EntityType | str | None = None, limit: int = 200
+        self,
+        *,
+        entity_type: EntityType | str | None = None,
+        search: str | None = None,
+        limit: int = 200,
     ) -> list[Entity]:
-        query = "SELECT * FROM nodes"
+        clauses: list[str] = []
         params: list[Any] = []
         if entity_type is not None:
-            query += " WHERE type = ?"
+            clauses.append("type = ?")
             params.append(EntityType(entity_type).value)
+        needle = (search or "").strip().lower()
+        if needle:
+            like = f"%{needle}%"
+            clauses.append("(lower(id) LIKE ? OR lower(label) LIKE ? OR lower(value) LIKE ?)")
+            params.extend([like, like, like])
+        query = "SELECT * FROM nodes"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
         query += " ORDER BY last_seen DESC LIMIT ?"
         params.append(max(1, limit))
         with self._connection() as conn:

@@ -117,3 +117,12 @@ def test_graph_store_attach_entity_to_case(tmp_path):
 
     members = store.case_members(case.id)
     assert [m.id for m in members] == [domain.id]
+
+
+def test_graph_store_search_entities(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    store.upsert_entity(Entity.create(EntityType.USERNAME, "alice", label="alice"))
+    store.upsert_entity(Entity.create(EntityType.DOMAIN, "github.com", label="github.com"))
+    hits = store.list_entities(search="git")
+    assert len(hits) == 1
+    assert hits[0].type == EntityType.DOMAIN

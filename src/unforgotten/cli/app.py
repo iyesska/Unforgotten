@@ -236,6 +236,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="entity_type",
         help="Filter by entity type (username, profile, provider, domain, url, ...).",
     )
+    graph_entities.add_argument("--search", help="Search text in entity id/label/value.")
     graph_entities.add_argument("--limit", type=int, default=50, help="Max entities to show.")
     graph_entities.add_argument("--json", action="store_true", help="Print JSON result.")
     graph_subgraph = graph_sub.add_parser("subgraph", help="Show entity subgraph as JSON.")
@@ -846,7 +847,11 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             except ValueError as exc:
                 valid = ", ".join(t.value for t in EntityType)
                 raise ValidationError(f"Unknown entity type '{raw_type}'. Valid: {valid}") from exc
-        items = app.graph.list_entities(entity_type=etype, limit=max(1, int(args.limit)))
+        items = app.graph.list_entities(
+            entity_type=etype,
+            search=getattr(args, "search", None),
+            limit=max(1, int(args.limit)),
+        )
         if getattr(args, "json", False):
             print(json.dumps([item.to_dict() for item in items], ensure_ascii=False, indent=2))
             return 0
