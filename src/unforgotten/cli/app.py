@@ -171,8 +171,38 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Ghost preset: stealth, human pacing, one request per host at a time, "
-            "and host quarantine after repeated blocks."
+            "host quarantine after repeated blocks, and anti-bot challenge solving."
         ),
+    )
+    scan.add_argument(
+        "--bypass-challenges",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "Solve an anti-bot challenge once per host through the configured solver, "
+            "replay its clearance cookies and User-Agent, and evaluate the solved page. "
+            "Enabled by --ghost; use --no-bypass-challenges to disable."
+        ),
+    )
+    scan.add_argument(
+        "--challenge-solver",
+        choices=("auto", "flaresolverr", "playwright", "off"),
+        default=None,
+        help=(
+            "Challenge solver backend (default auto: FlareSolverr service, then local "
+            "Playwright Chromium when installed)."
+        ),
+    )
+    scan.add_argument(
+        "--challenge-solver-url",
+        default=None,
+        help=("FlareSolverr endpoint (default $FLARESOLVERR_URL or http://127.0.0.1:8191/v1)."),
+    )
+    scan.add_argument(
+        "--challenge-timeout",
+        type=float,
+        default=None,
+        help="Seconds the solver may spend on one challenge (default 45).",
     )
     scan.add_argument(
         "--no-history", action="store_true", help="Do not save this scan to investigation history."
@@ -432,6 +462,11 @@ def build_parser() -> argparse.ArgumentParser:
     shell.add_argument(
         "--ghost", action="store_true", help="Start the session with ghost preset enabled."
     )
+    shell.add_argument(
+        "--bypass-challenges",
+        action="store_true",
+        help="Start the session with anti-bot challenge solving enabled.",
+    )
 
     intro = sub.add_parser("intro", help="Show the hero screen (animated on a TTY).")
     intro.add_argument("--no-animate", action="store_true", help="Show the static hero screen.")
@@ -591,6 +626,10 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             human_pacing=True if getattr(args, "human_pacing", False) else None,
             host_concurrency=getattr(args, "host_concurrency", None),
             host_block_limit=getattr(args, "host_block_limit", None),
+            bypass_challenges=getattr(args, "bypass_challenges", None),
+            challenge_solver=getattr(args, "challenge_solver", None),
+            challenge_solver_url=getattr(args, "challenge_solver_url", None),
+            challenge_timeout=getattr(args, "challenge_timeout", None),
             max_platforms=args.max_platforms,
             no_cache=args.no_cache,
             save_history=not args.no_history,
@@ -1447,6 +1486,7 @@ def _handle_shell(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         animate=animate,
         stealth=bool(getattr(args, "stealth", False) or getattr(args, "ghost", False)),
         ghost=bool(getattr(args, "ghost", False)),
+        bypass=bool(getattr(args, "bypass_challenges", False) or getattr(args, "ghost", False)),
     )
     return shell.run()
 

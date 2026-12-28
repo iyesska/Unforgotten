@@ -259,6 +259,34 @@ def test_shell_scan_inherits_session_modes_and_overrides():
     assert "stealth: off   ghost: off" in output
 
 
+def test_shell_bypass_toggle_and_ghost_interaction():
+    calls: list[list[str]] = []
+
+    def fake_cli(argv: list[str]) -> int:
+        calls.append(argv)
+        return 0
+
+    shell, buffer, _lines = _shell(cli_main=fake_cli)
+    assert shell.handle_line("/bypass on") is True
+    assert shell.handle_line("alice") is True
+    assert shell.handle_line("/ghost on") is True
+    assert shell.handle_line("bob") is True
+    assert shell.handle_line("/bypass off") is True
+    assert shell.handle_line("carol") is True
+    assert shell.handle_line("/ghost off") is True
+    assert shell.handle_line("dave") is True
+    assert calls == [
+        ["--no-color", "scan", "alice", "--no-banner", "--bypass-challenges"],
+        ["--no-color", "scan", "bob", "--no-banner", "--ghost"],
+        ["--no-color", "scan", "carol", "--no-banner", "--ghost", "--no-bypass-challenges"],
+        ["--no-color", "scan", "dave", "--no-banner"],
+    ]
+    output = buffer.getvalue()
+    assert "bypass: on" in output
+    assert "bypass: off" in output
+    assert "stealth: on   ghost: on   bypass: on" in output
+
+
 def test_shell_reports_cli_usage_errors_without_dying():
     def fake_cli(argv: list[str]) -> int:
         raise SystemExit(2)
@@ -349,3 +377,52 @@ def test_cli_scan_accepts_stealth_flags(monkeypatch, capsys):
     assert captured["host_concurrency"] == 1
     assert captured["host_block_limit"] == 4
     assert captured["human_pacing"] is True
+
+
+def test_cli_scan_accepts_challenge_bypass_flags(monkeypatch, capsys):
+    from unforgotten.core.models import Investigation, UsernameScan
+
+    captured: dict[str, object] = {}
+
+    def fake_scan(self, usernames, **kwargs):
+        captured.update(kwargs)
+        inv = Investigation(
+            id="inv_bypass", usernames=usernames, started_at="2026-01-01T00:00:00+00:00"
+        )
+        inv.scans.append(UsernameScan(username=usernames[0], results=[]))
+        return inv, {"total_found": 0, "total_checks": 0, "status_counts": {}}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    base = [
+        "--no-color",
+        "scan",
+        "alice",
+        "--no-banner",
+        "--no-progress",
+        "--no-history",
+    ]
+    code = main(
+        [
+            *base,
+            "--bypass-challenges",
+            "--challenge-solver",
+            "flaresolverr",
+            "--challenge-solver-url",
+            "http://127.0.0.1:8191",
+            "--challenge-timeout",
+            "12",
+        ]
+    )
+    capsys.readouterr()
+    assert code == 0
+    assert captured["bypass_challenges"] is True
+    assert captured["challenge_solver"] == "flaresolverr"
+    assert captured["challenge_solver_url"] == "http://127.0.0.1:8191"
+    assert captured["challenge_timeout"] == 12.0
+
+    code = main([*base, "--ghost", "--no-bypass-challenges"])
+    capsys.readouterr()
+    assert code == 0
+    assert captured["ghost"] is True
+    assert captured["bypass_challenges"] is False
+    assert captured["challenge_solver"] is None

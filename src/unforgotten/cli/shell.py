@@ -1,8 +1,8 @@
 """Interactive prompt for Unforgotten: hero screen, slash commands, line editing.
 
 Runs when `unforgotten` is invoked with no subcommand on a TTY or through
-`unforgotten shell`. Session toggles (/stealth, /ghost) are applied to every
-scan started from the prompt unless the scan line overrides them.
+`unforgotten shell`. Session toggles (/stealth, /ghost, /bypass) are applied to
+every scan started from the prompt unless the scan line overrides them.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ HELP_ROWS: tuple[tuple[str, str], ...] = (
     ("<username> ...", "Scan usernames directly (or @username)"),
     ("/scan <args>", "Scan with any scan flag: /scan alice --ghost --export out.json"),
     ("/stealth [on|off]", "Toggle stealth mode for scans in this session"),
-    ("/ghost [on|off]", "Toggle ghost preset (stealth, human pacing, host quarantine)"),
+    ("/ghost [on|off]", "Toggle ghost preset (stealth, pacing, quarantine, challenge bypass)"),
+    ("/bypass [on|off]", "Toggle anti-bot challenge solving for scans in this session"),
     ("/platforms [query]", "List platforms, or search with a query"),
     ("/platform <id>", "Show one platform"),
     ("/history [limit]", "Show investigation history"),
@@ -54,6 +55,7 @@ class UnforgottenShell:
         animate: bool = True,
         stealth: bool = False,
         ghost: bool = False,
+        bypass: bool = False,
         read_line_fn: Callable[[str], str | None] | None = None,
         cli_main: Callable[[list[str]], int] | None = None,
     ) -> None:
@@ -63,6 +65,7 @@ class UnforgottenShell:
         self.animate = animate
         self.ghost = bool(ghost)
         self.stealth = bool(stealth or ghost)
+        self.bypass = bool(bypass or ghost)
         self.history: list[str] = []
         self._read_line_fn = read_line_fn
         self._cli_main = cli_main
@@ -74,7 +77,11 @@ class UnforgottenShell:
     def _status(self) -> None:
         stealth = "on" if self.stealth else "off"
         ghost = "on" if self.ghost else "off"
-        self.console.print(f"[cyan]stealth:[/cyan] {stealth}   [cyan]ghost:[/cyan] {ghost}")
+        bypass = "on" if self.bypass else "off"
+        self.console.print(
+            f"[cyan]stealth:[/cyan] {stealth}   [cyan]ghost:[/cyan] {ghost}   "
+            f"[cyan]bypass:[/cyan] {bypass}"
+        )
 
     def print_help(self) -> None:
         table = Table.grid(padding=(0, 2))
@@ -139,6 +146,13 @@ class UnforgottenShell:
                 argv.append("--ghost")
             elif self.stealth:
                 argv.append("--stealth")
+        if "--bypass-challenges" not in names and "--no-bypass-challenges" not in names:
+            if self.bypass and not self.ghost and "--ghost" not in names:
+                argv.append("--bypass-challenges")
+            elif not self.bypass and self.ghost and "--ghost" not in names:
+                # Ghost includes challenge solving; an explicit /bypass off
+                # still wins for session scans.
+                argv.append("--no-bypass-challenges")
         return self._run_cli_command(argv)
 
     def _toggle_mode(self, name: str, rest: list[str]) -> None:
@@ -155,9 +169,10 @@ class UnforgottenShell:
             value = not bool(getattr(self, name))
         setattr(self, name, value)
         if name == "ghost":
-            # Ghost is the full preset: it owns stealth while it is on, and
-            # turning it off returns the session to the plain stealth toggle.
+            # Ghost is the full preset: it owns stealth and bypass while it is
+            # on, and turning it off returns to the plain session toggles.
             self.stealth = value
+            self.bypass = value
         elif name == "stealth" and not value:
             self.ghost = False
         self._status()
@@ -190,6 +205,8 @@ class UnforgottenShell:
             self._toggle_mode("stealth", rest)
         elif cmd == "ghost":
             self._toggle_mode("ghost", rest)
+        elif cmd in ("bypass", "bypass-challenges", "solver"):
+            self._toggle_mode("bypass", rest)
         elif cmd == "platforms":
             if rest and rest[0].lower() in ("list", "search", "info", "categories"):
                 return self._run_cli_command(["platforms", *rest])

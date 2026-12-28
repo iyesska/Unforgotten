@@ -14,6 +14,7 @@
 - **Core (`core/`)**: coordinates scans, validates input, defines models/contracts.
 - **Engine (`engine/`)**: executes async HTTP probes with retries/timeouts/cache hooks. Stealth adds one pinned browser identity per host (`BrowserIdentity`: UA, Accept-Language, matching Client Hints), rotated only when a block forces a retry; request headers follow request kind (`Sec-Fetch-Mode: navigate` for HTML document probes vs `cors` + `Origin`/`Referer` for JSON fetch probes); optional human pacing uses log-normal think time plus rare reading pauses; per-host concurrency and cooldown are bounded by semaphores; `host_block_limit` quarantines a host after repeated anti-bot blocks so later probes resolve as `unknown` evidence (`quarantine:<host>`) without touching the network. Shuffled order, same-origin warmup on challenge (reused as `Referer`), and fallback-endpoint retries round out the evasion path.
 - **Anti-bot (`engine/antibot.py` + `core/challenge.py`)**: classifies challenge/edge-block pages and auth redirects as `unknown` evidence (never false found/not_found), and drives retry/fallback decisions.
+- **Challenge bypass (`engine/challenge_bypass.py`)**: pluggable `ChallengeSolver` backends that clear an interstitial in a real browser and return a `ChallengeSolution` (clearance cookies, User-Agent, solved page). `FlareSolverrSolver` calls a running FlareSolverr-compatible service (`--challenge-solver-url` / `$FLARESOLVERR_URL` / default `http://127.0.0.1:8191/v1`); `PlaywrightSolver` drives optional local Chromium (`pip install "unforgotten[browser]"` + `playwright install chromium`); `AutoSolver` tries FlareSolverr then Playwright. The scanner calls the solver at most once per host (per-host async lock), loads returned cookies into the shared `httpx` cookie jar for that hostname, pins the solver User-Agent (suppressing non-matching Client Hints), and evaluates the solved page directly when it is clean and answers the same GET URL. Otherwise the next retry reuses the clearance cookies/UA. A solved probe does not consume the host block budget; solver failures fall through to the existing unknown/evidence path.
 - **Providers (`providers/`)**: platform-specific request/response logic.
 - **Intelligence (`intelligence/`)**: ranking, filtering, summary statistics.
 - **Storage (`storage/`)**: SQLite persistence for history and cache.
@@ -34,7 +35,7 @@
 1. `main()` with no subcommand on a TTY (or `unforgotten shell`) builds `UnforgottenShell`.
 2. `play_hero()` renders the centered shaded eye emblem; animation only runs when the stream is a TTY and `TERM != dumb`, otherwise the settled frame is written as plain text.
 3. `read_line()` (in `cli/lineedit.py`) reads input with a colored prompt, dim placeholder, cursor editing, and Up/Down history on TTYs; redirected streams fall back to `stdin.readline()`.
-4. Each line is dispatched by `UnforgottenShell.handle_line()`: slash commands map to existing CLI subcommands through `main([...])`, bare usernames/`@names` become `scan` invocations, and session toggles (`/stealth`, `/ghost`) inject the matching flags unless the line overrides them.
+4. Each line is dispatched by `UnforgottenShell.handle_line()`: slash commands map to existing CLI subcommands through `main([...])`, bare usernames/`@names` become `scan` invocations, and session toggles (`/stealth`, `/ghost`, `/bypass`) inject the matching flags unless the line overrides them.
 5. EOF, `/exit`, or `/quit` print a short goodbye and return `0`. Child command errors are caught (including argparse `SystemExit`) so one bad line never kills the shell.
 
 ## Stealth knobs
@@ -43,7 +44,19 @@
 - `scan.human_pacing` / `--human-pacing`: log-normal extra delay plus occasional reading pause (bounded by 60 s).
 - `scan.host_concurrency` / `--host-concurrency`: semaphore limit per host (default 2).
 - `scan.host_block_limit` / `--host-block-limit`: quarantine host after N real blocks (0 = off).
-- `--ghost`: preset enabling stealth + human pacing + host concurrency 1 + host block limit 3 + jitter 400 ms; explicit flags override preset values.
+- `scan.bypass_challenges` / `--bypass-challenges`: solve interstitials once per host through the configured solver and replay clearance cookies/UA (`--no-bypass-challenges` disables).
+- `scan.challenge_solver` / `--challenge-solver`: `auto` | `flaresolverr` | `playwright` | `off` (default `auto`).
+- `scan.challenge_solver_url` / `--challenge-solver-url`: FlareSolverr endpoint (default `$FLARESOLVERR_URL` or `http://127.0.0.1:8191/v1`).
+- `scan.challenge_timeout` / `--challenge-timeout`: per-challenge solver budget in seconds (default 45).
+- `--ghost`: preset enabling stealth + human pacing + host concurrency 1 + host block limit 3 + challenge bypass + jitter 400 ms; explicit flags override preset values.
+
+## Challenge bypass flow
+
+1. Probe returns a challenge marker or blocked status (403/429/5xx, `cf-mitigated`, interstitial body).
+2. On first block for that host, `_try_bypass()` takes the host solver lock, calls the configured `ChallengeSolver` once with the profile URL, and marks the host as attempted (later blocks on the same host reuse the clearance, never re-solve).
+3. `_apply_solution()` adds every returned cookie to `context.client.cookies` for the requested hostname and pins the host's `BrowserIdentity` to the solver's User-Agent.
+4. If the solver returned a clean page for this exact GET URL (no challenge marker, non-blocked status), the scanner builds an `httpx.Response` from it and evaluates it through the normal provider path; otherwise the next retry carries the clearance cookie + matching UA. Solved probes do not increment `host_blocks`.
+5. Solver errors/unavailability are logged at debug level and fall through to the standard challenge handling (`unknown` with marker evidence, cooldown, quarantine accounting, fallback endpoints).
 
 ## Result model
 

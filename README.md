@@ -10,6 +10,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 
 - **133 built-in platforms** across development, social, forums, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news.
 - **Anti-bot/challenge handling**: challenge-page detection (Cloudflare/DDOS-Guard/Turnstile/Recaptcha markers + cf-mitigated), same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
+- **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial, a solver backend (FlareSolverr service or local Playwright Chromium) clears it once per host; the clearance cookies and matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly.
 - **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
 - **Ghost preset** via `--ghost`: stealth + human-like log-normal pacing with occasional reading pauses + one request at a time per host + host quarantine after repeated anti-bot blocks (remaining probes for that host resolve as `unknown` with `quarantine:<host>` evidence instead of hammering it).
 - **Interactive shell + animated hero**: running `unforgotten` with no arguments on a TTY (or `unforgotten shell`) opens a centered green shaded ASCII eye emblem that opens on entry, followed by the wordmark, tagline, hint line, rule, and a line-edited prompt with placeholder, history, and slash commands (`/scan`, `/stealth`, `/ghost`, `/platforms`, `/history`, `/graph`, `/cache`, `/config`, `/report`, `/intro`, `/help`, `/exit`). `unforgotten intro` replays the hero; non-TTY runs print help/static output so pipes and CI stay clean.
@@ -25,7 +26,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Evidence-based results: `found`, `not_found`, `unknown`, `error`, `invalid` - each with confidence, reason, and evidence
 - Local entity graph (SQLite): usernames/profiles/providers/URLs + edges + evidence, with JSON/GraphML export (Maltego-style foundation)
 - Anti-bot challenge detection (reported as `unknown`, never a false `found`)
-- Block/challenge bypass tactics: rotated browser headers, per-host rate cooldown, same-origin warmup, retry on 403/408/425/429/5xx, and provider fallback endpoints
+- Block/challenge bypass tactics: rotated browser headers, per-host rate cooldown, same-origin warmup, retry on 403/408/425/429/5xx, provider fallback endpoints, and interactive challenge solving through FlareSolverr or Playwright (clearance cookies replayed per host)
 - Redirect-to-login/challenge detection (never counted as a found profile)
 - Platform and category filters, exclusions, and a max-platform cap
 - Status and confidence filters (`--status`, `--min-confidence`, `--found-only`)
@@ -34,7 +35,8 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Local SQLite cache with TTL and stats, plus saved investigation history
 - Bounded `Retry-After` handling (numeric seconds or HTTP-date)
 - Stealth mode: pinned per-host browser identity, request-kind-aware fetch headers, shuffled provider order, and request delay/jitter
-- Ghost mode: `--ghost` preset with human pacing (`--human-pacing`), per-host concurrency 1 (`--host-concurrency`), and host quarantine (`--host-block-limit`)
+- Ghost mode: `--ghost` preset with human pacing (`--human-pacing`), per-host concurrency 1 (`--host-concurrency`), host quarantine (`--host-block-limit`), and challenge bypass (`--bypass-challenges`)
+- Challenge bypass backends: FlareSolverr HTTP service (`--challenge-solver flaresolverr`), local Playwright Chromium (`pip install "unforgotten[browser]"` + `playwright install chromium`), or `auto` chain; `--no-bypass-challenges` disables it under ghost
 - Proxy and custom User-Agent support
 - GitHub auth via `GITHUB_TOKEN`/`GH_TOKEN` environment variables
 - Interactive shell (`unforgotten` / `unforgotten shell`) with a shaded ASCII hero screen, line editing, history, and slash commands
@@ -94,12 +96,12 @@ Inside the shell:
 | --- | --- |
 | `alice` or `@alice` | Scan the username(s), inheriting the session's `/stealth` or `/ghost` mode |
 | `/scan alice --export out.json` | Run a scan with any `scan` flags |
-| `/stealth [on\|off]` / `/ghost [on\|off]` | Toggle session modes; `/ghost on` implies stealth, `/stealth off` also clears ghost |
+| `/stealth [on\|off]` / `/ghost [on\|off]` / `/bypass [on\|off]` | Toggle session modes; `/ghost on` implies stealth + challenge bypass, `/stealth off` clears ghost, `/bypass` flips solving independently |
 | `/platforms [query]` / `/platform <id>` | List/search platforms or show one platform |
 | `/history [limit]`, `/graph [args]`, `/cache [cmd]`, `/config`, `/report <args>` | Forward to the matching CLI subcommand |
 | `/intro`, `/clear`, `/help` / `?`, `/exit` / `/quit` | Replay hero, clear + redraw hero, help table, leave |
 
-Session mode toggles apply to every scan started from the prompt unless the scan line passes `--ghost` or `--stealth` itself. Shell history is in-memory for the session.
+Session mode toggles apply to every scan started from the prompt unless the scan line passes `--ghost`, `--stealth`, `--bypass-challenges`, or `--no-bypass-challenges` itself. Shell history is in-memory for the session.
 
 ### Scan one username
 
@@ -159,9 +161,48 @@ Stealth mode pins one coherent browser identity per host (User-Agent, Accept-Lan
 - `--human-pacing`: replace uniform jitter with a right-skewed log-normal think time (median body about half the jitter value, capped at 2x) plus a ~7% chance of a 0.4–2.5 s reading pause; still bounded by `MAX_DELAY_MS` (60 s). Config key: `scan.human_pacing`.
 - `--host-concurrency`: max concurrent requests per host (default `2`; `--ghost` sets `1`). Config key: `scan.host_concurrency`.
 - `--host-block-limit`: after N real anti-bot blocks (`403/429/5xx` or a challenge marker) on one host, quarantine it for the rest of the scan; remaining probes to that host resolve instantly as `unknown` with `evidence: quarantine:<host>` and no further requests are sent. `0` disables (default); `--ghost` sets `3`. Config key: `scan.host_block_limit`.
-- `--ghost`: preset that turns on stealth, human pacing, host concurrency `1`, and host block limit `3`. Explicit `--host-concurrency`, `--host-block-limit`, `--jitter-ms`, and `--delay-ms` flags override the preset; in the Python API (`app.scan(ghost=True, human_pacing=False)`) explicit knobs win there too.
+- `--ghost`: preset that turns on stealth, human pacing, host concurrency `1`, host block limit `3`, and challenge bypass. Explicit `--host-concurrency`, `--host-block-limit`, `--jitter-ms`, `--delay-ms`, and `--no-bypass-challenges` flags override the preset; in the Python API (`app.scan(ghost=True, human_pacing=False)`) explicit knobs win there too.
 
 An explicit `--user-agent` always wins. Provider-specific browser User-Agents are preserved.
+
+### Anti-bot challenge bypass
+
+Detection alone still leaves a challenged host as `unknown`. With `--bypass-challenges` (included in `--ghost`), the engine calls a solver **once per host** when a probe hits a challenge or edge block, then replays what the browser produced:
+
+1. The solver loads the blocked profile URL in a real browser, clears the interstitial (Cloudflare/Turnstile, DDoS-Guard, DataDome, hCaptcha, JS challenge), and returns the clearance cookies, the browser User-Agent, and the solved page.
+2. Unforgotten loads the cookies into the shared HTTP client for that host, pins that User-Agent (and strips Client Hints that would not match), and evaluates the solved page directly when it is clean.
+3. If the solver only produced cookies (the returned page still shows an interstitial), the next retry goes out with the clearance cookies and matching User-Agent. Later probes on the same host reuse them; a solved probe does not count toward host quarantine.
+4. If no solver is reachable, the probe falls back to the existing `unknown` + evidence behavior. Nothing crashes and no false `found`/`not_found` is produced.
+
+Backends:
+
+```bash
+# 1) FlareSolverr service (recommended; Docker)
+docker run -d --name flaresolverr -p 8191:8191 \
+  -e LOG_LEVEL=info ghcr.io/flaresolverr/flaresolverr:latest
+unforgotten scan alice --bypass-challenges --challenge-solver flaresolverr
+# endpoint defaults to $FLARESOLVERR_URL or http://127.0.0.1:8191/v1
+unforgotten scan alice --bypass-challenges --challenge-solver-url http://127.0.0.1:8191/v1
+
+# 2) Local Playwright Chromium (optional extra)
+python -m pip install -e ".[browser]"
+python -m playwright install chromium
+unforgotten scan alice --bypass-challenges --challenge-solver playwright
+
+# 3) Auto (default when --challenge-solver is not given): FlareSolverr, then Playwright
+unforgotten scan alice --bypass-challenges
+unforgotten scan alice --ghost                          # ghost includes bypass (auto)
+unforgotten scan alice --ghost --no-bypass-challenges   # ghost without solving
+```
+
+Flags and config keys:
+
+- `--bypass-challenges` / `--no-bypass-challenges`: enable or disable solving (config `scan.bypass_challenges`, default `false`).
+- `--challenge-solver auto|flaresolverr|playwright|off`: backend (config `scan.challenge_solver`, default `auto`).
+- `--challenge-solver-url URL`: FlareSolverr endpoint; falls back to `$FLARESOLVERR_URL` then `http://127.0.0.1:8191/v1` (config `scan.challenge_solver_url`).
+- `--challenge-timeout SECONDS`: cap per challenge (config `scan.challenge_timeout`, default `45`).
+
+In the shell, `/bypass [on|off]` toggles session solving (`/ghost on` turns it on, `/ghost off` turns it off), and `/scan alice --bypass-challenges --challenge-solver flaresolverr` works with any scan flag.
 
 ### Anti-bot / 404 recovery
 
@@ -319,6 +360,10 @@ scan:
   host_concurrency: 2
   host_block_limit: 0
   warmup_on_challenge: true
+  bypass_challenges: false
+  challenge_solver: auto
+  challenge_solver_url: null
+  challenge_timeout: 45.0
 output:
   color: true
   show_progress: true
@@ -342,7 +387,7 @@ favorite_platforms: []
 
 ### `shell` / `intro`
 
-- `shell`: open the interactive prompt (`--no-animate`, `--stealth`, `--ghost` to set the starting state)
+- `shell`: open the interactive prompt (`--no-animate`, `--stealth`, `--ghost`, `--bypass-challenges` to set the starting state)
 - `intro`: print the hero screen (`--no-animate` for the static settled frame)
 
 ### `scan`
@@ -363,7 +408,11 @@ favorite_platforms: []
 - `--human-pacing`: log-normal think time with occasional reading pauses
 - `--host-concurrency`: max concurrent requests per host (default `2`; ghost uses `1`)
 - `--host-block-limit`: quarantine a host after N anti-bot blocks (`0` disables; ghost uses `3`)
-- `--ghost`: stealth + human pacing + host concurrency `1` + host block limit `3`
+- `--bypass-challenges` / `--no-bypass-challenges`: solve interstitials via the configured backend and replay clearance cookies/UA (ghost enables it)
+- `--challenge-solver auto|flaresolverr|playwright|off`: solver backend (default `auto`)
+- `--challenge-solver-url`: FlareSolverr endpoint (default `$FLARESOLVERR_URL` or `http://127.0.0.1:8191/v1`)
+- `--challenge-timeout`: seconds per solve attempt (default `45`)
+- `--ghost`: stealth + human pacing + host concurrency `1` + host block limit `3` + challenge bypass
 - `--include-nsfw`: include NSFW providers when available
 - `--no-cache`: bypass local cache
 - `--no-history`: do not persist the scan in history
@@ -468,7 +517,7 @@ python -m ruff check src tests
 python -m ruff format src tests
 ```
 
-Current suite: **335 tests** (provider evaluation, anti-bot/stealth behavior, hero/shell/line-editor, CLI smoke, and catalog contract checks).
+Current suite: **350 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

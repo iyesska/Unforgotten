@@ -68,6 +68,10 @@ class UnforgottenApp:
         human_pacing: bool | None = None,
         host_concurrency: int | None = None,
         host_block_limit: int | None = None,
+        bypass_challenges: bool | None = None,
+        challenge_solver: str | None = None,
+        challenge_solver_url: str | None = None,
+        challenge_timeout: float | None = None,
         max_platforms: int | None = None,
         no_cache: bool = False,
         save_history: bool = True,
@@ -104,6 +108,14 @@ class UnforgottenApp:
             options.host_concurrency = max(1, host_concurrency)
         if host_block_limit is not None:
             options.host_block_limit = max(0, host_block_limit)
+        if bypass_challenges is not None:
+            options.bypass_challenges = bypass_challenges
+        if challenge_solver is not None:
+            options.challenge_solver = challenge_solver
+        if challenge_solver_url is not None:
+            options.challenge_solver_url = challenge_solver_url
+        if challenge_timeout is not None:
+            options.challenge_timeout = max(1.0, float(challenge_timeout))
         ghost_mode = ghost is True
         if ghost_mode:
             # Ghost preset: every evasion knob on at once. Individual flags still
@@ -113,6 +125,8 @@ class UnforgottenApp:
             options.host_concurrency = 1 if host_concurrency is None else options.host_concurrency
             if host_block_limit is None and options.host_block_limit <= 0:
                 options.host_block_limit = 3
+            if bypass_challenges is None:
+                options.bypass_challenges = True
             if not jitter_explicit and delay_ms is None and options.jitter_ms == 0:
                 options.jitter_ms = 400
         elif explicit_stealth and options.jitter_ms == 0 and delay_ms is None:
@@ -159,6 +173,8 @@ class UnforgottenApp:
                 "human_pacing": options.human_pacing,
                 "host_concurrency": options.host_concurrency,
                 "host_block_limit": options.host_block_limit,
+                "bypass_challenges": options.bypass_challenges,
+                "challenge_solver": options.challenge_solver,
                 "ghost": ghost_mode,
                 "provider_count": len(providers),
                 "case_id": clean_case_id,

@@ -30,10 +30,18 @@ from unforgotten.engine.antibot import (
     is_retryable_status,
     warmup_url_for,
 )
+from unforgotten.engine.challenge_bypass import (
+    ChallengeSolution,
+    ChallengeSolver,
+    build_challenge_solver,
+    hostname_of,
+)
 from unforgotten.engine.stealth import (
     BROWSER_ACCEPT,
+    BROWSER_PROFILES,
     BROWSER_USER_AGENTS,
     BrowserIdentity,
+    BrowserProfile,
     delay_seconds,
     human_pace_seconds,
     new_identity,
@@ -82,6 +90,24 @@ def _http2_available() -> bool:
     return importlib.util.find_spec("h2") is not None
 
 
+def _is_mobile_user_agent(user_agent: str) -> bool:
+    lowered = user_agent.lower()
+    return any(token in lowered for token in ("android", "iphone", "ipad", "ipod", "mobile"))
+
+
+def _platform_from_user_agent(user_agent: str) -> str:
+    lowered = user_agent.lower()
+    if "android" in lowered:
+        return "Android"
+    if any(token in lowered for token in ("iphone", "ipad", "ipod")):
+        return "iOS"
+    if "macintosh" in lowered or "mac os" in lowered:
+        return "macOS"
+    if "linux" in lowered and "android" not in lowered:
+        return "Linux"
+    return "Windows"
+
+
 @dataclass(slots=True)
 class ScanOptions:
     timeout: float = 10.0
@@ -101,6 +127,10 @@ class ScanOptions:
     host_concurrency: int = PER_HOST_CONCURRENCY
     host_block_limit: int = 0
     warmup_on_challenge: bool = True
+    bypass_challenges: bool = False
+    challenge_solver: str = "auto"
+    challenge_solver_url: str | None = None
+    challenge_timeout: float = 45.0
 
     @classmethod
     def from_defaults(cls, defaults: ScanDefaults) -> ScanOptions:
@@ -122,6 +152,10 @@ class ScanOptions:
             ),
             host_block_limit=max(0, int(getattr(defaults, "host_block_limit", 0) or 0)),
             warmup_on_challenge=getattr(defaults, "warmup_on_challenge", True),
+            bypass_challenges=bool(getattr(defaults, "bypass_challenges", False)),
+            challenge_solver=str(getattr(defaults, "challenge_solver", "auto") or "auto"),
+            challenge_solver_url=getattr(defaults, "challenge_solver_url", None),
+            challenge_timeout=max(1.0, float(getattr(defaults, "challenge_timeout", 45.0) or 45.0)),
         )
 
 
@@ -139,6 +173,10 @@ class _ScanContext:
     host_identities: dict[str, BrowserIdentity] = field(default_factory=dict)
     host_blocks: dict[str, int] = field(default_factory=dict)
     quarantined_hosts: set[str] = field(default_factory=set)
+    # Host -> last solved challenge (cookies already applied to the shared client).
+    host_clearances: dict[str, ChallengeSolution] = field(default_factory=dict)
+    host_solver_locks: dict[str, asyncio.Lock] = field(default_factory=dict)
+    solver_attempted_hosts: set[str] = field(default_factory=set)
 
 
 class SearchEngine:
@@ -151,11 +189,17 @@ class SearchEngine:
         cache: CacheStore | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         rng: random.Random | None = None,
+        solver: ChallengeSolver | None = None,
     ) -> None:
         self.options = options or ScanOptions()
         self.cache = cache
         self.transport = transport
         self._rng = rng or random.Random()
+        self._solver = solver
+        if self._solver is None and self.options.bypass_challenges:
+            self._solver = build_challenge_solver(
+                self.options.challenge_solver, self.options.challenge_solver_url
+            )
 
     async def scan(
         self,
@@ -264,6 +308,7 @@ class SearchEngine:
             headers["User-Agent"] = explicit_ua
             for key in _CLIENT_HINT_KEYS:
                 headers.pop(key, None)
+        self._apply_clearance_user_agent(context, host, headers)
         try:
             async with self._host_semaphore(context, host):
                 await context.client.get(
@@ -304,6 +349,112 @@ class SearchEngine:
             return True
         return False
 
+    def _apply_clearance_user_agent(
+        self, context: _ScanContext, host: str, headers: dict[str, str]
+    ) -> None:
+        """Keep the UA bound to the clearance cookie unless --user-agent pinned one."""
+        clearance = context.host_clearances.get(host)
+        if clearance is None or not clearance.user_agent:
+            return
+        explicit_ua = self.options.user_agent
+        if explicit_ua and explicit_ua != DEFAULT_USER_AGENT:
+            return
+        headers["User-Agent"] = clearance.user_agent
+        for key in _CLIENT_HINT_KEYS:
+            headers.pop(key, None)
+
+    def _apply_solution(
+        self, context: _ScanContext, request_url: str, solution: ChallengeSolution
+    ) -> None:
+        """Replay clearance cookies on the shared client and pin the solver's UA."""
+        hostname = hostname_of(request_url)
+        if hostname:
+            for name, value in solution.cookies.items():
+                context.client.cookies.set(name, value, domain=hostname, path="/")
+        host = host_key_for(request_url)
+        if host in context.host_clearances:
+            return
+        context.host_clearances[host] = solution
+        if not solution.user_agent:
+            return
+        existing = self._identity_for_host(context, host)
+        known = next((p for p in BROWSER_PROFILES if p.user_agent == solution.user_agent), None)
+        profile = known or BrowserProfile(
+            user_agent=solution.user_agent,
+            platform=_platform_from_user_agent(solution.user_agent),
+            mobile=_is_mobile_user_agent(solution.user_agent),
+        )
+        context.host_identities[host] = BrowserIdentity(
+            profile=profile, accept_language=existing.accept_language
+        )
+
+    async def _try_bypass(
+        self, context: _ScanContext, host: str, request: ProbeRequest
+    ) -> ChallengeSolution | None:
+        """Spend at most one solver call per host; concurrent probes wait on the lock."""
+        if self._solver is None or host in context.solver_attempted_hosts:
+            return None
+        lock = context.host_solver_locks.get(host)
+        if lock is None:
+            lock = asyncio.Lock()
+            context.host_solver_locks[host] = lock
+        async with lock:
+            if host in context.solver_attempted_hosts:
+                return None
+            context.solver_attempted_hosts.add(host)
+            try:
+                solution = await self._solver.solve(
+                    str(request.url), timeout=self.options.challenge_timeout
+                )
+            except Exception as exc:  # noqa: BLE001 - solver failure falls back to normal handling
+                logger.debug("challenge solver failed for %s: %s", host, exc)
+                return None
+            if solution is None:
+                return None
+            self._apply_solution(context, str(request.url), solution)
+            logger.debug(
+                "challenge solved for %s via %s (%d cookies)",
+                host,
+                solution.provider,
+                len(solution.cookies),
+            )
+            return solution
+
+    @staticmethod
+    def _solution_answers(solution: ChallengeSolution, request: ProbeRequest) -> bool:
+        if request.method.upper() != "GET":
+            return False
+        if solution.requested_url != str(request.url):
+            return False
+        return solution.has_usable_page()
+
+    @staticmethod
+    def _response_from_solution(
+        request: ProbeRequest, solution: ChallengeSolution
+    ) -> httpx.Response:
+        skipped = {
+            "content-encoding",
+            "content-length",
+            "transfer-encoding",
+            "connection",
+            "keep-alive",
+            "x-solved-title",
+        }
+        headers = {k: v for k, v in solution.headers.items() if k.lower() not in skipped}
+        if not any(k.lower() == "content-type" for k in headers):
+            headers["content-type"] = "text/html; charset=utf-8"
+        content = (
+            b""
+            if solution.status_code in (204, 304)
+            else solution.body.encode("utf-8", errors="replace")
+        )
+        return httpx.Response(
+            status_code=solution.status_code,
+            headers=headers,
+            content=content,
+            request=httpx.Request(request.method.upper(), solution.url or str(request.url)),
+        )
+
     def _build_headers(
         self,
         request: ProbeRequest,
@@ -325,6 +476,7 @@ class SearchEngine:
                     attempt > 1
                     and previous_profile_ua
                     and identity.profile.user_agent == previous_profile_ua
+                    and host not in context.host_clearances
                 ):
                     # The pinned persona just got blocked; rotate it for the host so
                     # later probes on the same host inherit the new identity too.
@@ -359,6 +511,8 @@ class SearchEngine:
         else:
             # Plain mode: apply the project/custom UA the same way as before.
             headers["User-Agent"] = explicit_ua or DEFAULT_USER_AGENT
+        if context is not None and host is not None:
+            self._apply_clearance_user_agent(context, host, headers)
         return headers
 
     def _fallback_requests(
@@ -516,6 +670,18 @@ class SearchEngine:
                                 context.host_cooldowns.get(host, 0.0),
                                 time.monotonic() + cooldown,
                             )
+                            # A configured solver gets one shot per host: clearance
+                            # cookies + matching UA land on the shared client, and a
+                            # clean solved page for this exact URL is evaluated directly.
+                            solution = await self._try_bypass(context, host, current_request)
+                            if solution is not None and self._solution_answers(
+                                solution, current_request
+                            ):
+                                response = self._response_from_solution(current_request, solution)
+                                body = response.text or ""
+                                request_blocked = False
+                                last_error = None
+                                break
                             if self._note_host_block(context, host):
                                 quarantined = True
                                 quarantine_host = host

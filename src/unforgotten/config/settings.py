@@ -29,6 +29,10 @@ class ScanDefaults:
     host_concurrency: int = 2
     host_block_limit: int = 0
     warmup_on_challenge: bool = True
+    bypass_challenges: bool = False
+    challenge_solver: str = "auto"
+    challenge_solver_url: str | None = None
+    challenge_timeout: float = 45.0
 
 
 @dataclass(slots=True)

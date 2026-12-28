@@ -106,9 +106,11 @@ def test_app_scan_ghost_preset_sets_evasion_knobs(monkeypatch):
     assert options.human_pacing is True
     assert options.host_concurrency == 1
     assert options.host_block_limit == 3
+    assert options.bypass_challenges is True
     assert options.jitter_ms == 400
     assert inv.options["ghost"] is True
     assert inv.options["human_pacing"] is True
+    assert inv.options["bypass_challenges"] is True
 
     app.scan(
         ["alice"],
@@ -118,12 +120,14 @@ def test_app_scan_ghost_preset_sets_evasion_knobs(monkeypatch):
         human_pacing=False,
         host_concurrency=2,
         host_block_limit=0,
+        bypass_challenges=False,
         jitter_ms=50,
     )
     options = captured["options"]
     assert options.human_pacing is False
     assert options.host_concurrency == 2
     assert options.host_block_limit == 0
+    assert options.bypass_challenges is False
     assert options.jitter_ms == 50
 
 
@@ -136,3 +140,19 @@ def test_scan_options_from_defaults_reads_new_stealth_fields():
     assert options.host_concurrency == 1
     assert options.host_block_limit == 5
     assert options.stealth is True
+
+
+def test_scan_options_from_defaults_reads_challenge_bypass_fields():
+    from unforgotten.engine.scanner import ScanOptions
+
+    defaults = ScanDefaults(
+        bypass_challenges=True,
+        challenge_solver="flaresolverr",
+        challenge_solver_url="http://127.0.0.1:8191/v1",
+        challenge_timeout=15.0,
+    )
+    options = ScanOptions.from_defaults(defaults)
+    assert options.bypass_challenges is True
+    assert options.challenge_solver == "flaresolverr"
+    assert options.challenge_solver_url == "http://127.0.0.1:8191/v1"
+    assert options.challenge_timeout == 15.0
