@@ -22,6 +22,7 @@ class AppPaths:
     history_db: Path
     cache_db: Path
     graph_db: Path
+    watchlist_db: Path
     reports_dir: Path
 
     def ensure(self) -> None:
@@ -41,6 +42,7 @@ def get_paths() -> AppPaths:
         history_db=data_dir / "history.db",
         cache_db=cache_dir / "cache.db",
         graph_db=data_dir / "graph.db",
+        watchlist_db=data_dir / "watchlist.db",
         reports_dir=data_dir / "reports",
     )
 

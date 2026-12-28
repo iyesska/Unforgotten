@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **177** across 13 categories |
-| Tests | **507** passing (`python -m pytest`) |
+| Tests | **518** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -60,6 +60,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Output modes: Rich table, `--all`, `--exploded` evidence view, `--quiet`, `--json`, `--json-lines`
 - Report exports: JSON, CSV, TXT, HTML, and Markdown
 - Local SQLite cache with TTL and stats, plus saved investigation history and `history diff` to compare two scans
+- Watchlist (`watch add/list/show/remove/run`): re-check usernames on an interval (`--every 6h`), diff found profiles against the saved baseline (new, removed, confidence/URL/category changes), persist the last error per watch, run only due watches (`--due`), and exit `3` with `--fail-on-change` for cron/Task Scheduler automation
 - Bounded `Retry-After` handling (numeric seconds or HTTP-date)
 - Stealth mode: pinned per-host browser identity, request-kind-aware fetch headers, shuffled provider order, and request delay/jitter
 - Ghost mode: `--ghost` preset with human pacing (`--human-pacing`), per-host concurrency 1 (`--host-concurrency`), host quarantine (`--host-block-limit`), and challenge bypass (`--bypass-challenges`)
@@ -330,6 +331,22 @@ unforgotten history diff <old_id> <new_id>
 unforgotten history diff <old_id> <new_id> --json
 unforgotten history clear --yes
 ```
+
+### Watchlist (monitor usernames for changes)
+
+```bash
+unforgotten watch add alice --every 6h
+unforgotten watch add alice -p github -p reddit -c development --every 1d
+unforgotten watch list
+unforgotten watch list --json
+unforgotten watch show alice
+unforgotten watch run alice
+unforgotten watch run --due --json
+unforgotten watch run --due --fail-on-change   # exit 3 when any watch changed (cron/automation)
+unforgotten watch remove alice
+```
+
+The first `watch run` establishes the baseline of found profiles (no change alert). Later runs compare the current found snapshot per provider and report `+` new profiles, `-` removed profiles, and `~` changes (confidence, profile URL, category, provider name). Every run is saved as a normal investigation (history + graph projection), and re-adding an existing watch updates its filters/interval while keeping its baseline. Platform names or ids resolve to canonical ids, unknown platforms/categories are rejected, and intervals accept `30m`, `6h`, `1d`, or plain seconds (minimum 60s).
 
 ### Export a previous investigation
 
@@ -752,11 +769,11 @@ unforgotten platforms info github
 ```text
 src/unforgotten/
   cli/            # argument parsing, terminal rendering, hero/shell, line editor, animations
-  core/           # app orchestration, models, validation, graph/transform contracts
+  core/           # app orchestration, models, validation, graph/transform contracts, watchlist logic
   engine/         # async scanning engine + stealth/anti-bot helpers
   providers/      # provider base classes, platform catalog, registry
   intelligence/   # scoring, ranking, summary analysis
-  storage/        # SQLite history + cache + graph store
+  storage/        # SQLite history + cache + graph store + watchlist store
   export/         # JSON/CSV/TXT/HTML/Markdown + graph JSON/GraphML import/export + report packs
   config/         # settings + OS paths
   utils/          # logging/helpers
@@ -791,7 +808,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **507 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, report packs, CLI smoke, and catalog contract checks).
+Current suite: **518 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -812,6 +829,9 @@ python -m unforgotten report verify pack.zip
 python -m unforgotten graph export --output graph.json
 python -m unforgotten graph import graph.json --dry-run
 python -m unforgotten graph correlate
+python -m unforgotten watch add octocat -p github --every 6h
+python -m unforgotten watch run octocat
+python -m unforgotten watch list
 ```
 
 ### CI
@@ -855,13 +875,13 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI with live correlation table (`graph serve`, `/api/correlate`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), and cross-platform identity correlation scoring (`graph correlate`).
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI with live correlation table (`graph serve`, `/api/correlate`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run`, `--due`, `--fail-on-change`).
 
 Next up:
 
 - Richer web graph UI (Cytoscape/canvas) for pivots, expansion, filters, and case editing
 - DNS/WHOIS/RDAP enrichment connectors
-- Background job queue for scheduled/persistent scans
+- Native OS scheduler integration for watchlists (systemd timers / Task Scheduler templates)
 
 ## License
 

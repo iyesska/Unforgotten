@@ -63,14 +63,15 @@ HELP_ROWS: tuple[tuple[str, str], ...] = (
     ("/graph [args]", "Graph commands (default: /graph stats)"),
     ("/config", "Show effective configuration"),
     ("/cache [stats|path|clear]", "Cache commands (default: stats)"),
-    ("/report <args>", "Report export commands"),
+    ("/report <args>", "Report export/pack/verify commands"),
+    ("/watch [args]", "Watchlist: add, list, show, remove, run (default: list)"),
     ("/intro", "Replay the animated hero screen"),
     ("/clear", "Clear the screen and redraw the hero"),
     ("/help, ?", "Show this help"),
     ("/exit, /quit", "Leave the shell"),
 )
 
-_CLI_SUBCOMMANDS = {"platforms", "history", "graph", "config", "cache", "report"}
+_CLI_SUBCOMMANDS = {"platforms", "history", "graph", "config", "cache", "report", "watch"}
 
 
 class UnforgottenShell:
@@ -303,6 +304,8 @@ class UnforgottenShell:
                 self._error("Usage: /report export --output <file>")
             else:
                 return self._run_cli_command(["report", *rest])
+        elif cmd == "watch":
+            return self._run_cli_command(["watch", *(rest or ["list"])])
         else:
             self._error(f"Unknown command: /{cmd}. Try /help.")
         return True

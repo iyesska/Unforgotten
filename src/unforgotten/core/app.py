@@ -16,6 +16,7 @@ from unforgotten.providers.registry import ProviderRegistry
 from unforgotten.storage.cache import CacheStore
 from unforgotten.storage.graph import GraphStore
 from unforgotten.storage.history import HistoryStore
+from unforgotten.storage.watchlist import WatchStore
 
 ProgressCallback = Callable[[int, int, ScanResult], None]
 
@@ -30,12 +31,14 @@ class UnforgottenApp:
         history: HistoryStore | None = None,
         cache: CacheStore | None = None,
         graph: GraphStore | None = None,
+        watchlist: WatchStore | None = None,
     ) -> None:
         self.config = config or load_config()
         self.registry = ProviderRegistry()
         self.history = history or HistoryStore()
         self.cache = cache or CacheStore()
         self.graph = graph or GraphStore()
+        self.watchlist = watchlist or WatchStore()
         self.graph_projection = GraphProjection(store=self.graph)
         self.last_investigation: Investigation | None = None
 

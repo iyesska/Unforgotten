@@ -519,6 +519,70 @@ def build_parser() -> argparse.ArgumentParser:
     graph_case_remove.add_argument("case_id", help="Case entity id.")
     graph_case_remove.add_argument("entity_id", help="Entity id to detach.")
 
+    watch = sub.add_parser(
+        "watch",
+        help="Watchlist: monitor usernames on an interval and report profile changes.",
+    )
+    watch_sub = watch.add_subparsers(dest="watch_command", required=True)
+    watch_add = watch_sub.add_parser("add", help="Add or update a watched username.")
+    watch_add.add_argument("username", help="Username to watch.")
+    watch_add.add_argument(
+        "-p",
+        "--platform",
+        action="append",
+        default=[],
+        help="Limit checks to platform id/name. Repeatable.",
+    )
+    watch_add.add_argument(
+        "-c",
+        "--category",
+        action="append",
+        default=[],
+        help="Limit checks to category. Repeatable.",
+    )
+    watch_add.add_argument(
+        "--exclude-platform",
+        action="append",
+        default=[],
+        help="Exclude a platform id/name. Repeatable.",
+    )
+    watch_add.add_argument(
+        "--exclude-category",
+        action="append",
+        default=[],
+        help="Exclude a category. Repeatable.",
+    )
+    watch_add.add_argument(
+        "--every", default="6h", help="Check interval: 30m, 6h, 1d, or seconds (minimum 60s)."
+    )
+    watch_add.add_argument("--json", action="store_true", help="Print JSON result.")
+    watch_list = watch_sub.add_parser("list", help="List watched usernames and their schedule.")
+    watch_list.add_argument("--limit", type=int, default=100, help="Max watches to show.")
+    watch_list.add_argument("--json", action="store_true", help="Print JSON result.")
+    watch_show = watch_sub.add_parser(
+        "show", help="Show one watch with its baseline and last change."
+    )
+    watch_show.add_argument("username", help="Watched username.")
+    watch_show.add_argument("--json", action="store_true", help="Print JSON result.")
+    watch_remove = watch_sub.add_parser("remove", help="Remove a watched username.")
+    watch_remove.add_argument("username", help="Watched username.")
+    watch_run = watch_sub.add_parser(
+        "run", help="Check watches now, diff against the baseline, and report changes."
+    )
+    watch_run.add_argument("username", nargs="?", help="Run only this watched username.")
+    watch_run.add_argument(
+        "--due", action="store_true", help="Run only watches whose interval has elapsed."
+    )
+    watch_run.add_argument(
+        "--no-cache", action="store_true", help="Bypass the local cache for these checks."
+    )
+    watch_run.add_argument(
+        "--fail-on-change",
+        action="store_true",
+        help="Exit with code 3 when any watch changed (for cron/Task Scheduler).",
+    )
+    watch_run.add_argument("--json", action="store_true", help="Print JSON result.")
+
     shell = sub.add_parser(
         "shell",
         help="Open the interactive prompt: animated hero, slash commands, line editing.",
@@ -1667,6 +1731,259 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
     raise ValidationError("Unknown graph command.")
 
 
+def _watch_filters_label(watch: dict) -> str:
+    parts: list[str] = []
+    if watch.get("platforms"):
+        parts.append("platforms: " + ", ".join(watch["platforms"]))
+    if watch.get("categories"):
+        parts.append("categories: " + ", ".join(watch["categories"]))
+    if watch.get("exclude_platforms"):
+        parts.append("exclude: " + ", ".join(watch["exclude_platforms"]))
+    if watch.get("exclude_categories"):
+        parts.append("exclude categories: " + ", ".join(watch["exclude_categories"]))
+    return "; ".join(parts) if parts else "all platforms"
+
+
+def _print_watch_result(console, result: dict) -> None:
+    username = result["username"]
+    if result.get("error"):
+        console.print(f"[bold red]Error:[/bold red] {username}: {result['error']}")
+        return
+    if result.get("first_run"):
+        render_notice(
+            console,
+            f"{username}: baseline established ({result['found']} found, "
+            f"investigation {result['investigation_id']})",
+        )
+        return
+    render_notice(
+        console,
+        f"{username}: {result['found']} found "
+        f"(+{len(result['added'])} new, -{len(result['removed'])} removed, "
+        f"~{len(result['changed'])} changed) "
+        f"[investigation {result['investigation_id']}]",
+    )
+    for item in result["added"]:
+        console.print(
+            f"  + {item.get('provider_name') or item['provider_id']} ({item['provider_id']}) "
+            f"{item.get('profile_url') or '-'} [{item.get('confidence') or '?'}]",
+            markup=False,
+        )
+    for item in result["removed"]:
+        console.print(
+            f"  - {item.get('provider_name') or item['provider_id']} ({item['provider_id']}) "
+            f"{item.get('profile_url') or '-'} [{item.get('confidence') or '?'}]",
+            markup=False,
+        )
+    for item in result["changed"]:
+        old = item.get("old") or {}
+        new = item.get("new") or {}
+        diffs = [
+            f"{field}: {old.get(field)!r} -> {new.get(field)!r}"
+            for field in ("confidence", "profile_url", "category", "provider_name")
+            if old.get(field) != new.get(field)
+        ]
+        detail = ", ".join(diffs) if diffs else "updated"
+        console.print(
+            f"  ~ {item.get('provider_name') or item['provider_id']} ({item['provider_id']}): {detail}",
+            markup=False,
+        )
+    if not result["has_changes"]:
+        console.print("  no changes")
+
+
+def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
+    import json
+
+    from rich.table import Table
+
+    from unforgotten.core.validation import validate_username
+    from unforgotten.core.watchlist import (
+        change_counts,
+        format_interval,
+        is_watch_due,
+        normalize_watch_filters,
+        parse_interval,
+        run_watches,
+        watch_next_run_at,
+    )
+
+    cmd = args.watch_command
+    if cmd == "add":
+        username = validate_username(args.username)
+        filters = normalize_watch_filters(
+            app,
+            platforms=args.platform,
+            categories=args.category,
+            exclude_platforms=args.exclude_platform,
+            exclude_categories=args.exclude_category,
+        )
+        interval = parse_interval(args.every)
+        existing = app.watchlist.get(username)
+        watch = app.watchlist.add(username, interval_seconds=interval, **filters)
+        payload = {
+            **watch,
+            "interval": format_interval(watch["interval_seconds"]),
+            "due": is_watch_due(watch),
+            "next_run_at": watch_next_run_at(watch),
+            "updated": existing is not None,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        action = "updated" if existing is not None else "added"
+        render_notice(
+            console,
+            f"Watch {action}: {watch['username']} (every {payload['interval']}, "
+            f"{_watch_filters_label(watch)})",
+        )
+        if existing is not None and existing.get("baseline") is not None:
+            console.print("Baseline preserved; run 'unforgotten watch run' to check for changes.")
+        return 0
+
+    if cmd == "list":
+        watches = app.watchlist.list(limit=max(1, int(args.limit)))
+        rows = [
+            {
+                **watch,
+                "interval": format_interval(watch["interval_seconds"]),
+                "due": is_watch_due(watch),
+                "next_run_at": watch_next_run_at(watch),
+                "change_counts": change_counts(watch.get("last_change")),
+            }
+            for watch in watches
+        ]
+        if getattr(args, "json", False):
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return 0
+        if not rows:
+            render_notice(
+                console, "No watches configured. Add one with: unforgotten watch add <username>"
+            )
+            return 0
+        table = Table(title="Watchlist", show_lines=False)
+        table.add_column("Username", style="cyan")
+        table.add_column("Every")
+        table.add_column("Last run", style="dim")
+        table.add_column("Next due", style="dim")
+        table.add_column("Found", justify="right")
+        table.add_column("Last change")
+        table.add_column("Filters")
+        for row in rows:
+            last_run = (row.get("last_run_at") or "-")[:19].replace("T", " ")
+            if row.get("last_run_at") is None:
+                next_due = "now" if row["due"] else "-"
+            else:
+                next_due = (
+                    "now" if row["due"] else (row.get("next_run_at") or "-")[:19].replace("T", " ")
+                )
+            counts = row["change_counts"]
+            if row.get("last_change") is None:
+                change_label = "-"
+            else:
+                change_label = f"+{counts['added']} -{counts['removed']} ~{counts['changed']}"
+            table.add_row(
+                row["username"],
+                row["interval"],
+                last_run,
+                next_due,
+                str(row.get("last_found_count", 0)),
+                change_label,
+                _watch_filters_label(row),
+            )
+        console.print(table)
+        console.print(f"Total: {len(rows)}")
+        errors = [row for row in rows if row.get("last_error")]
+        for row in errors:
+            console.print(f"  ! {row['username']}: {row['last_error']}")
+        return 0
+
+    if cmd == "show":
+        watch = app.watchlist.get(args.username)
+        if watch is None:
+            raise ValidationError(f"Watch not found: {args.username}")
+        counts = change_counts(watch.get("last_change"))
+        payload = {
+            **watch,
+            "interval": format_interval(watch["interval_seconds"]),
+            "due": is_watch_due(watch),
+            "next_run_at": watch_next_run_at(watch),
+            "change_counts": counts,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        console.print(f"Username:      {watch['username']}")
+        console.print(f"Every:         {payload['interval']}")
+        console.print(f"Filters:       {_watch_filters_label(watch)}")
+        console.print(f"Created:       {watch['created_at']}")
+        console.print(f"Updated:       {watch['updated_at']}")
+        console.print(f"Last run:      {watch.get('last_run_at') or 'never'}")
+        console.print(
+            f"Next due:      {'now' if payload['due'] else payload.get('next_run_at') or '-'}"
+        )
+        console.print(f"Investigation: {watch.get('last_investigation_id') or '-'}")
+        if watch.get("last_error"):
+            console.print(f"Last error:    {watch['last_error']}")
+        baseline = watch.get("baseline") or {}
+        console.print(f"Baseline:      {len(baseline)} found")
+        for provider_id in sorted(baseline):
+            item = baseline[provider_id]
+            console.print(
+                f"  - {item.get('provider_name') or provider_id} ({provider_id}) "
+                f"{item.get('profile_url') or '-'} [{item.get('confidence') or '?'}]"
+            )
+        if watch.get("last_change") is not None:
+            console.print(
+                f"Last change:   +{counts['added']} new, -{counts['removed']} removed, "
+                f"~{counts['changed']} changed"
+            )
+        return 0
+
+    if cmd == "remove":
+        if not app.watchlist.remove(args.username):
+            raise ValidationError(f"Watch not found: {args.username}")
+        render_notice(console, f"Watch removed: {args.username}")
+        return 0
+
+    if cmd == "run":
+        if args.username:
+            watch = app.watchlist.get(args.username)
+            if watch is None:
+                raise ValidationError(f"Watch not found: {args.username}")
+            watches = [watch]
+        else:
+            watches = app.watchlist.list(limit=10000)
+            if args.due:
+                watches = [watch for watch in watches if is_watch_due(watch)]
+        if not watches:
+            if getattr(args, "json", False):
+                print("[]")
+                return 0
+            message = (
+                "No watches due."
+                if args.due
+                else "No watches configured. Add one with: unforgotten watch add <username>"
+            )
+            render_notice(console, message)
+            return 0
+        results = run_watches(app, watches, no_cache=bool(args.no_cache))
+        if getattr(args, "json", False):
+            print(json.dumps(results, ensure_ascii=False, indent=2))
+        else:
+            for result in results:
+                _print_watch_result(console, result)
+        errors = [r for r in results if r.get("error")]
+        changed = any(r.get("has_changes") for r in results)
+        if getattr(args, "fail_on_change", False) and changed:
+            return 3
+        if errors:
+            return 1
+        return 0
+
+    raise ValidationError("Unknown watch command.")
+
+
 def _interactive_terminal() -> bool:
     try:
         return bool(sys.stdin and sys.stdin.isatty() and sys.stdout and sys.stdout.isatty())
@@ -1724,6 +2041,8 @@ def main(argv: list[str] | None = None, *, app: UnforgottenApp | None = None) ->
             return _handle_cache(args, app, console)
         if args.command == "graph":
             return _handle_graph(args, app, console)
+        if args.command == "watch":
+            return _handle_watch(args, app, console)
         if args.command == "intro":
             return _handle_intro(args, console)
         if args.command == "shell":

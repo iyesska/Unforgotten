@@ -38,6 +38,9 @@ python -m unforgotten report verify pack.zip
 python -m unforgotten graph export --output graph.json
 python -m unforgotten graph import graph.json --dry-run
 python -m unforgotten graph correlate
+python -m unforgotten watch add octocat -p github --every 6h
+python -m unforgotten watch run octocat
+python -m unforgotten watch list
 ```
 
 For higher GitHub rate limits, set `GITHUB_TOKEN` (or `GH_TOKEN`) before scanning.
