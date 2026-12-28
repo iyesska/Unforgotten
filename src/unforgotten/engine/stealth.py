@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 # Rotating realistic browser profiles for stealth scans. The project User-Agent
 # is intentionally never used here; an explicit --user-agent still wins.
@@ -151,11 +152,62 @@ def _profile_for_user_agent(user_agent: str) -> BrowserProfile | None:
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class BrowserIdentity:
+    """One pinned browser persona: UA, client hints and language stay together."""
+
+    profile: BrowserProfile
+    accept_language: str
+
+
+def new_identity(
+    rng: random.Random | None = None, *, exclude_user_agent: str | None = None
+) -> BrowserIdentity:
+    """Pick a fresh coherent identity, optionally avoiding a given User-Agent."""
+    r = rng or random
+    pool = [p for p in BROWSER_PROFILES if p.user_agent != exclude_user_agent]
+    profile = r.choice(pool or list(BROWSER_PROFILES))
+    return BrowserIdentity(profile=profile, accept_language=pick_accept_language(r))
+
+
+def _origin_of(url: str | None) -> str | None:
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.netloc:
+        return None
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+def _site_relation(request_url: str | None, site_url: str | None) -> str:
+    """Approximate Sec-Fetch-Site from the request URL and the provider's site URL."""
+    if not request_url or not site_url:
+        return "same-origin"
+    request_host = (urlsplit(request_url).hostname or "").lower()
+    site_host = (urlsplit(site_url).hostname or "").lower()
+    if not request_host or not site_host:
+        return "same-origin"
+    if request_host == site_host:
+        return "same-origin"
+    if request_host.endswith("." + site_host) or site_host.endswith("." + request_host):
+        return "same-site"
+    return "cross-site"
+
+
+def _is_api_accept(accept: str | None) -> bool:
+    value = (accept or "").lower()
+    return "application/json" in value and "text/html" not in value
+
+
 def randomize_request_headers(
     headers: Mapping[str, str],
     rng: random.Random,
     *,
     profile: BrowserProfile | None = None,
+    accept_language: str | None = None,
+    url: str | None = None,
+    site_url: str | None = None,
+    referer: str | None = None,
 ) -> dict[str, str]:
     """Return request headers with a coherent rotating browser profile.
 
@@ -163,6 +215,11 @@ def randomize_request_headers(
     the generic BaseProvider Accept is swapped for a realistic browser value.
     Client Hints are emitted only for Chromium-based profiles and stripped for
     Safari/Firefox so the header set never contradicts the User-Agent.
+
+    Header shape follows the request kind: HTML probes look like address-bar
+    navigations, while JSON-only API probes look like same-site fetch/XHR calls
+    (fetch Sec-Fetch values plus Origin/Referer for the provider's site) instead
+    of a document navigation, which no browser would send for that Accept.
     """
     randomized = dict(headers)
     existing_ua = randomized.get("User-Agent", "")
@@ -177,17 +234,42 @@ def randomize_request_headers(
         randomized["sec-ch-ua"] = chosen.sec_ch_ua
         randomized["sec-ch-ua-mobile"] = "?1" if chosen.mobile else "?0"
         randomized["sec-ch-ua-platform"] = f'"{chosen.platform}"'
-    randomized.update(
-        {
-            "User-Agent": chosen.user_agent,
-            "Accept-Language": pick_accept_language(rng),
-            "Sec-Fetch-Dest": "document",
-            "Sec-Fetch-Mode": "navigate",
-            "Sec-Fetch-Site": "none",
-            "Sec-Fetch-User": "?1",
-            "Upgrade-Insecure-Requests": "1",
-        }
-    )
+    common = {
+        "User-Agent": chosen.user_agent,
+        "Accept-Language": accept_language or pick_accept_language(rng),
+    }
+    if _is_api_accept(randomized.get("Accept")):
+        origin = _origin_of(site_url or url)
+        randomized.pop("Upgrade-Insecure-Requests", None)
+        randomized.pop("Sec-Fetch-User", None)
+        common.update(
+            {
+                "Sec-Fetch-Dest": "empty",
+                "Sec-Fetch-Mode": "cors",
+                "Sec-Fetch-Site": _site_relation(url, site_url),
+            }
+        )
+        if origin:
+            randomized["Origin"] = origin
+            randomized["Referer"] = referer or (origin + "/")
+    else:
+        randomized.pop("Origin", None)
+        common.update(
+            {
+                "Sec-Fetch-Dest": "document",
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Site": "none",
+                "Sec-Fetch-User": "?1",
+                "Upgrade-Insecure-Requests": "1",
+            }
+        )
+        if referer:
+            randomized["Referer"] = referer
+            common["Sec-Fetch-Site"] = "same-origin"
+        elif "Referer" in randomized and site_url:
+            randomized["Referer"] = site_url
+            common["Sec-Fetch-Site"] = _site_relation(url, site_url)
+    randomized.update(common)
     return randomized
 
 
@@ -198,4 +280,30 @@ def delay_seconds(delay_ms: int, jitter_ms: int, rng: random.Random | None = Non
     if fixed == 0 and jitter == 0:
         return 0.0
     extra = (rng or random).uniform(0, jitter) if jitter > 0 else 0.0
+    return min(fixed + extra, float(MAX_DELAY_MS)) / 1000.0
+
+
+READING_PAUSE_CHANCE = 0.07
+MIN_READING_PAUSE_MS = 400.0
+MAX_READING_PAUSE_MS = 2_500.0
+
+
+def human_pace_seconds(delay_ms: int, jitter_ms: int, rng: random.Random | None = None) -> float:
+    """Bounded human-like think time.
+
+    Uniform jitter has a flat histogram that is easy to separate from human
+    timing. A log-normal body (median half of ``jitter_ms``, capped at 2x) plus
+    a rare reading pause looks like a person skimming pages instead of a timer.
+    ``jitter_ms`` is the spread knob here, not a hard maximum.
+    """
+    r = rng or random
+    fixed = min(max(0, int(delay_ms)), MAX_DELAY_MS)
+    spread = min(max(0, int(jitter_ms)), MAX_DELAY_MS)
+    extra = 0.0
+    if spread > 0:
+        extra = min(float(spread) * 2.0, float(spread) * 0.5 * r.lognormvariate(0.0, 0.6))
+        if r.random() < READING_PAUSE_CHANCE:
+            extra += r.uniform(MIN_READING_PAUSE_MS, MAX_READING_PAUSE_MS)
+    if fixed == 0 and extra == 0.0:
+        return 0.0
     return min(fixed + extra, float(MAX_DELAY_MS)) / 1000.0

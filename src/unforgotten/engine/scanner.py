@@ -33,8 +33,10 @@ from unforgotten.engine.antibot import (
 from unforgotten.engine.stealth import (
     BROWSER_ACCEPT,
     BROWSER_USER_AGENTS,
+    BrowserIdentity,
     delay_seconds,
-    pick_profile,
+    human_pace_seconds,
+    new_identity,
     randomize_request_headers,
 )
 from unforgotten.storage.cache import CacheStore
@@ -95,6 +97,9 @@ class ScanOptions:
     stealth: bool = False
     delay_ms: int = 0
     jitter_ms: int = 0
+    human_pacing: bool = False
+    host_concurrency: int = PER_HOST_CONCURRENCY
+    host_block_limit: int = 0
     warmup_on_challenge: bool = True
 
     @classmethod
@@ -111,6 +116,11 @@ class ScanOptions:
             stealth=getattr(defaults, "stealth", False),
             delay_ms=getattr(defaults, "delay_ms", 0),
             jitter_ms=getattr(defaults, "jitter_ms", 0),
+            human_pacing=getattr(defaults, "human_pacing", False),
+            host_concurrency=max(
+                1, int(getattr(defaults, "host_concurrency", PER_HOST_CONCURRENCY) or 1)
+            ),
+            host_block_limit=max(0, int(getattr(defaults, "host_block_limit", 0) or 0)),
             warmup_on_challenge=getattr(defaults, "warmup_on_challenge", True),
         )
 
@@ -122,6 +132,13 @@ class _ScanContext:
     host_semaphores: dict[str, asyncio.Semaphore] = field(default_factory=dict)
     host_cooldowns: dict[str, float] = field(default_factory=dict)
     warmed_hosts: set[str] = field(default_factory=set)
+    # Host -> homepage URL fetched during warmup, reused as Referer on the retry.
+    warmed_referers: dict[str, str] = field(default_factory=dict)
+    # One pinned browser identity per host; rotating UA per request to the same
+    # host is itself a fingerprint, so identities only change on a block/retry.
+    host_identities: dict[str, BrowserIdentity] = field(default_factory=dict)
+    host_blocks: dict[str, int] = field(default_factory=dict)
+    quarantined_hosts: set[str] = field(default_factory=set)
 
 
 class SearchEngine:
@@ -213,7 +230,8 @@ class SearchEngine:
     def _host_semaphore(self, context: _ScanContext, host: str) -> asyncio.Semaphore:
         semaphore = context.host_semaphores.get(host)
         if semaphore is None:
-            semaphore = asyncio.Semaphore(PER_HOST_CONCURRENCY)
+            limit = max(1, int(self.options.host_concurrency or PER_HOST_CONCURRENCY))
+            semaphore = asyncio.Semaphore(limit)
             context.host_semaphores[host] = semaphore
         return semaphore
 
@@ -234,7 +252,18 @@ class SearchEngine:
         if not warmup or host in context.warmed_hosts:
             return
         context.warmed_hosts.add(host)
-        headers = randomize_request_headers({"Accept": BROWSER_ACCEPT}, self._rng)
+        identity = self._identity_for_host(context, host)
+        headers = randomize_request_headers(
+            {"Accept": BROWSER_ACCEPT},
+            self._rng,
+            profile=identity.profile,
+            accept_language=identity.accept_language,
+        )
+        explicit_ua = self.options.user_agent
+        if explicit_ua and explicit_ua != DEFAULT_USER_AGENT:
+            headers["User-Agent"] = explicit_ua
+            for key in _CLIENT_HINT_KEYS:
+                headers.pop(key, None)
         try:
             async with self._host_semaphore(context, host):
                 await context.client.get(
@@ -243,8 +272,37 @@ class SearchEngine:
                     timeout=min(self.options.timeout, 5.0),
                     follow_redirects=True,
                 )
+            context.warmed_referers[host] = warmup
         except Exception:  # noqa: BLE001 - warmup failure must not abort the probe
             logger.debug("warmup request failed for %s", warmup, exc_info=True)
+
+    def _identity_for_host(self, context: _ScanContext, host: str) -> BrowserIdentity:
+        identity = context.host_identities.get(host)
+        if identity is None:
+            identity = new_identity(self._rng)
+            context.host_identities[host] = identity
+        return identity
+
+    def _rotate_host_identity(
+        self, context: _ScanContext, host: str, previous_user_agent: str | None
+    ) -> BrowserIdentity:
+        identity = new_identity(self._rng, exclude_user_agent=previous_user_agent)
+        context.host_identities[host] = identity
+        return identity
+
+    def _note_host_block(self, context: _ScanContext, host: str) -> bool:
+        """Count a real anti-bot block. Returns True when the host is now quarantined."""
+        limit = int(self.options.host_block_limit or 0)
+        if limit <= 0:
+            return False
+        count = context.host_blocks.get(host, 0) + 1
+        context.host_blocks[host] = count
+        if count >= limit:
+            if host not in context.quarantined_hosts:
+                logger.debug("host %s quarantined after %d anti-bot blocks", host, count)
+            context.quarantined_hosts.add(host)
+            return True
+        return False
 
     def _build_headers(
         self,
@@ -252,15 +310,36 @@ class SearchEngine:
         *,
         attempt: int,
         previous_profile_ua: str | None,
+        context: _ScanContext | None = None,
+        host: str | None = None,
+        site_url: str | None = None,
+        referer: str | None = None,
     ) -> dict[str, str]:
         base = dict(request.headers)
         provider_ua = base.get("User-Agent")
         use_browser_profile = self.options.stealth or attempt > 1
         if use_browser_profile:
-            profile = pick_profile(self._rng)
-            if attempt > 1 and previous_profile_ua and profile.user_agent == previous_profile_ua:
-                profile = pick_profile(self._rng)
-            headers = randomize_request_headers(base, self._rng, profile=profile)
+            if context is not None and host is not None:
+                identity = self._identity_for_host(context, host)
+                if (
+                    attempt > 1
+                    and previous_profile_ua
+                    and identity.profile.user_agent == previous_profile_ua
+                ):
+                    # The pinned persona just got blocked; rotate it for the host so
+                    # later probes on the same host inherit the new identity too.
+                    identity = self._rotate_host_identity(context, host, previous_profile_ua)
+            else:
+                identity = new_identity(self._rng, exclude_user_agent=previous_profile_ua)
+            headers = randomize_request_headers(
+                base,
+                self._rng,
+                profile=identity.profile,
+                accept_language=identity.accept_language,
+                url=str(request.url),
+                site_url=site_url,
+                referer=referer,
+            )
         else:
             headers = base
 
@@ -353,6 +432,8 @@ class SearchEngine:
             )
 
         requests = [request, *self._fallback_requests(provider, normalized, request)]
+        primary_host = host_key_for(str(request.url))
+        site_url = getattr(meta, "site_url", None)
         start = time.perf_counter()
         attempts = max(1, self.options.retries + 1)
         last_error: str | None = None
@@ -360,27 +441,55 @@ class SearchEngine:
         chosen_request = request
         body = ""
         request_blocked = False
+        quarantined = False
+        quarantine_host: str | None = None
 
         for request_index, current_request in enumerate(requests):
             host = host_key_for(str(current_request.url))
+            if host in context.quarantined_hosts:
+                quarantined = True
+                quarantine_host = host
+                response = None
+                request_blocked = True
+                break
             previous_profile_ua: str | None = None
             response = None
             request_blocked = False
+            host_just_quarantined = False
 
             for attempt in range(1, attempts + 1):
+                if host in context.quarantined_hosts:
+                    quarantined = True
+                    quarantine_host = host
+                    request_blocked = True
+                    break
                 request_headers = self._build_headers(
                     current_request,
                     attempt=attempt,
                     previous_profile_ua=previous_profile_ua,
+                    context=context,
+                    host=host,
+                    site_url=site_url,
+                    referer=context.warmed_referers.get(host),
                 )
                 previous_profile_ua = request_headers.get("User-Agent")
-                pace = delay_seconds(self.options.delay_ms, self.options.jitter_ms, self._rng)
+                if self.options.human_pacing:
+                    pace = human_pace_seconds(
+                        self.options.delay_ms, self.options.jitter_ms, self._rng
+                    )
+                else:
+                    pace = delay_seconds(self.options.delay_ms, self.options.jitter_ms, self._rng)
                 if pace > 0:
                     await asyncio.sleep(pace)
                 await self._respect_cooldown(context, host)
 
                 try:
                     async with self._host_semaphore(context, host):
+                        if host in context.quarantined_hosts:
+                            quarantined = True
+                            quarantine_host = host
+                            request_blocked = True
+                            break
                         response = await context.client.request(
                             current_request.method.upper(),
                             current_request.url,
@@ -395,14 +504,8 @@ class SearchEngine:
                         )
                     body = response.text or ""
                     last_error = None
-                    if (
-                        is_retryable_status(response.status_code)
-                        or detect_challenge(response.status_code, dict(response.headers), body)
-                        is not None
-                    ):
-                        marker = detect_challenge(
-                            response.status_code, dict(response.headers), body
-                        )
+                    marker = detect_challenge(response.status_code, dict(response.headers), body)
+                    if is_retryable_status(response.status_code) or marker is not None:
                         request_blocked = True
                         last_error = f"HTTP {response.status_code}" + (
                             f" ({marker})" if marker else ""
@@ -413,6 +516,11 @@ class SearchEngine:
                                 context.host_cooldowns.get(host, 0.0),
                                 time.monotonic() + cooldown,
                             )
+                            if self._note_host_block(context, host):
+                                quarantined = True
+                                quarantine_host = host
+                                host_just_quarantined = True
+                                break
                     else:
                         request_blocked = False
                         break
@@ -439,12 +547,35 @@ class SearchEngine:
                 break
             if request_index < len(requests) - 1:
                 # Primary endpoint blocked/rate-limited: try the provider's fallback.
-                if response is not None:
+                next_host = host_key_for(str(requests[request_index + 1].url))
+                if next_host in context.quarantined_hosts:
+                    quarantined = True
+                    quarantine_host = next_host
+                    break
+                if response is not None and not host_just_quarantined:
                     await self._warmup_host(context, str(current_request.url))
+                # A fallback on another host gets its own identity/cooldown; do not
+                # let the previous host's quarantine decide the final outcome.
+                quarantined = False
+                quarantine_host = None
                 continue
             break
 
         elapsed_ms = int((time.perf_counter() - start) * 1000)
+
+        if quarantined:
+            # Stop spending requests on a host that is already blocking us; the
+            # remaining probes resolve as unknown evidence instead of errors.
+            outcome = ProbeOutcome(
+                status=MatchStatus.UNKNOWN,
+                confidence=Confidence.LOW,
+                profile_url=None,
+                reason="Skipped: host quarantined after repeated anti-bot blocks.",
+                evidence=f"quarantine:{quarantine_host or primary_host}",
+            )
+            return self._result_from_outcome(
+                provider, username, outcome, http_status=None, elapsed_ms=elapsed_ms
+            )
 
         if response is None:
             outcome = ProbeOutcome(

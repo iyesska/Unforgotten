@@ -25,6 +25,9 @@ class ScanDefaults:
     stealth: bool = False
     delay_ms: int = 0
     jitter_ms: int = 0
+    human_pacing: bool = False
+    host_concurrency: int = 2
+    host_block_limit: int = 0
     warmup_on_challenge: bool = True
 
 

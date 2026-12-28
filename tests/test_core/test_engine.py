@@ -17,9 +17,11 @@ from unforgotten.engine.scanner import (
 from unforgotten.engine.stealth import (
     ACCEPT_LANGUAGES,
     BROWSER_ACCEPT,
+    BROWSER_PROFILES,
     BROWSER_USER_AGENTS,
     MAX_DELAY_MS,
     delay_seconds,
+    human_pace_seconds,
     randomize_request_headers,
 )
 from unforgotten.providers.base import StatusCodeProvider
@@ -236,7 +238,11 @@ def test_stealth_preserves_explicit_user_agent_and_provider_accept():
     asyncio.run(engine.scan(["alice"], [provider]))
     assert seen[0]["user-agent"] == "CustomAgent/9.9"
     assert seen[0]["accept"] == "application/json"
-    assert seen[0]["sec-fetch-site"] == "none"
+    # JSON-only probes look like same-origin fetch calls, not address-bar navigations.
+    assert seen[0]["sec-fetch-site"] == "same-origin"
+    assert seen[0]["sec-fetch-mode"] == "cors"
+    assert seen[0]["sec-fetch-dest"] == "empty"
+    assert seen[0]["origin"] == "https://json.test"
 
 
 def test_stealth_keeps_provider_specific_browser_user_agent():
@@ -261,3 +267,166 @@ def test_stealth_keeps_provider_specific_browser_user_agent():
     )
     asyncio.run(engine.scan(["alice"], [_ProviderUAProvider()]))
     assert seen == ["ProviderBrowser/1.0"]
+
+
+def test_stealth_pins_one_identity_per_host_across_probes():
+    seen: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.headers))
+        return httpx.Response(200, text="ok")
+
+    options = ScanOptions(
+        use_cache=False,
+        timeout=5.0,
+        retries=0,
+        stealth=True,
+        delay_ms=0,
+        jitter_ms=0,
+    )
+    engine = SearchEngine(
+        options=options,
+        transport=httpx.MockTransport(handler),
+        rng=random.Random(11),
+    )
+    asyncio.run(engine.scan(["alice", "bob"], [_NamedProvider("shared", "shared.test")]))
+    assert len(seen) == 2
+    # Same host, same persona: UA, language and hints stay pinned instead of rotating.
+    assert seen[0]["user-agent"] == seen[1]["user-agent"]
+    assert seen[0]["user-agent"] in BROWSER_USER_AGENTS
+    assert seen[0]["accept-language"] == seen[1]["accept-language"]
+    assert seen[0]["sec-fetch-site"] == "none"
+    assert seen[0]["sec-fetch-mode"] == "navigate"
+
+
+def test_stealth_rotates_identity_on_block_retry(monkeypatch):
+    seen: list[dict[str, str]] = []
+    responses = iter([httpx.Response(429), httpx.Response(200, text="ok")])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.headers))
+        return next(responses)
+
+    async def fast_sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr("unforgotten.engine.scanner.asyncio.sleep", fast_sleep)
+    options = ScanOptions(
+        use_cache=False,
+        timeout=5.0,
+        retries=1,
+        stealth=True,
+        delay_ms=0,
+        jitter_ms=0,
+        warmup_on_challenge=False,
+    )
+    engine = SearchEngine(
+        options=options,
+        transport=httpx.MockTransport(handler),
+        rng=random.Random(12),
+    )
+    results = asyncio.run(engine.scan(["alice"], [_NamedProvider("p", "shared.test")]))
+    assert results[0].status == MatchStatus.FOUND
+    assert len(seen) >= 2
+    blocked_ua = seen[0]["user-agent"]
+    retry_headers = [h for h in seen[1:] if h["user-agent"] != blocked_ua]
+    assert retry_headers, "blocked persona should rotate on retry"
+
+
+def test_stealth_quarantines_host_after_repeated_blocks():
+    requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        return httpx.Response(403, text="denied")
+
+    providers = [
+        _NamedProvider("p1", "blocked.test"),
+        _NamedProvider("p2", "blocked.test"),
+    ]
+    options = ScanOptions(
+        use_cache=False,
+        timeout=5.0,
+        retries=0,
+        stealth=False,
+        concurrency=1,
+        host_block_limit=1,
+        warmup_on_challenge=False,
+        delay_ms=0,
+        jitter_ms=0,
+    )
+    engine = SearchEngine(
+        options=options,
+        transport=httpx.MockTransport(handler),
+        rng=random.Random(13),
+    )
+    results = asyncio.run(engine.scan(["alice"], providers))
+    assert len(requests) == 1
+    assert all(r.status == MatchStatus.UNKNOWN for r in results)
+    assert all("quarantined" in (r.reason or "") for r in results)
+    assert all(r.evidence == "quarantine:blocked.test" for r in results)
+
+
+def test_human_pace_seconds_is_skewed_and_bounded():
+    rng = random.Random(21)
+    assert human_pace_seconds(0, 0, rng) == 0.0
+    samples = [human_pace_seconds(100, 200, rng) for _ in range(1500)]
+    assert all(0.1 <= value <= MAX_DELAY_MS / 1000 for value in samples)
+    extra = [value - 0.1 for value in samples]
+    mean = sum(extra) / len(extra)
+    ordered = sorted(extra)
+    median = ordered[len(ordered) // 2]
+    assert mean >= median  # log-normal body is right-skewed
+    assert max(extra) > 0.5  # occasional reading pause
+    assert min(extra) < 0.2  # fast skims still happen
+
+
+def test_randomize_headers_follow_request_kind():
+    rng = random.Random(3)
+    fetch = randomize_request_headers(
+        {"Accept": "application/json"},
+        rng,
+        url="https://api.example.test/v1/users/alice",
+        site_url="https://example.test",
+    )
+    assert fetch["Sec-Fetch-Dest"] == "empty"
+    assert fetch["Sec-Fetch-Mode"] == "cors"
+    assert fetch["Sec-Fetch-Site"] == "same-site"
+    assert fetch["Origin"] == "https://example.test"
+    assert fetch["Referer"] == "https://example.test/"
+    assert "Upgrade-Insecure-Requests" not in fetch
+    assert "Sec-Fetch-User" not in fetch
+
+    same_origin = randomize_request_headers(
+        {"Accept": "application/json"},
+        rng,
+        url="https://example.test/api/check",
+        site_url="https://example.test",
+    )
+    assert same_origin["Sec-Fetch-Site"] == "same-origin"
+
+    warm = randomize_request_headers(
+        {"Accept": BROWSER_ACCEPT},
+        rng,
+        url="https://example.test/alice",
+        site_url="https://example.test",
+        referer="https://example.test/",
+    )
+    assert warm["Sec-Fetch-Mode"] == "navigate"
+    assert warm["Sec-Fetch-Site"] == "same-origin"
+    assert warm["Referer"] == "https://example.test/"
+    assert "Origin" not in warm
+
+
+def test_browser_profiles_keep_client_hints_coherent():
+    rng = random.Random(4)
+    for profile in BROWSER_PROFILES:
+        headers = randomize_request_headers({"Accept": BROWSER_ACCEPT}, rng, profile=profile)
+        assert headers["User-Agent"] == profile.user_agent
+        if profile.sec_ch_ua:
+            assert headers["sec-ch-ua"] == profile.sec_ch_ua
+            assert headers["sec-ch-ua-platform"] == f'"{profile.platform}"'
+        else:
+            assert "sec-ch-ua" not in headers
+            assert "sec-ch-ua-mobile" not in headers
+            assert "sec-ch-ua-platform" not in headers

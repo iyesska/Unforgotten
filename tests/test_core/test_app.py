@@ -76,3 +76,63 @@ def test_app_scan_uses_include_nsfw_from_config(monkeypatch):
 
     app.scan(["alice"], platforms=["github"], save_history=False, include_nsfw=False)
     assert captured["options"].include_nsfw is False
+
+
+def test_app_scan_ghost_preset_sets_evasion_knobs(monkeypatch):
+    monkeypatch.setattr(app_module, "HistoryStore", _DummyStore)
+    monkeypatch.setattr(app_module, "CacheStore", _DummyStore)
+    monkeypatch.setattr(app_module, "GraphStore", _DummyStore)
+    monkeypatch.setattr(
+        app_module,
+        "GraphProjection",
+        lambda store=None: type("P", (), {"project_investigation": lambda self, inv: {}})(),
+    )
+
+    captured: dict[str, object] = {}
+
+    class FakeEngine:
+        def __init__(self, *, options, cache):
+            captured["options"] = options
+
+        async def scan(self, usernames, providers, progress_callback=None):
+            return []
+
+    monkeypatch.setattr(app_module, "SearchEngine", FakeEngine)
+    app = UnforgottenApp(config=AppConfig())
+
+    inv, _summary = app.scan(["alice"], platforms=["github"], save_history=False, ghost=True)
+    options = captured["options"]
+    assert options.stealth is True
+    assert options.human_pacing is True
+    assert options.host_concurrency == 1
+    assert options.host_block_limit == 3
+    assert options.jitter_ms == 400
+    assert inv.options["ghost"] is True
+    assert inv.options["human_pacing"] is True
+
+    app.scan(
+        ["alice"],
+        platforms=["github"],
+        save_history=False,
+        ghost=True,
+        human_pacing=False,
+        host_concurrency=2,
+        host_block_limit=0,
+        jitter_ms=50,
+    )
+    options = captured["options"]
+    assert options.human_pacing is False
+    assert options.host_concurrency == 2
+    assert options.host_block_limit == 0
+    assert options.jitter_ms == 50
+
+
+def test_scan_options_from_defaults_reads_new_stealth_fields():
+    from unforgotten.engine.scanner import ScanOptions
+
+    defaults = ScanDefaults(human_pacing=True, host_concurrency=1, host_block_limit=5, stealth=True)
+    options = ScanOptions.from_defaults(defaults)
+    assert options.human_pacing is True
+    assert options.host_concurrency == 1
+    assert options.host_block_limit == 5
+    assert options.stealth is True

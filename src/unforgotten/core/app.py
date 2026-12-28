@@ -64,6 +64,10 @@ class UnforgottenApp:
         stealth: bool | None = None,
         delay_ms: int | None = None,
         jitter_ms: int | None = None,
+        ghost: bool | None = None,
+        human_pacing: bool | None = None,
+        host_concurrency: int | None = None,
+        host_block_limit: int | None = None,
         max_platforms: int | None = None,
         no_cache: bool = False,
         save_history: bool = True,
@@ -91,8 +95,26 @@ class UnforgottenApp:
             options.stealth = stealth
         if delay_ms is not None:
             options.delay_ms = max(0, delay_ms)
+        jitter_explicit = jitter_ms is not None
         if jitter_ms is not None:
             options.jitter_ms = max(0, jitter_ms)
+        if human_pacing is not None:
+            options.human_pacing = human_pacing
+        if host_concurrency is not None:
+            options.host_concurrency = max(1, host_concurrency)
+        if host_block_limit is not None:
+            options.host_block_limit = max(0, host_block_limit)
+        ghost_mode = ghost is True
+        if ghost_mode:
+            # Ghost preset: every evasion knob on at once. Individual flags still
+            # win when given explicitly alongside --ghost.
+            options.stealth = True
+            options.human_pacing = True if human_pacing is None else options.human_pacing
+            options.host_concurrency = 1 if host_concurrency is None else options.host_concurrency
+            if host_block_limit is None and options.host_block_limit <= 0:
+                options.host_block_limit = 3
+            if not jitter_explicit and delay_ms is None and options.jitter_ms == 0:
+                options.jitter_ms = 400
         elif explicit_stealth and options.jitter_ms == 0 and delay_ms is None:
             # CLI --stealth with no explicit pacing gets a sane default jitter.
             options.jitter_ms = 250
@@ -134,6 +156,10 @@ class UnforgottenApp:
                 "stealth": options.stealth,
                 "delay_ms": options.delay_ms,
                 "jitter_ms": options.jitter_ms,
+                "human_pacing": options.human_pacing,
+                "host_concurrency": options.host_concurrency,
+                "host_block_limit": options.host_block_limit,
+                "ghost": ghost_mode,
                 "provider_count": len(providers),
                 "case_id": clean_case_id,
             },
