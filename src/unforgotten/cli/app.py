@@ -186,11 +186,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scan.add_argument(
         "--challenge-solver",
-        choices=("auto", "flaresolverr", "playwright", "off"),
+        choices=("auto", "flaresolverr", "curl_cffi", "playwright", "off"),
         default=None,
         help=(
-            "Challenge solver backend (default auto: FlareSolverr service, then local "
-            "Playwright Chromium when installed)."
+            "Challenge solver backend (default auto: FlareSolverr service, then "
+            "curl_cffi TLS impersonation, then local Playwright Chromium/Chrome)."
         ),
     )
     scan.add_argument(

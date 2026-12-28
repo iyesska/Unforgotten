@@ -39,9 +39,9 @@ from unforgotten.engine.challenge_bypass import (
 from unforgotten.engine.stealth import (
     BROWSER_ACCEPT,
     BROWSER_PROFILES,
-    BROWSER_USER_AGENTS,
     BrowserIdentity,
     BrowserProfile,
+    align_client_hints,
     delay_seconds,
     human_pace_seconds,
     new_identity,
@@ -198,7 +198,10 @@ class SearchEngine:
         self._solver = solver
         if self._solver is None and self.options.bypass_challenges:
             self._solver = build_challenge_solver(
-                self.options.challenge_solver, self.options.challenge_solver_url
+                self.options.challenge_solver,
+                self.options.challenge_solver_url,
+                proxy=self.options.proxy,
+                verify=self.options.verify_tls,
             )
 
     async def scan(
@@ -501,11 +504,11 @@ class SearchEngine:
             for key in _CLIENT_HINT_KEYS:
                 headers.pop(key, None)
         elif provider_ua and provider_ua != DEFAULT_USER_AGENT:
-            # Provider-specific browser UAs (edge-filtered sites) stay intact.
+            # Provider-specific browser UAs (edge-filtered sites) stay intact,
+            # with Client Hints realigned to that UA instead of the pinned profile.
             headers["User-Agent"] = provider_ua
-            if use_browser_profile and provider_ua not in BROWSER_USER_AGENTS:
-                for key in _CLIENT_HINT_KEYS:
-                    headers.pop(key, None)
+            if use_browser_profile:
+                align_client_hints(headers, provider_ua)
         elif use_browser_profile:
             pass
         else:

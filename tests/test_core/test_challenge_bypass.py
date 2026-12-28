@@ -4,15 +4,18 @@ import asyncio
 import json
 import random
 import sys
+import types
 
 import httpx
 import pytest
 
 from unforgotten.core.models import MatchStatus, ProbeRequest, ProviderMetadata, QueryMethod
+from unforgotten.engine import challenge_bypass as bypass_module
 from unforgotten.engine.challenge_bypass import (
     AutoSolver,
     ChallengeBypassError,
     ChallengeSolution,
+    CurlCffiSolver,
     FlareSolverrSolver,
     PlaywrightSolver,
     SolverUnavailable,
@@ -216,7 +219,7 @@ def test_build_challenge_solver_kinds():
     assert isinstance(browser, PlaywrightSolver)
     auto = build_challenge_solver("auto")
     assert isinstance(auto, AutoSolver)
-    assert [s.name for s in auto.solvers] == ["flaresolverr", "playwright"]
+    assert [s.name for s in auto.solvers] == ["flaresolverr", "curl_cffi", "playwright"]
     with pytest.raises(ValueError, match="Unknown challenge solver"):
         build_challenge_solver("magic")
 
@@ -379,3 +382,102 @@ def test_engine_solved_probe_does_not_count_as_host_block():
     assert "quarantined" in (results[1].reason or "")
     assert results[1].evidence == "quarantine:blocked.test"
     assert len(solver.calls) == 1
+
+
+class _FakeCookies:
+    def __init__(self, values: dict[str, str]) -> None:
+        self._values = values
+
+    def get_dict(self) -> dict[str, str]:
+        return dict(self._values)
+
+
+class _FakeCurlResponse:
+    status_code = 200
+    url = "https://blocked.test/alice"
+    text = "<html><head><title>Alice</title></head><body>profile</body></html>"
+    headers = {"Content-Type": "text/html; charset=utf-8"}
+    cookies = _FakeCookies({"cf_clearance": "tok-curl"})
+
+
+def _install_fake_curl_cffi(monkeypatch, sessions: list) -> None:
+    class FakeAsyncSession:
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+            self.cookies = _FakeCookies({"cf_clearance": "tok-curl"})
+            self.calls: list[tuple[str, dict]] = []
+            sessions.append(self)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc_info):
+            return False
+
+        async def get(self, url: str, **kwargs):
+            self.calls.append((url, kwargs))
+            return _FakeCurlResponse()
+
+    module = types.ModuleType("curl_cffi.requests")
+    module.AsyncSession = FakeAsyncSession  # type: ignore[attr-defined]
+    parent = types.ModuleType("curl_cffi")
+    parent.requests = module  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "curl_cffi", parent)
+    monkeypatch.setitem(sys.modules, "curl_cffi.requests", module)
+
+
+def test_curl_cffi_solver_reports_missing_dependency(monkeypatch):
+    monkeypatch.setitem(sys.modules, "curl_cffi", None)
+    monkeypatch.setitem(sys.modules, "curl_cffi.requests", None)
+    with pytest.raises(SolverUnavailable, match="curl_cffi: not installed"):
+        asyncio.run(CurlCffiSolver().solve("https://blocked.test/alice", timeout=1.0))
+
+
+def test_curl_cffi_solver_returns_solution_and_forwards_options(monkeypatch):
+    sessions: list = []
+    _install_fake_curl_cffi(monkeypatch, sessions)
+    solver = CurlCffiSolver(proxy="http://proxy.test:8080", verify=False)
+    solution = asyncio.run(solver.solve("https://blocked.test/alice", timeout=12.0))
+    assert solution is not None
+    assert solution.provider == "curl_cffi"
+    assert solution.requested_url == "https://blocked.test/alice"
+    assert solution.status_code == 200
+    assert solution.cookies == {"cf_clearance": "tok-curl"}
+    assert solution.user_agent == solver.user_agent
+    assert solution.has_usable_page() is True
+    assert sessions[0].kwargs == {"proxy": "http://proxy.test:8080", "verify": False}
+    request = sessions[0].calls[0][1]
+    assert request["impersonate"] == "chrome"
+    assert request["headers"]["User-Agent"] == solver.user_agent
+    assert request["timeout"] == 12.0
+    assert request["allow_redirects"] is True
+
+
+def test_build_challenge_solver_includes_curl_cffi_kind():
+    solver = build_challenge_solver("curl_cffi")
+    assert isinstance(solver, CurlCffiSolver)
+    auto = build_challenge_solver("auto", proxy="http://proxy.test:8080", verify=False)
+    assert isinstance(auto, AutoSolver)
+    assert [s.name for s in auto.solvers] == ["flaresolverr", "curl_cffi", "playwright"]
+    assert auto.solvers[1].proxy == "http://proxy.test:8080"
+    assert auto.solvers[1].verify is False
+    assert auto.solvers[2].proxy == "http://proxy.test:8080"
+
+
+def test_playwright_solver_prefers_explicit_channel(monkeypatch):
+    solver = PlaywrightSolver(channel="msedge")
+    assert solver._launch_attempts() == [{"channel": "msedge"}]
+    monkeypatch.setattr(bypass_module, "_system_browser_candidates", lambda: [])
+    attempts = PlaywrightSolver()._launch_attempts()
+    assert attempts == [{}, {"channel": "chrome"}, {"channel": "msedge"}]
+
+
+def test_system_browser_candidates_only_returns_existing_files(monkeypatch):
+    root = r"C:\Program Files" if sys.platform == "win32" else "/opt/browsers"
+    monkeypatch.setattr(bypass_module.sys, "platform", "win32")
+    monkeypatch.setenv("PROGRAMFILES", root)
+    monkeypatch.delenv("PROGRAMFILES(X86)", raising=False)
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    expected = bypass_module.os.path.join(root, "Google", "Chrome", "Application", "chrome.exe")
+    monkeypatch.setattr(bypass_module.os.path, "isfile", lambda path: path == expected)
+    assert bypass_module._system_browser_candidates() == [expected]

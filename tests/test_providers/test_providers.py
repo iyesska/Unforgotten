@@ -6,6 +6,7 @@ from unforgotten.providers.catalog import (
     CodewarsProvider,
     FreelancerProvider,
     GitHubProvider,
+    OpenBuildServiceProvider,
     RedditProvider,
     RobloxProvider,
     StackOverflowProvider,
@@ -202,3 +203,28 @@ def test_stackexchange_error_message_is_surfaced():
     )
     assert outcome.status == MatchStatus.UNKNOWN
     assert "Violation of backoff parameter" in outcome.reason
+
+
+def test_obs_classifies_found_and_missing_profiles():
+    provider = OpenBuildServiceProvider()
+    missing = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body=(
+            "<title>Welcome - \nopenSUSE Build Service</title>"
+            "<div class='alert'>User not found alice</div>"
+        ),
+        url="https://build.opensuse.org/users/alice",
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+
+    found = provider.evaluate(
+        username="tom",
+        status_code=200,
+        headers={},
+        body="<title>Profile of tom - openSUSE Build Service</title>",
+        url="https://build.opensuse.org/users/tom",
+    )
+    assert found.status == MatchStatus.FOUND
+    assert found.profile_url == "https://build.opensuse.org/users/tom"

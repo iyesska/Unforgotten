@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
 
 import httpx
 import pytest
@@ -20,11 +21,13 @@ from unforgotten.engine.stealth import (
     BROWSER_PROFILES,
     BROWSER_USER_AGENTS,
     MAX_DELAY_MS,
+    align_client_hints,
     delay_seconds,
     human_pace_seconds,
     randomize_request_headers,
 )
 from unforgotten.providers.base import StatusCodeProvider
+from unforgotten.providers.catalog import _BROWSER_USER_AGENT
 
 
 class _QueryProvider(StatusCodeProvider):
@@ -430,3 +433,87 @@ def test_browser_profiles_keep_client_hints_coherent():
             assert "sec-ch-ua" not in headers
             assert "sec-ch-ua-mobile" not in headers
             assert "sec-ch-ua-platform" not in headers
+
+
+def test_browser_profiles_use_current_versions_with_matching_hints():
+    for profile in BROWSER_PROFILES:
+        ua = profile.user_agent
+        chromium = re.search(r"Chrome/(\d+)\.", ua)
+        firefox = re.search(r"Firefox/(\d+)\.", ua)
+        safari = re.search(r"Version/(\d+\.\d+)", ua)
+        if chromium:
+            major = chromium.group(1)
+            assert int(major) >= 159
+            assert profile.sec_ch_ua is not None
+            assert f'"Chromium";v="{major}"' in profile.sec_ch_ua
+            brand = "Microsoft Edge" if "Edg/" in ua else "Google Chrome"
+            assert f'"{brand}";v="{major}"' in profile.sec_ch_ua
+            edge = re.search(r"Edg/(\d+)\.", ua)
+            if edge:
+                assert edge.group(1) == major
+        elif firefox:
+            assert int(firefox.group(1)) >= 162
+            assert profile.sec_ch_ua is None
+        else:
+            assert safari is not None
+            assert tuple(int(part) for part in safari.group(1).split(".")) >= (27, 3)
+            assert profile.sec_ch_ua is None
+
+
+def test_provider_browser_user_agent_matches_current_chrome_profile():
+    assert _BROWSER_USER_AGENT == BROWSER_PROFILES[0].user_agent
+
+
+def test_align_client_hints_strips_hints_for_unknown_user_agents():
+    headers = {
+        "sec-ch-ua": '"Google Chrome";v="159", "Chromium";v="159"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"Windows"',
+    }
+    assert align_client_hints(headers, "ProviderBrowser/1.0") is False
+    assert headers == {}
+
+
+class _ChromeUAProvider(StatusCodeProvider):
+    default_headers = {
+        **StatusCodeProvider.default_headers,
+        "User-Agent": BROWSER_PROFILES[0].user_agent,
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="chrome-ua-test",
+            name="Chrome UA Test",
+            category="tech",
+            site_url="https://example.test",
+            profile_url_template="https://example.test/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+def test_stealth_realigns_client_hints_to_provider_chrome_user_agent():
+    seen: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.headers))
+        return httpx.Response(200, text="ok")
+
+    options = ScanOptions(
+        use_cache=False,
+        timeout=5.0,
+        retries=0,
+        stealth=True,
+        delay_ms=0,
+        jitter_ms=0,
+    )
+    engine = SearchEngine(
+        options=options,
+        transport=httpx.MockTransport(handler),
+        rng=random.Random(9),
+    )
+    asyncio.run(engine.scan(["alice"], [_ChromeUAProvider()]))
+    assert seen[0]["user-agent"] == BROWSER_PROFILES[0].user_agent
+    assert seen[0]["sec-ch-ua"] == BROWSER_PROFILES[0].sec_ch_ua
+    assert seen[0]["sec-ch-ua-platform"] == '"Windows"'
+    assert seen[0]["sec-ch-ua-mobile"] == "?0"

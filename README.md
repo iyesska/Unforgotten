@@ -8,9 +8,9 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 
 ## Current release: v0.5.0
 
-- **133 built-in platforms** across development, social, forums, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news.
+- **169 built-in platforms** across development, social, forums, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news.
 - **Anti-bot/challenge handling**: status-aware challenge-page detection (strong Cloudflare/DDOS-Guard/Turnstile/AWS WAF interstitials under any status; generic captcha/bot-script markers only on blocked statuses or challenge-shaped small pages; never on normal pages carrying reCAPTCHA config or Cloudflare bot-management scripts), `cf-mitigated`, same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
-- **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial, a solver backend (FlareSolverr service or local Playwright Chromium) clears it once per host; the clearance cookies and matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly.
+- **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial or blocks the httpx TLS handshake, a solver backend clears it once per host; the clearance cookies and matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly. Backends: FlareSolverr service, curl_cffi browser TLS/HTTP2 impersonation, and local Playwright Chromium with system Chrome/Edge fallback and Turnstile checkbox clicking.
 - **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
 - **Ghost preset** via `--ghost`: stealth + human-like log-normal pacing with occasional reading pauses + one request at a time per host + host quarantine after repeated anti-bot blocks (remaining probes for that host resolve as `unknown` with `quarantine:<host>` evidence instead of hammering it).
 - **Interactive shell + animated hero**: running `unforgotten` with no arguments on a TTY (or `unforgotten shell`) opens a centered green shaded ASCII eye emblem that opens on entry, followed by the wordmark, tagline, hint line, rule, and a line-edited prompt with placeholder, history, and slash commands (`/scan`, `/stealth`, `/ghost`, `/platforms`, `/history`, `/graph`, `/cache`, `/config`, `/report`, `/intro`, `/help`, `/exit`). `unforgotten intro` replays the hero; non-TTY runs print help/static output so pipes and CI stay clean.
@@ -26,7 +26,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Evidence-based results: `found`, `not_found`, `unknown`, `error`, `invalid` - each with confidence, reason, and evidence
 - Local entity graph (SQLite): usernames/profiles/providers/URLs + edges + evidence, with JSON/GraphML export (Maltego-style foundation)
 - Anti-bot challenge detection (reported as `unknown`, never a false `found`)
-- Block/challenge bypass tactics: rotated browser headers, per-host rate cooldown, same-origin warmup, retry on 403/408/425/429/5xx, provider fallback endpoints, and interactive challenge solving through FlareSolverr or Playwright (clearance cookies replayed per host)
+- Block/challenge bypass tactics: rotated browser headers, per-host rate cooldown, same-origin warmup, retry on 403/408/425/429/5xx, provider fallback endpoints, and interactive challenge solving through FlareSolverr, curl_cffi TLS impersonation, or Playwright/Chrome (clearance cookies replayed per host)
 - Redirect-to-login/challenge detection (never counted as a found profile)
 - Platform and category filters, exclusions, and a max-platform cap
 - Status and confidence filters (`--status`, `--min-confidence`, `--found-only`)
@@ -36,7 +36,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Bounded `Retry-After` handling (numeric seconds or HTTP-date)
 - Stealth mode: pinned per-host browser identity, request-kind-aware fetch headers, shuffled provider order, and request delay/jitter
 - Ghost mode: `--ghost` preset with human pacing (`--human-pacing`), per-host concurrency 1 (`--host-concurrency`), host quarantine (`--host-block-limit`), and challenge bypass (`--bypass-challenges`)
-- Challenge bypass backends: FlareSolverr HTTP service (`--challenge-solver flaresolverr`), local Playwright Chromium (`pip install "unforgotten[browser]"` + `playwright install chromium`), or `auto` chain; `--no-bypass-challenges` disables it under ghost
+- Challenge bypass backends: FlareSolverr HTTP service (`--challenge-solver flaresolverr`), curl_cffi TLS impersonation (`pip install "unforgotten[tls]"`, `--challenge-solver curl_cffi`), local Playwright Chromium (`pip install "unforgotten[browser]"` + `playwright install chromium`, or an installed Chrome/Edge), or the `auto` chain; `--no-bypass-challenges` disables it under ghost
 - Proxy and custom User-Agent support
 - GitHub auth via `GITHUB_TOKEN`/`GH_TOKEN` environment variables
 - Interactive shell (`unforgotten` / `unforgotten shell`) with a shaded ASCII hero screen, line editing, history, and slash commands
@@ -154,7 +154,7 @@ unforgotten scan alice --ghost
 unforgotten scan alice --stealth --human-pacing --host-concurrency 1 --host-block-limit 3
 ```
 
-Stealth mode pins one coherent browser identity per host (User-Agent, Accept-Language, and matching Chromium Client Hints when applicable) instead of rotating on every request to the same host, swaps the generic `Accept` header for a browser-style value (while keeping JSON `Accept` on API providers), and shapes the rest of the headers after the request kind: HTML probes look like address-bar navigations (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Site: none`), while JSON-only API probes look like fetch/XHR calls (`Sec-Fetch-Mode: cors`, `Sec-Fetch-Dest: empty`, `Origin` and `Referer` set to the provider site URL, no `Upgrade-Insecure-Requests`). Provider order is shuffled; output order still follows the requested provider order. A blocked retry rotates the host's identity so later probes for that host inherit the new persona.
+Stealth mode pins one coherent browser identity per host (current stable Chrome/Edge/Firefox/Safari profiles with a matching User-Agent, Accept-Language, and Chromium Client Hints when applicable) instead of rotating on every request to the same host, swaps the generic `Accept` header for a browser-style value (while keeping JSON `Accept` on API providers), and shapes the rest of the headers after the request kind: HTML probes look like address-bar navigations (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Site: none`), while JSON-only API probes look like fetch/XHR calls (`Sec-Fetch-Mode: cors`, `Sec-Fetch-Dest: empty`, `Origin` and `Referer` set to the provider site URL, no `Upgrade-Insecure-Requests`). Provider order is shuffled; output order still follows the requested provider order. A blocked retry rotates the host's identity so later probes for that host inherit the new persona.
 
 - `--delay-ms`: fixed delay before each request (default `0`)
 - `--jitter-ms`: pacing spread in milliseconds (default `250` when `--stealth` is set, `400` under `--ghost`; config default is `0`). In stealth it is a uniform `0..N` ms addition.
@@ -169,7 +169,7 @@ An explicit `--user-agent` always wins. Provider-specific browser User-Agents ar
 
 Detection alone still leaves a challenged host as `unknown`. With `--bypass-challenges` (included in `--ghost`), the engine calls a solver **once per host** when a probe hits a challenge or edge block, then replays what the browser produced:
 
-1. The solver loads the blocked profile URL in a real browser, clears the interstitial (Cloudflare/Turnstile, DDoS-Guard, DataDome, hCaptcha, JS challenge), and returns the clearance cookies, the browser User-Agent, and the solved page.
+1. The solver fetches the blocked profile URL with a browser fingerprint or drives a real browser, clears the interstitial where a browser is involved (Cloudflare/Turnstile, DDoS-Guard, DataDome, hCaptcha, JS challenge), and returns the clearance cookies, the browser User-Agent, and the solved page.
 2. Unforgotten loads the cookies into the shared HTTP client for that host, pins that User-Agent (and strips Client Hints that would not match), and evaluates the solved page directly when it is clean.
 3. If the solver only produced cookies (the returned page still shows an interstitial), the next retry goes out with the clearance cookies and matching User-Agent. Later probes on the same host reuse them; a solved probe does not count toward host quarantine.
 4. If no solver is reachable, the probe falls back to the existing `unknown` + evidence behavior. Nothing crashes and no false `found`/`not_found` is produced.
@@ -184,12 +184,16 @@ unforgotten scan alice --bypass-challenges --challenge-solver flaresolverr
 # endpoint defaults to $FLARESOLVERR_URL or http://127.0.0.1:8191/v1
 unforgotten scan alice --bypass-challenges --challenge-solver-url http://127.0.0.1:8191/v1
 
-# 2) Local Playwright Chromium (optional extra)
+# 2) curl_cffi TLS/HTTP2 impersonation (optional extra; beats edge WAFs that reject httpx's TLS fingerprint)
+python -m pip install -e ".[tls]"
+unforgotten scan alice --bypass-challenges --challenge-solver curl_cffi
+
+# 3) Local Playwright Chromium/Chrome (optional extra; falls back to installed Chrome/Edge)
 python -m pip install -e ".[browser]"
 python -m playwright install chromium
 unforgotten scan alice --bypass-challenges --challenge-solver playwright
 
-# 3) Auto (default when --challenge-solver is not given): FlareSolverr, then Playwright
+# 4) Auto (default when --challenge-solver is not given): FlareSolverr, curl_cffi, then Playwright
 unforgotten scan alice --bypass-challenges
 unforgotten scan alice --ghost                          # ghost includes bypass (auto)
 unforgotten scan alice --ghost --no-bypass-challenges   # ghost without solving
@@ -198,7 +202,7 @@ unforgotten scan alice --ghost --no-bypass-challenges   # ghost without solving
 Flags and config keys:
 
 - `--bypass-challenges` / `--no-bypass-challenges`: enable or disable solving (config `scan.bypass_challenges`, default `false`).
-- `--challenge-solver auto|flaresolverr|playwright|off`: backend (config `scan.challenge_solver`, default `auto`).
+- `--challenge-solver auto|flaresolverr|curl_cffi|playwright|off`: backend (config `scan.challenge_solver`, default `auto`).
 - `--challenge-solver-url URL`: FlareSolverr endpoint; falls back to `$FLARESOLVERR_URL` then `http://127.0.0.1:8191/v1` (config `scan.challenge_solver_url`).
 - `--challenge-timeout SECONDS`: cap per challenge (config `scan.challenge_timeout`, default `45`).
 
@@ -409,7 +413,7 @@ favorite_platforms: []
 - `--host-concurrency`: max concurrent requests per host (default `2`; ghost uses `1`)
 - `--host-block-limit`: quarantine a host after N anti-bot blocks (`0` disables; ghost uses `3`)
 - `--bypass-challenges` / `--no-bypass-challenges`: solve interstitials via the configured backend and replay clearance cookies/UA (ghost enables it)
-- `--challenge-solver auto|flaresolverr|playwright|off`: solver backend (default `auto`)
+- `--challenge-solver auto|flaresolverr|curl_cffi|playwright|off`: solver backend (default `auto`: FlareSolverr, then curl_cffi, then Playwright/Chrome)
 - `--challenge-solver-url`: FlareSolverr endpoint (default `$FLARESOLVERR_URL` or `http://127.0.0.1:8191/v1`)
 - `--challenge-timeout`: seconds per solve attempt (default `45`)
 - `--ghost`: stealth + human pacing + host concurrency `1` + host block limit `3` + challenge bypass
@@ -446,25 +450,25 @@ This makes it clear why a result was classified as `found`, `not_found`, `unknow
 
 ## Built-in platforms
 
-Unforgotten ships with a curated catalog of **133 platforms**:
+Unforgotten ships with a curated catalog of **169 platforms**:
 
 | Category | Providers |
 | --- | ---: |
-| development | 39 |
-| social | 23 |
-| tech | 19 |
-| gaming | 10 |
-| creative | 10 |
-| data | 5 |
-| security | 5 |
-| blogging | 5 |
-| video | 5 |
-| education | 4 |
+| development | 52 |
+| social | 28 |
+| tech | 27 |
+| gaming | 11 |
+| creative | 13 |
+| data | 6 |
+| security | 6 |
+| blogging | 6 |
+| video | 7 |
+| education | 5 |
 | knowledge | 3 |
 | finance | 3 |
 | news | 2 |
 
-Provider families include Discourse forums, GitLab instances, Stack Exchange sites, Lemmy instances, PeerTube instances, and standalone sites such as GitHub, GitLab, Codeberg, Gitea, SourceHut, Bitbucket, npm, PyPI, crates.io, Docker Hub, Reddit, Mastodon, Bluesky, Figma, Audius, Neocities, Kattis, The StoryGraph, StackBlitz, Tildes, and more.
+Provider families include Discourse forums (Home Assistant, Obsidian, Tailscale, KiCad, Blender Artists, Godot, Unity, NixOS, LLVM, JuliaLang, Ruby on Rails, Elm, Postman, Krita, and more), GitLab instances (KDE Invent, Framagit, Debian Salsa), Stack Exchange sites (Security, Server Fault, Ask Different, Mathematics, Arqade), Lemmy instances, PeerTube instances, and standalone sites such as GitHub, GitLab, Codeberg, Gitea, SourceHut, Bitbucket, npm, PyPI, crates.io, Docker Hub, Reddit, Mastodon, Bluesky, Figma, Audius, Observable, Twitch, Kick, HackerRank, Exercism, Mixcloud, Gravatar, Linktree, Write.as, Neocities, Kattis, The StoryGraph, StackBlitz, Tildes, and more.
 
 Use these commands to inspect the exact catalog in your installed version:
 
@@ -517,7 +521,7 @@ python -m ruff check src tests
 python -m ruff format src tests
 ```
 
-Current suite: **373 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, CLI smoke, and catalog contract checks).
+Current suite: **457 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

@@ -25,39 +25,42 @@ _LINUX_PLATFORM = "Linux"
 _ANDROID_PLATFORM = "Android"
 _IOS_PLATFORM = "iOS"
 
-_CHROME_131_HINTS = '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"'
-_EDGE_131_HINTS = '"Microsoft Edge";v="131", "Chromium";v="131", "Not_A Brand";v="24"'
-_ANDROID_CHROME_HINTS = '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"'
+# Current stable browser majors (verified December 2026): Chrome/Edge 159,
+# Firefox 162, Safari 27.3. Chromium derives its GREASE brand list from the
+# major version, so the Sec-CH-UA constants carry the version in their names
+# and must be refreshed together with the matching profiles below.
+_CHROME_159_HINTS = '"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"'
+_EDGE_159_HINTS = '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"'
 
 
 BROWSER_PROFILES: tuple[BrowserProfile, ...] = (
     BrowserProfile(
         user_agent=(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
         ),
         platform=_WIN_PLATFORM,
         mobile=False,
-        sec_ch_ua=_CHROME_131_HINTS,
+        sec_ch_ua=_CHROME_159_HINTS,
     ),
     BrowserProfile(
         user_agent=(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
+            "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
         ),
         platform=_WIN_PLATFORM,
         mobile=False,
-        sec_ch_ua=_EDGE_131_HINTS,
+        sec_ch_ua=_EDGE_159_HINTS,
     ),
     BrowserProfile(
-        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
         platform=_WIN_PLATFORM,
         mobile=False,
     ),
     BrowserProfile(
         user_agent=(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
-            "(KHTML, like Gecko) Version/18.1 Safari/605.1.15"
+            "(KHTML, like Gecko) Version/27.3 Safari/605.1.15"
         ),
         platform=_MAC_PLATFORM,
         mobile=False,
@@ -65,52 +68,53 @@ BROWSER_PROFILES: tuple[BrowserProfile, ...] = (
     BrowserProfile(
         user_agent=(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
         ),
         platform=_MAC_PLATFORM,
         mobile=False,
-        sec_ch_ua=_CHROME_131_HINTS,
+        sec_ch_ua=_CHROME_159_HINTS,
     ),
     BrowserProfile(
-        user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0",
+        user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0",
         platform=_MAC_PLATFORM,
         mobile=False,
     ),
     BrowserProfile(
         user_agent=(
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
         ),
         platform=_LINUX_PLATFORM,
         mobile=False,
-        sec_ch_ua=_CHROME_131_HINTS,
+        sec_ch_ua=_CHROME_159_HINTS,
     ),
     BrowserProfile(
-        user_agent="Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+        user_agent="Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
         platform=_LINUX_PLATFORM,
         mobile=False,
     ),
     BrowserProfile(
-        user_agent="Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+        user_agent="Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
         platform=_LINUX_PLATFORM,
         mobile=False,
     ),
     BrowserProfile(
+        # WebKit froze the iOS token at 18_7; the real Safari major lives in Version/.
         user_agent=(
-            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 "
-            "(KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 "
+            "(KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1"
         ),
         platform=_IOS_PLATFORM,
         mobile=True,
     ),
     BrowserProfile(
         user_agent=(
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36"
         ),
         platform=_ANDROID_PLATFORM,
         mobile=True,
-        sec_ch_ua=_ANDROID_CHROME_HINTS,
+        sec_ch_ua=_CHROME_159_HINTS,
     ),
 )
 
@@ -150,6 +154,25 @@ def _profile_for_user_agent(user_agent: str) -> BrowserProfile | None:
         if profile.user_agent == user_agent:
             return profile
     return None
+
+
+def align_client_hints(headers: dict[str, str], user_agent: str) -> bool:
+    """Match Sec-CH-UA* headers to a profile User-Agent, or strip them.
+
+    Called when an explicit or provider User-Agent overrides the pinned profile
+    UA mid-request: otherwise Client Hints from the previous profile could pair
+    a Chrome UA with Edge/macOS hints, or a Firefox UA with Chromium hints.
+    Returns True when hints were emitted for a known Chromium profile.
+    """
+    for key in _CLIENT_HINT_KEYS:
+        headers.pop(key, None)
+    profile = _profile_for_user_agent(user_agent)
+    if profile is None or not profile.sec_ch_ua:
+        return False
+    headers["sec-ch-ua"] = profile.sec_ch_ua
+    headers["sec-ch-ua-mobile"] = "?1" if profile.mobile else "?0"
+    headers["sec-ch-ua-platform"] = f'"{profile.platform}"'
+    return True
 
 
 @dataclass(frozen=True, slots=True)
