@@ -5,7 +5,7 @@ import threading
 from urllib.request import urlopen
 
 from unforgotten.api.server import GraphApi, serve_graph_api
-from unforgotten.core.graph import Entity, EntityType
+from unforgotten.core.graph import Confidence, Edge, EdgeType, Entity, EntityType
 from unforgotten.storage.graph import GraphStore
 
 
@@ -51,7 +51,39 @@ def test_graph_api_serves_ui(tmp_path):
         content_type = resp.headers.get("Content-Type", "")
     assert "Unforgotten graph" in body
     assert "Node detail" in body
+    assert "Cross-platform correlation" in body
     assert "text/html" in content_type
+    server.server_close()
+
+
+def test_graph_api_correlate(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    alice = store.upsert_entity(Entity.create(EntityType.USERNAME, "alice"))
+    profile = store.upsert_entity(
+        Entity.create(
+            EntityType.PROFILE,
+            "https://github.com/alice",
+            label="GitHub/alice",
+            properties={"provider_id": "github", "category": "development"},
+        )
+    )
+    store.upsert_edge(
+        Edge.create(alice.id, profile.id, EdgeType.HAS_PROFILE, confidence=Confidence.HIGH)
+    )
+    api = GraphApi(store=store)
+    rows = api.correlate(username="alice")
+    assert len(rows) == 1
+    assert rows[0]["username"] == "alice"
+    assert rows[0]["score"] > 0
+    assert api.correlate(min_score=100) == []
+
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+    t = threading.Thread(target=server.handle_request, daemon=True)
+    t.start()
+    with urlopen(f"http://127.0.0.1:{port}/api/correlate?username=alice", timeout=3) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    assert payload["items"][0]["username"] == "alice"
     server.server_close()
 
 

@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **177** across 13 categories |
-| Tests | **484** passing (`python -m pytest`) |
+| Tests | **507** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -38,6 +38,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial or blocks the httpx TLS handshake, a solver backend clears it once per host; clearance cookies and the matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly. Backends: FlareSolverr service, curl_cffi browser TLS/HTTP2 impersonation, and local Playwright Chromium with system Chrome/Edge fallback, anti-automation init script, and Turnstile checkbox clicking.
 - **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
 - **Ghost preset** via `--ghost`: stealth + human-like log-normal pacing with occasional reading pauses + one request at a time per host + host quarantine after repeated anti-bot blocks (remaining probes for that host resolve as `unknown` with `quarantine:<host>` evidence instead of hammering it) + challenge bypass.
+- **Graph round trips, report packs & correlation**: JSON and GraphML graphs import back into any graph store (`graph import` with `--dry-run`, merge/upsert semantics, invalid rows skipped and counted), report packs bundle rendered reports, investigation JSON and optional graph bundles with a SHA-256 manifest that `report verify` checks, and `graph correlate` (plus `/api/correlate` in the graph UI) scores cross-platform corroboration per username from linked profiles, confidence, category and domain diversity.
 - **Reliability fixes**: TryHackMe now uses its public profile JSON API, Lemmy handles missing users returned as HTTP 400 (`couldnt_find_person`), the generic `access denied` phrase no longer flags normal pages that merely contain that text, IFTTT ignores embedded `404` JSON on real profiles, and openSUSE Build Service distinguishes missing users on HTTP 200.
 - **Interactive shell + animated hero**: running `unforgotten` with no arguments on a TTY (or `unforgotten shell`) opens a centered green shaded ASCII eye emblem that keeps moving while the prompt is idle, followed by the wordmark, tagline, hint line (`/ commands · @ usernames · /exit · ? help`), rule, and a line-edited prompt with the placeholder `put the username here.`, history, and slash commands (`/scan`, `/stealth`, `/ghost`, `/platforms`, `/history`, `/graph`, `/cache`, `/config`, `/report`, `/intro`, `/help`, `/exit`). After every completed scan the shell asks whether to save an export file, then clears and reloads the interface with the live eye. `unforgotten intro` replays the hero; non-TTY runs print help/static output so pipes and CI stay clean.
 - **GitHub token support**: set `GITHUB_TOKEN` or `GH_TOKEN` to use authenticated GitHub API requests (higher rate limit) with automatic HTML-profile fallback.
@@ -50,7 +51,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Single or multiple username checks, including file input (`--file usernames.txt`)
 - Per-scan controls for timeout, concurrency, and retries
 - Evidence-based results: `found`, `not_found`, `unknown`, `error`, `invalid` — each with confidence, reason, and evidence
-- Local entity graph (SQLite): usernames/profiles/providers/URLs + edges + evidence, with JSON/GraphML export (Maltego-style foundation)
+- Local entity graph (SQLite): usernames/profiles/providers/URLs + edges + evidence, with JSON/GraphML export **and import round trips**, cross-platform correlation scoring (`graph correlate`), and shareable report packs with SHA-256 verification (`report pack` / `report verify`) (Maltego-style foundation)
 - Anti-bot challenge detection (reported as `unknown`, never a false `found`)
 - Block/challenge bypass tactics: rotated browser headers, per-host rate cooldown, same-origin warmup, retry on 403/408/425/429/5xx, provider fallback endpoints, and interactive challenge solving through FlareSolverr, curl_cffi TLS impersonation, or Playwright/Chrome (clearance cookies replayed per host)
 - Redirect-to-login/challenge detection (never counted as a found profile)
@@ -336,6 +337,12 @@ unforgotten history clear --yes
 unforgotten report export --id <investigation_id> --output report.json
 unforgotten report export --output latest-report.html
 unforgotten report export --output latest.md --format md
+
+# shareable report pack: reports + investigation.json + manifest with SHA-256 checksums
+unforgotten report pack --output pack.zip --formats html,md,txt
+unforgotten report pack --output alice-pack.zip --username alice --depth 2   # + graph.json/graph.graphml
+unforgotten report verify pack.zip
+unforgotten report verify pack.zip --json
 ```
 
 ### Cache
@@ -382,10 +389,19 @@ unforgotten graph run <entity_id> --transform domain-to-url
 unforgotten graph export --output graph.json
 unforgotten graph export --username alice --output alice.graphml
 
+# import/round-trip a graph bundle (JSON or GraphML; merges into the local store)
+unforgotten graph import alice.graphml --dry-run
+unforgotten graph import alice.graphml
+
+# cross-platform correlation scoring (profiles, confidence, categories, domains)
+unforgotten graph correlate
+unforgotten graph correlate alice --min-score 30 --json
+
 # local JSON API + minimal graph UI
 unforgotten graph serve --host 127.0.0.1 --port 8787
 # then open http://127.0.0.1:8787/ui
-# API also exposes /api/cases, /api/case-members?case=<case_id>, /api/entities?search=...
+# API also exposes /api/cases, /api/case-members?case=<case_id>, /api/entities?search=...,
+# /api/correlate?limit=50&min_score=0
 
 # backfill / maintenance
 unforgotten graph build-from-history
@@ -741,7 +757,7 @@ src/unforgotten/
   providers/      # provider base classes, platform catalog, registry
   intelligence/   # scoring, ranking, summary analysis
   storage/        # SQLite history + cache + graph store
-  export/         # JSON/CSV/TXT/HTML/Markdown + graph JSON/GraphML exporters
+  export/         # JSON/CSV/TXT/HTML/Markdown + graph JSON/GraphML import/export + report packs
   config/         # settings + OS paths
   utils/          # logging/helpers
 ```
@@ -775,7 +791,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **484 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, CLI smoke, and catalog contract checks).
+Current suite: **507 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, report packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -791,6 +807,11 @@ python -m unforgotten platforms search graphql
 python -m unforgotten cache stats
 python -m unforgotten history
 python -m unforgotten report export --output latest.html
+python -m unforgotten report pack --output pack.zip --formats html,md
+python -m unforgotten report verify pack.zip
+python -m unforgotten graph export --output graph.json
+python -m unforgotten graph import graph.json --dry-run
+python -m unforgotten graph correlate
 ```
 
 ### CI
@@ -834,13 +855,12 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI (`graph serve`), and JSON/GraphML export.
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI with live correlation table (`graph serve`, `/api/correlate`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), and cross-platform identity correlation scoring (`graph correlate`).
 
 Next up:
 
 - Richer web graph UI (Cytoscape/canvas) for pivots, expansion, filters, and case editing
-- GraphML/JSON import round trips and shareable report packs
-- DNS/WHOIS/RDAP enrichment connectors and cross-platform identity correlation scoring
+- DNS/WHOIS/RDAP enrichment connectors
 - Background job queue for scheduled/persistent scans
 
 ## License

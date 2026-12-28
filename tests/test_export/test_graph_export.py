@@ -52,6 +52,8 @@ def test_export_graph_graphml(tmp_path):
     assert "<graphml " in xml
     assert "username" in xml
     assert "has_profile" in xml
+    assert 'attr.name="properties"' in xml
+    assert 'attr.name="first_seen"' in xml
 
 
 def test_export_graph_csv_rows(tmp_path):

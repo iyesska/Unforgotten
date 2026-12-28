@@ -33,6 +33,11 @@ python -m unforgotten platforms search graphql
 python -m unforgotten history
 python -m unforgotten cache stats
 python -m unforgotten report export --output latest.html
+python -m unforgotten report pack --output pack.zip --formats html,md
+python -m unforgotten report verify pack.zip
+python -m unforgotten graph export --output graph.json
+python -m unforgotten graph import graph.json --dry-run
+python -m unforgotten graph correlate
 ```
 
 For higher GitHub rate limits, set `GITHUB_TOKEN` (or `GH_TOKEN`) before scanning.

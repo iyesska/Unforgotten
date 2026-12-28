@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from unforgotten.storage.graph import GraphStore
 
 
@@ -48,9 +50,15 @@ def export_graph_graphml(
         '  <key id="label" for="node" attr.name="label" attr.type="string"/>',
         '  <key id="type" for="node" attr.name="type" attr.type="string"/>',
         '  <key id="value" for="node" attr.name="value" attr.type="string"/>',
+        '  <key id="nprops" for="node" attr.name="properties" attr.type="string"/>',
+        '  <key id="first_seen" for="node" attr.name="first_seen" attr.type="string"/>',
+        '  <key id="last_seen" for="node" attr.name="last_seen" attr.type="string"/>',
         '  <key id="etype" for="edge" attr.name="type" attr.type="string"/>',
         '  <key id="elabel" for="edge" attr.name="label" attr.type="string"/>',
         '  <key id="confidence" for="edge" attr.name="confidence" attr.type="string"/>',
+        '  <key id="eprops" for="edge" attr.name="properties" attr.type="string"/>',
+        '  <key id="observed_at" for="edge" attr.name="observed_at" attr.type="string"/>',
+        '  <key id="run_id" for="edge" attr.name="run_id" attr.type="string"/>',
         '  <graph id="unforgotten" edgedefault="directed">',
     ]
 
@@ -60,6 +68,14 @@ def export_graph_graphml(
         lines.append(f'      <data key="label">{esc(node.get("label"))}</data>')
         lines.append(f'      <data key="type">{esc(node.get("type"))}</data>')
         lines.append(f'      <data key="value">{esc(node.get("value"))}</data>')
+        props = node.get("properties") or {}
+        if props:
+            encoded = json.dumps(props, ensure_ascii=False, sort_keys=True)
+            lines.append(f'      <data key="nprops">{esc(encoded)}</data>')
+        if node.get("first_seen"):
+            lines.append(f'      <data key="first_seen">{esc(node.get("first_seen"))}</data>')
+        if node.get("last_seen"):
+            lines.append(f'      <data key="last_seen">{esc(node.get("last_seen"))}</data>')
         lines.append("    </node>")
 
     for edge in edges:  # type: ignore[assignment]
@@ -70,6 +86,14 @@ def export_graph_graphml(
         lines.append(f'      <data key="etype">{esc(edge.get("type"))}</data>')
         lines.append(f'      <data key="elabel">{esc(edge.get("label"))}</data>')
         lines.append(f'      <data key="confidence">{esc(edge.get("confidence"))}</data>')
+        props = edge.get("properties") or {}
+        if props:
+            encoded = json.dumps(props, ensure_ascii=False, sort_keys=True)
+            lines.append(f'      <data key="eprops">{esc(encoded)}</data>')
+        if edge.get("observed_at"):
+            lines.append(f'      <data key="observed_at">{esc(edge.get("observed_at"))}</data>')
+        if edge.get("run_id"):
+            lines.append(f'      <data key="run_id">{esc(edge.get("run_id"))}</data>')
         lines.append("    </edge>")
 
     lines.extend(["  </graph>", "</graphml>", ""])

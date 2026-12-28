@@ -107,6 +107,14 @@ class GraphApi:
     def detach_case_member(self, *, case_id: str, entity_id: str) -> int:
         return self.store.remove_entity_from_case(case_id, entity_id)
 
+    def correlate(
+        self, *, username: str | None = None, limit: int = 50, min_score: int = 0
+    ) -> list[dict[str, Any]]:
+        from unforgotten.intelligence.correlation import correlate_graph
+
+        rows = correlate_graph(self.store, username=username, limit=max(1, limit))
+        return [row for row in rows if int(row["score"]) >= min_score]
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -252,6 +260,19 @@ GRAPH_UI_HTML = """<!doctype html>
         <table>
           <thead><tr><th>type</th><th>label</th><th>value</th><th>id</th><th></th></tr></thead>
           <tbody id="membersBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" style="grid-column:1 / -1;">
+      <div class="row" style="align-items:center; margin-bottom:8px;">
+        <strong style="flex:0 0 auto">Cross-platform correlation</strong>
+        <button id="correlateBtn" type="button" style="margin:0;width:auto">Refresh correlation</button>
+      </div>
+      <div style="overflow:auto; max-height:260px;">
+        <table>
+          <thead><tr><th>score</th><th>level</th><th>username</th><th>profiles</th><th>providers</th><th>categories</th><th>domains</th></tr></thead>
+          <tbody id="correlationBody"></tbody>
         </table>
       </div>
     </section>
@@ -495,6 +516,21 @@ async function renderMembers(caseId){
   });
 }
 
+async function loadCorrelation(){
+  const data = await api('/api/correlate?limit=50');
+  const items = data.items || [];
+  $('correlationBody').innerHTML = items.map(r => `
+    <tr>
+      <td><strong>${esc(r.score)}</strong></td>
+      <td><span class="pill">${esc(r.level)}</span></td>
+      <td>${esc(r.username)}</td>
+      <td>${esc(r.profiles)}</td>
+      <td>${esc(r.providers)}</td>
+      <td>${esc((r.categories || []).join(', '))}</td>
+      <td class="muted">${esc((r.domains || []).join(', '))}</td>
+    </tr>`).join('') || '<tr><td colspan="7" class="muted">No correlated usernames yet.</td></tr>';
+}
+
 async function loadSubgraph(){
   $('err').textContent = '';
   try {
@@ -519,6 +555,7 @@ async function loadSubgraph(){
 }
 
 $('loadBtn').addEventListener('click', loadSubgraph);
+$('correlateBtn').addEventListener('click', ()=>loadCorrelation().catch(e=>$('err').textContent=String(e.message||e)));
 $('searchBtn').addEventListener('click', searchEntities);
 $('entitySearch').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); searchEntities(); } });
 $('refreshStatsBtn').addEventListener('click', ()=>Promise.all([loadStats(), loadCases()]).catch(e=>$('err').textContent=String(e.message||e)));
@@ -529,7 +566,7 @@ $('loadCaseBtn').addEventListener('click', ()=>{
   $('username').value = '';
   if (id) loadSubgraph(); else renderMembers('').catch(e=>$('err').textContent=String(e.message||e));
 });
-Promise.all([loadStats(), loadCases()]).then(()=>renderMembers('')).catch(e=>$('err').textContent=String(e.message||e));
+Promise.all([loadStats(), loadCases(), loadCorrelation()]).then(()=>renderMembers('')).catch(e=>$('err').textContent=String(e.message||e));
 </script>
 </body>
 </html>"""
@@ -641,6 +678,14 @@ def make_handler(api: GraphApi):
                         },
                     )
                     return
+                if path == "/api/correlate":
+                    items = api.correlate(
+                        username=self._q("username"),
+                        limit=int(self._q("limit", "50") or "50"),
+                        min_score=int(self._q("min_score", "0") or "0"),
+                    )
+                    self._send_json(HTTPStatus.OK, {"items": items})
+                    return
                 if path == "/api/transforms":
                     self._send_json(
                         HTTPStatus.OK,
@@ -677,6 +722,7 @@ def make_handler(api: GraphApi):
                                 "/api/cases",
                                 "/api/case-members?case=<case_id>",
                                 "/api/case-members/remove?case=<case_id>&entity=<entity_id>",
+                                "/api/correlate?limit=50&min_score=0",
                                 "/api/transforms?search=github",
                             ],
                         },

@@ -102,6 +102,129 @@ def test_graph_build_export_and_subgraph(monkeypatch, tmp_path, capsys):
     assert len(sg["evidence"]) >= 1
 
 
+def test_graph_import_cli_round_trip(monkeypatch, tmp_path, capsys):
+    import unforgotten.core.app as app_module
+    from unforgotten.core.graph import Confidence, Edge, EdgeType, Entity, EntityType, Evidence
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    root = graph.upsert_entity(Entity.create(EntityType.USERNAME, "alice"))
+    profile = graph.upsert_entity(
+        Entity.create(EntityType.PROFILE, "https://github.com/alice", label="GitHub/alice")
+    )
+    graph.upsert_edge(
+        Edge.create(root.id, profile.id, EdgeType.HAS_PROFILE, confidence=Confidence.HIGH)
+    )
+    graph.add_evidence(
+        Evidence.create(root.id, kind="probe", summary="ok", source="provider:github")
+    )
+
+    json_out = tmp_path / "bundle.json"
+    code = main(["--no-color", "graph", "export", "--output", str(json_out)])
+    assert code == 0
+    capsys.readouterr()
+
+    code = main(["--no-color", "graph", "clear", "--yes"])
+    assert code == 0
+    capsys.readouterr()
+
+    # Dry run validates without writing.
+    code = main(["--no-color", "graph", "import", str(json_out), "--dry-run", "--json"])
+    assert code == 0
+    dry = json.loads(capsys.readouterr().out)
+    assert dry["dry_run"] is True
+    assert dry["nodes"] == 2
+    assert dry["edges"] == 1
+    assert dry["evidence"] == 1
+    assert graph.list_entities(limit=10) == []
+
+    code = main(["--no-color", "graph", "import", str(json_out)])
+    assert code == 0
+    msg = capsys.readouterr().out
+    assert "Graph imported: nodes=2, edges=1, evidence=1, skipped=0" in msg
+    assert graph.get_entity(root.id) is not None
+    assert len(graph.list_edges(limit=10)) == 1
+    assert len(graph.list_evidence(limit=10)) == 1
+
+    graphml_out = tmp_path / "bundle.graphml"
+    code = main(["--no-color", "graph", "export", "--output", str(graphml_out)])
+    assert code == 0
+    capsys.readouterr()
+
+    code = main(["--no-color", "graph", "clear", "--yes"])
+    assert code == 0
+    capsys.readouterr()
+
+    code = main(["--no-color", "graph", "import", str(graphml_out)])
+    assert code == 0
+    gm = capsys.readouterr().out
+    assert "nodes=2, edges=1" in gm
+    assert graph.get_entity(root.id) is not None
+
+    missing = tmp_path / "nope.json"
+    code = main(["--no-color", "graph", "import", str(missing)])
+    assert code == 2
+
+
+def test_graph_correlate_cli(monkeypatch, tmp_path, capsys):
+    import unforgotten.core.app as app_module
+    from unforgotten.core.graph import Confidence, Edge, EdgeType, Entity, EntityType
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "GraphStore", lambda: graph)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: cache)
+
+    alice = graph.upsert_entity(Entity.create(EntityType.USERNAME, "alice"))
+    profile = graph.upsert_entity(
+        Entity.create(
+            EntityType.PROFILE,
+            "https://github.com/alice",
+            label="GitHub/alice",
+            properties={"provider_id": "github", "category": "development"},
+        )
+    )
+    graph.upsert_edge(
+        Edge.create(alice.id, profile.id, EdgeType.HAS_PROFILE, confidence=Confidence.HIGH)
+    )
+
+    code = main(["--no-color", "graph", "correlate", "alice", "--json"])
+    assert code == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert len(rows) == 1
+    assert rows[0]["username"] == "alice"
+    assert rows[0]["score"] > 0
+    assert rows[0]["breakdown"]["providers"] == 0
+
+    code = main(["--no-color", "graph", "correlate"])
+    assert code == 0
+    table_out = capsys.readouterr().out
+    assert "Cross-platform correlation" in table_out
+    assert "alice" in table_out
+    assert "Total: 1" in table_out
+
+    code = main(["--no-color", "graph", "correlate", "alice", "--min-score", "100"])
+    assert code == 0
+    assert "No username correlation scores found" in capsys.readouterr().out
+
+    code = main(["--no-color", "graph", "correlate", "missing-user"])
+    assert code == 2
+
+
 def test_graph_pivot_runs_single_transform(monkeypatch, tmp_path, capsys):
     import unforgotten.core.app as app_module
     from unforgotten.storage.cache import CacheStore

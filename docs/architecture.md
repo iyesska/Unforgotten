@@ -16,9 +16,9 @@
 - **Anti-bot (`engine/antibot.py` + `core/challenge.py`)**: classifies challenge/edge-block pages and auth redirects as `unknown` evidence (never false found/not_found), and drives retry/fallback decisions. Body markers are status-aware: unambiguous interstitial strings match under any status, context phrases match as the page title/blocked status/tiny body, and weak vendor strings (`captcha`, `challenge-platform`, `awswaf`, `ray id`, ...) only match on blocked statuses or challenge-shaped small pages, so normal pages embedding reCAPTCHA config or Cloudflare bot-management scripts are not false positives.
 - **Challenge bypass (`engine/challenge_bypass.py`)**: pluggable `ChallengeSolver` backends that clear an interstitial or edge TLS block and return a `ChallengeSolution` (clearance cookies, User-Agent, solved page). `FlareSolverrSolver` calls a running FlareSolverr-compatible service (`--challenge-solver-url` / `$FLARESOLVERR_URL` / default `http://127.0.0.1:8191/v1`); `CurlCffiSolver` makes a browser-impersonated request through optional `curl_cffi` (`pip install "unforgotten[tls]"`) with a real Chrome TLS/HTTP2 fingerprint; `PlaywrightSolver` drives optional local Chromium (`pip install "unforgotten[browser]"` + `playwright install chromium`), falling back to installed Chrome/Edge channels or executables, masking `navigator.webdriver` with an init script, and clicking a Cloudflare Turnstile checkbox when present; `AutoSolver` tries FlareSolverr, then curl_cffi, then Playwright. The scanner calls the solver at most once per host (per-host async lock), loads returned cookies into the shared `httpx` cookie jar for that hostname, pins the solver User-Agent (suppressing non-matching Client Hints), and evaluates the solved page directly when it is clean and answers the same GET URL. Otherwise the next retry reuses the clearance cookies/UA. A solved probe does not consume the host block budget; solver failures fall through to the existing unknown/evidence path.
 - **Providers (`providers/`)**: platform-specific request/response logic.
-- **Intelligence (`intelligence/`)**: ranking, filtering, summary statistics.
-- **Storage (`storage/`)**: SQLite persistence for history and cache.
-- **Export (`export/`)**: report writers (JSON/CSV/TXT/HTML/Markdown).
+- **Intelligence (`intelligence/`)**: ranking, filtering, summary statistics, and cross-platform correlation scoring (`intelligence/correlation.py`) over graph usernames: linked profiles, edge confidence, provider coverage, category diversity, and resolved/linked domains produce an explainable 0–100 score with breakdown and reasons.
+- **Storage (`storage/`)**: SQLite persistence for history, cache, and the entity graph (nodes, edges, evidence, cases).
+- **Export (`export/`)**: report writers (JSON/CSV/TXT/HTML/Markdown), graph JSON/GraphML exporters, lossless graph JSON/GraphML importers (`export/graph_import.py`, merge/upsert with invalid-row skipping and `--dry-run`), and shareable report packs (`export/report_pack.py`: rendered reports + `investigation.json` + optional graph bundle + SHA-256 manifest, verified by `report verify`).
 - **Config (`config/`)**: defaults and OS-specific paths.
 
 ## Scan flow
@@ -57,6 +57,13 @@
 3. `_apply_solution()` adds every returned cookie to `context.client.cookies` for the requested hostname and pins the host's `BrowserIdentity` to the solver's User-Agent.
 4. If the solver returned a clean page for this exact GET URL (status-aware no-challenge-marker check, non-blocked status), the scanner builds an `httpx.Response` from it and evaluates it through the normal provider path; otherwise the next retry carries the clearance cookie + matching UA. Solved probes do not increment `host_blocks`.
 5. Solver errors/unavailability are logged at debug level and fall through to the standard challenge handling (`unknown` with marker evidence, cooldown, quarantine accounting, fallback endpoints).
+
+## Graph import / report pack flow
+
+1. `graph export` writes a JSON or GraphML bundle (full graph or root subgraph); GraphML carries node/edge properties and timestamps as data keys so a round trip is lossless for entities/edges.
+2. `graph import` infers JSON or GraphML from the extension, validates each row (entity/edge types, confidence, required fields, referenced subjects), skips invalid rows with a count, and upserts valid records into the local graph store. `--dry-run` validates and counts without writing.
+3. `report pack` renders the selected formats for an investigation, always adds `investigation.json`, optionally embeds `graph.json` + `graph.graphml` (full graph, username subgraph, or case subgraph), and writes a `manifest.json` listing each file with size and SHA-256.
+4. `report verify` checks the manifest and every file checksum inside the zip and reports mismatches (non-zero exit) or verified counts; `/api/correlate` exposes the same correlation rows shown by `graph correlate`.
 
 ## Result model
 

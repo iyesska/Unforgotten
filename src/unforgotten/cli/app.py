@@ -281,6 +281,37 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["json", "csv", "txt", "html", "md"],
         help="Export format (defaults to file extension).",
     )
+    report_pack = report_sub.add_parser(
+        "pack", help="Build a shareable zip pack (reports + manifest + checksums + optional graph)."
+    )
+    report_pack.add_argument(
+        "--id", dest="investigation_id", help="Investigation id (defaults to latest)."
+    )
+    report_pack.add_argument("--output", required=True, help="Output .zip path.")
+    report_pack.add_argument(
+        "--formats",
+        default="html,md",
+        help="Comma-separated report formats to include (html, md, txt, csv).",
+    )
+    report_pack.add_argument(
+        "--username", help="Include a graph subgraph for this username in the pack."
+    )
+    report_pack.add_argument(
+        "--case", dest="case_id", help="Include a graph subgraph for this case in the pack."
+    )
+    report_pack.add_argument(
+        "--graph", action="store_true", help="Include the full graph bundle (JSON + GraphML)."
+    )
+    report_pack.add_argument("--depth", type=int, default=2, help="Subgraph depth for graph files.")
+    report_pack.add_argument(
+        "--limit", type=int, default=5000, help="Max nodes/edges for graph files."
+    )
+    report_pack.add_argument("--json", action="store_true", help="Print JSON result.")
+    report_verify = report_sub.add_parser(
+        "verify", help="Verify a report pack's manifest and per-file checksums."
+    )
+    report_verify.add_argument("path", help="Path to the report pack .zip.")
+    report_verify.add_argument("--json", action="store_true", help="Print JSON result.")
 
     config = sub.add_parser("config", help="Configuration commands.")
     config_sub = config.add_subparsers(dest="config_command", required=True)
@@ -338,6 +369,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--depth", type=int, default=2, help="Subgraph depth when username/entity-id/case is set."
     )
     graph_export.add_argument("--limit", type=int, default=5000, help="Max nodes/edges to export.")
+
+    graph_import = graph_sub.add_parser(
+        "import", help="Import a graph bundle from JSON or GraphML (merge/round-trip)."
+    )
+    graph_import.add_argument("path", help="Path to a .json or .graphml file.")
+    graph_import.add_argument(
+        "--format",
+        choices=["json", "graphml"],
+        help="Input format (defaults to the file extension).",
+    )
+    graph_import.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate and count records without writing to the graph store.",
+    )
+    graph_import.add_argument("--json", action="store_true", help="Print JSON result.")
 
     graph_build = graph_sub.add_parser(
         "build-from-history",
@@ -415,6 +462,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-history", action="store_true", help="Do not save provider pivots to history."
     )
     graph_run.add_argument("--json", action="store_true", help="Print JSON result.")
+
+    graph_correlate = graph_sub.add_parser(
+        "correlate", help="Score cross-platform identity correlation for graph usernames."
+    )
+    graph_correlate.add_argument(
+        "username", nargs="?", help="Score one username instead of all graph usernames."
+    )
+    graph_correlate.add_argument(
+        "--limit", type=int, default=50, help="Max username entities to score."
+    )
+    graph_correlate.add_argument(
+        "--min-score", type=int, default=0, help="Only show scores at or above this value."
+    )
+    graph_correlate.add_argument("--json", action="store_true", help="Print JSON result.")
 
     graph_serve = graph_sub.add_parser("serve", help="Serve local read-only graph API (JSON).")
     graph_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
@@ -863,6 +924,70 @@ def _handle_history(args: argparse.Namespace, app: UnforgottenApp, console) -> i
 
 
 def _handle_report(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
+    if args.report_command == "pack":
+        import json
+
+        from unforgotten.core.graph import EntityType, entity_id
+        from unforgotten.export.report_pack import build_report_pack
+
+        record = (
+            app.history.get(args.investigation_id)
+            if getattr(args, "investigation_id", None)
+            else app.history.latest()
+        )
+        if record is None:
+            raise ValidationError("No investigation found to pack.")
+        investigation = _investigation_from_record(record)
+        root_id = None
+        username = getattr(args, "username", None)
+        if username:
+            root_id = entity_id(EntityType.USERNAME, username)
+            if app.graph.get_entity(root_id) is None:
+                raise ValidationError(f"Graph entity not found for username: {username}")
+        case_id = getattr(args, "case_id", None)
+        if case_id:
+            root_id = case_id
+            if app.graph.get_entity(root_id) is None:
+                raise ValidationError(f"Graph case not found: {case_id}")
+        include_graph = bool(getattr(args, "graph", False)) or root_id is not None
+        out = build_report_pack(
+            investigation,
+            output=args.output,
+            formats=getattr(args, "formats", None),
+            graph=app.graph if include_graph else None,
+            root_id=root_id,
+            depth=max(0, min(int(getattr(args, "depth", 2) or 2), 4)),
+            limit=max(1, int(getattr(args, "limit", 5000) or 5000)),
+        )
+        if getattr(args, "json", False):
+            print(json.dumps({"output": str(out)}, ensure_ascii=False, indent=2))
+            return 0
+        render_notice(console, f"Report pack created: {out}")
+        return 0
+
+    if args.report_command == "verify":
+        import json
+
+        from unforgotten.export.report_pack import verify_report_pack
+
+        result = verify_report_pack(args.path)
+        if getattr(args, "json", False):
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["ok"] else 1
+        if result["ok"]:
+            render_notice(
+                console,
+                f"Report pack OK: {result['path']} ({result['files']} files verified)",
+            )
+            return 0
+        render_notice(
+            console,
+            f"Report pack FAILED: {result['path']} ({len(result['mismatches'])} mismatches)",
+        )
+        for item in result["mismatches"]:
+            console.print(f"  - {item}")
+        return 1
+
     if args.report_command != "export":
         raise ValidationError("Unknown report command.")
     record = (
@@ -1056,6 +1181,28 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             )
             out_path.write_text(xml, encoding="utf-8")
         render_notice(console, f"Graph exported: {out_path}")
+        return 0
+
+    if args.graph_command == "import":
+        from unforgotten.export.graph_import import import_graph_file
+
+        dry_run = bool(getattr(args, "dry_run", False))
+        counts = import_graph_file(
+            args.path,
+            fmt=getattr(args, "format", None),
+            store=app.graph,
+            dry_run=dry_run,
+        )
+        payload = {"path": str(args.path), "dry_run": dry_run, **counts}
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        prefix = "Graph import validated" if dry_run else "Graph imported"
+        render_notice(
+            console,
+            f"{prefix}: nodes={counts['nodes']}, edges={counts['edges']}, "
+            f"evidence={counts['evidence']}, skipped={counts['skipped']}",
+        )
         return 0
 
     if args.graph_command == "build-from-history":
@@ -1322,6 +1469,47 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             render_scan_table(console, investigation, show_all=True)
             render_summary(console, investigation, summary)
             render_notice(console, f"Transform complete: {transform.id} -> graph updated")
+        return 0
+
+    if args.graph_command == "correlate":
+        from unforgotten.intelligence.correlation import correlate_graph
+
+        username = getattr(args, "username", None)
+        rows = correlate_graph(
+            app.graph,
+            username=username,
+            limit=max(1, int(getattr(args, "limit", 50) or 50)),
+        )
+        if username and not rows:
+            raise ValidationError(f"Username entity not found in graph: {username}")
+        min_score = int(getattr(args, "min_score", 0) or 0)
+        rows = [row for row in rows if int(row["score"]) >= min_score]
+        if getattr(args, "json", False):
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return 0
+        if not rows:
+            render_notice(console, "No username correlation scores found.")
+            return 0
+        table = Table(title="Cross-platform correlation", show_lines=False)
+        table.add_column("Score", style="cyan", justify="right")
+        table.add_column("Level")
+        table.add_column("Username")
+        table.add_column("Profiles", justify="right")
+        table.add_column("Providers", justify="right")
+        table.add_column("Categories")
+        table.add_column("Domains", style="dim")
+        for row in rows:
+            table.add_row(
+                str(row["score"]),
+                str(row["level"]),
+                str(row["username"]),
+                str(row["profiles"]),
+                str(row["providers"]),
+                ", ".join(row["categories"]) or "-",
+                ", ".join(row["domains"]) or "-",
+            )
+        console.print(table)
+        console.print(f"Total: {len(rows)}")
         return 0
 
     if args.graph_command == "serve":
