@@ -37,6 +37,7 @@ class UnforgottenApp:
         self.cache = cache or CacheStore()
         self.graph = graph or GraphStore()
         self.graph_projection = GraphProjection(store=self.graph)
+        self.last_investigation: Investigation | None = None
 
     def list_platforms(
         self,
@@ -212,4 +213,5 @@ class UnforgottenApp:
             # Graph projection is additive; scan result remains the source of truth.
             pass
         summary = summarize_investigation(investigation)
+        self.last_investigation = investigation
         return investigation, summary

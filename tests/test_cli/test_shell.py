@@ -7,14 +7,16 @@ from rich.console import Console
 from unforgotten.cli import hero
 from unforgotten.cli.app import main
 from unforgotten.cli.lineedit import (
+    NO_KEY,
     LineEditorState,
     _Renderer,
     _run_editor,
     read_line,
 )
-from unforgotten.cli.shell import GOODBYE, UnforgottenShell
+from unforgotten.cli.shell import GOODBYE, PLACEHOLDER, UnforgottenShell
 from unforgotten.config.settings import AppConfig
 from unforgotten.core.app import UnforgottenApp
+from unforgotten.core.models import Investigation, UsernameScan
 
 
 class _FakeTTY(io.StringIO):
@@ -426,3 +428,215 @@ def test_cli_scan_accepts_challenge_bypass_flags(monkeypatch, capsys):
     assert captured["ghost"] is True
     assert captured["bypass_challenges"] is False
     assert captured["challenge_solver"] is None
+
+
+def _shell_investigation(username: str = "alice") -> Investigation:
+    investigation = Investigation(
+        id="inv_shell", usernames=[username], started_at="2026-01-01T00:00:00+00:00"
+    )
+    investigation.scans.append(UsernameScan(username=username, results=[]))
+    return investigation
+
+
+def test_live_eye_redraws_animated_frames_in_place(monkeypatch):
+    monkeypatch.setenv("TERM", "xterm-256color")
+    stream = _FakeTTY()
+    values = iter([100.0, 100.0, 101.4])
+    eye = hero.LiveEye(
+        stream=stream,
+        no_color=True,
+        columns=80,
+        rows=24,
+        clock=lambda: next(values),
+    )
+    assert eye.tick() is True
+    first = stream.getvalue()
+    stream.seek(0)
+    stream.truncate(0)
+    assert eye.tick() is True
+    second = stream.getvalue()
+    assert first != second
+    assert "\x1b[" in first
+    assert "\x1b[2K" in first
+    assert first.endswith("\r")
+
+    plain = io.StringIO()
+    assert hero.LiveEye(stream=plain, no_color=True).tick() is False
+
+
+def test_line_editor_tick_runs_while_idle():
+    stdout = io.StringIO()
+    renderer = _Renderer("> ", "put the username here.", stream=stdout, color=False)
+    keys = iter([NO_KEY, NO_KEY, "a", "ENTER"])
+    ticks: list[int] = []
+    state = LineEditorState()
+    result = _run_editor(state, renderer, lambda: next(keys), on_tick=lambda: ticks.append(1))
+    assert result == "a"
+    assert len(ticks) == 2
+    output = stdout.getvalue()
+    assert hero.HIDE_CURSOR in output
+    assert hero.SHOW_CURSOR in output
+    assert "put the username here." in output
+
+
+def test_shell_uses_username_placeholder_and_live_eye(monkeypatch):
+    import unforgotten.cli.shell as shell_module
+
+    monkeypatch.setenv("TERM", "xterm-256color")
+    buffer = _FakeTTY()
+    seen: dict[str, object] = {}
+
+    def fake_read_line(
+        prompt,
+        *,
+        placeholder,
+        history,
+        stream,
+        color,
+        on_tick=None,
+        on_clear=None,
+        tick_interval=0.08,
+    ):
+        seen["prompt"] = prompt
+        seen["placeholder"] = placeholder
+        seen["on_tick"] = on_tick
+        if on_tick is not None:
+            on_tick()
+        return None
+
+    monkeypatch.setattr(shell_module, "read_line", fake_read_line)
+    shell = UnforgottenShell(
+        UnforgottenApp(config=AppConfig()),
+        _console(buffer),
+        no_color=True,
+        animate=False,
+    )
+    shell.animate = True
+    shell._hero_fresh = True
+    assert shell._read_input() is None
+    assert PLACEHOLDER == "put the username here."
+    assert seen["placeholder"] == "put the username here."
+    assert seen["on_tick"] is not None
+    assert "\x1b[2K" in buffer.getvalue()
+
+
+def test_shell_scan_prompts_to_save_and_reloads_interface(tmp_path):
+    investigation = _shell_investigation()
+    buffer = _FakeTTY()
+    prompts: list[str] = []
+    calls: list[list[str]] = []
+    lines: list[str | None] = ["alice", "y", str(tmp_path / "result.json"), None]
+
+    def fake_read_line(placeholder: str) -> str | None:
+        prompts.append(placeholder)
+        return lines.pop(0) if lines else None
+
+    def fake_cli(argv: list[str]) -> int:
+        calls.append(argv)
+        shell.app.last_investigation = investigation
+        return 0
+
+    shell = UnforgottenShell(
+        UnforgottenApp(config=AppConfig()),
+        _console(buffer),
+        no_color=True,
+        animate=False,
+        read_line_fn=fake_read_line,
+        cli_main=fake_cli,
+    )
+    assert shell.run() == 0
+    output = buffer.getvalue()
+    assert calls == [["--no-color", "scan", "alice", "--no-banner"]]
+    assert "Save results to a file? [y/N]" in output
+    assert "Report exported:" in output
+    exported = tmp_path / "result.json"
+    assert exported.exists()
+    assert "investigation" in exported.read_text(encoding="utf-8")
+    assert prompts[:2] == [PLACEHOLDER, "y / n"]
+    assert prompts[2].startswith("unforgotten-alice-")
+    assert prompts[2].endswith(".json")
+    assert prompts[3] == PLACEHOLDER
+    assert shell.history == ["alice"]
+    assert "\x1b[2J\x1b[H" in output
+    assert output.count("What can I do for you?") >= 2
+
+
+def test_shell_scan_declines_save_and_reloads_interface():
+    investigation = _shell_investigation()
+    buffer = _FakeTTY()
+    lines: list[str | None] = ["alice", "n", None]
+
+    def fake_cli(_argv: list[str]) -> int:
+        shell.app.last_investigation = investigation
+        return 0
+
+    shell = UnforgottenShell(
+        UnforgottenApp(config=AppConfig()),
+        _console(buffer),
+        no_color=True,
+        animate=False,
+        read_line_fn=lambda _placeholder: lines.pop(0) if lines else None,
+        cli_main=fake_cli,
+    )
+    assert shell.run() == 0
+    output = buffer.getvalue()
+    assert "Save results to a file? [y/N]" in output
+    assert "Report exported:" not in output
+    assert "\x1b[2J\x1b[H" in output
+    assert output.count("What can I do for you?") >= 2
+
+
+def test_shell_failed_scan_skips_save_prompt_and_reload():
+    buffer = _FakeTTY()
+    lines: list[str | None] = ["alice", None]
+
+    def fake_cli(_argv: list[str]) -> int:
+        return 2
+
+    shell = UnforgottenShell(
+        UnforgottenApp(config=AppConfig()),
+        _console(buffer),
+        no_color=True,
+        animate=False,
+        read_line_fn=lambda _placeholder: lines.pop(0) if lines else None,
+        cli_main=fake_cli,
+    )
+    assert shell.run() == 0
+    output = buffer.getvalue()
+    assert "Save results to a file?" not in output
+    assert "\x1b[2J\x1b[H" not in output
+    assert output.count("What can I do for you?") == 1
+
+
+def test_shell_default_cli_uses_shared_app_for_scan_results(monkeypatch, tmp_path):
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    investigation = _shell_investigation()
+
+    def fake_scan(self, usernames, **kwargs):
+        assert usernames == ["alice"]
+        assert kwargs["save_history"] is True
+        return investigation, {"total_found": 0, "total_checks": 0, "status_counts": {}}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    app = UnforgottenApp(
+        config=AppConfig(),
+        history=HistoryStore(tmp_path / "history.db"),
+        cache=CacheStore(tmp_path / "cache.db"),
+        graph=GraphStore(tmp_path / "graph.db"),
+    )
+    buffer = _FakeTTY()
+    lines: list[str | None] = ["alice", "n", None]
+    shell = UnforgottenShell(
+        app,
+        _console(buffer),
+        no_color=True,
+        animate=False,
+        read_line_fn=lambda _placeholder: lines.pop(0) if lines else None,
+        cli_main=None,
+    )
+    assert shell.run() == 0
+    assert shell.app.last_investigation is investigation
+    assert "Save results to a file? [y/N]" in buffer.getvalue()

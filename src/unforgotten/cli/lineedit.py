@@ -14,9 +14,10 @@ from typing import TextIO
 
 from rich.cells import cell_len
 
-from unforgotten.cli.hero import enable_ansi
+from unforgotten.cli.hero import HIDE_CURSOR, SHOW_CURSOR, enable_ansi
 
 RESET = "\x1b[0m"
+NO_KEY = object()
 PROMPT_COLOR = "\x1b[1;38;2;94;234;212m"
 PLACEHOLDER_COLOR = "\x1b[38;2;110;120;130m"
 
@@ -192,15 +193,32 @@ class _Renderer:
 
 
 def _run_editor(
-    state: LineEditorState, renderer: _Renderer, reader: Callable[[], str | None]
+    state: LineEditorState,
+    renderer: _Renderer,
+    reader: Callable[[], object],
+    *,
+    on_tick: Callable[[], None] | None = None,
+    on_clear: Callable[[], None] | None = None,
 ) -> str | None:
     renderer.draw(state)
     while True:
         key = reader()
+        if key is NO_KEY:
+            if on_tick is not None:
+                renderer.stream.write(HIDE_CURSOR)
+                try:
+                    on_tick()
+                    renderer.draw(state)
+                finally:
+                    renderer.stream.write(SHOW_CURSOR)
+                    renderer.stream.flush()
+            continue
         if key is None:
             renderer.stream.write("\n")
             renderer.stream.flush()
             return None
+        if not isinstance(key, str):
+            continue
         if key == "ENTER":
             result = state.text
             renderer.finish(state)
@@ -215,7 +233,10 @@ def _run_editor(
                 return None
             continue
         if key == "CTRL_L":
-            renderer.clear()
+            if on_clear is not None:
+                on_clear()
+            else:
+                renderer.clear()
             renderer.draw(state)
             continue
         if key == "ESC" or key == "TAB":
@@ -226,8 +247,9 @@ def _run_editor(
         renderer.draw(state)
 
 
-def _windows_reader() -> Callable[[], str | None]:
+def _windows_reader(poll_interval: float | None = None) -> Callable[[], object]:
     import msvcrt
+    import time
 
     arrows = {
         "H": "UP",
@@ -239,8 +261,14 @@ def _windows_reader() -> Callable[[], str | None]:
         "S": "DELETE",
     }
 
-    def read_key() -> str | None:
+    def read_key() -> object:
         while True:
+            if poll_interval is not None:
+                deadline = time.monotonic() + poll_interval
+                while not msvcrt.kbhit():
+                    if time.monotonic() >= deadline:
+                        return NO_KEY
+                    time.sleep(0.005)
             ch = msvcrt.getwch()
             if ch in ("\x00", "\xe0"):
                 return arrows.get(msvcrt.getwch(), "OTHER")
@@ -267,27 +295,45 @@ def _windows_reader() -> Callable[[], str | None]:
     return read_key
 
 
-def _posix_reader(stdin: TextIO) -> tuple[Callable[[], str | None], Callable[[], None]]:
+def _posix_reader(
+    stdin: TextIO, poll_interval: float | None = None
+) -> tuple[Callable[[], object], Callable[[], None]]:
+    import codecs
+    import select
     import termios
     import tty
 
     fd = stdin.fileno()
     old_attrs = termios.tcgetattr(fd)
     tty.setcbreak(fd, termios.TCSADRAIN)
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
 
     def restore() -> None:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
 
-    def read_key() -> str | None:
-        ch = stdin.read(1)
-        if ch == "":
+    def read_char() -> str | None:
+        while True:
+            raw = os.read(fd, 1)
+            if not raw:
+                return None
+            ch = decoder.decode(raw, final=False)
+            if ch:
+                return ch
+
+    def read_key() -> object:
+        if poll_interval is not None:
+            ready, _, _ = select.select([fd], [], [], poll_interval)
+            if not ready:
+                return NO_KEY
+        ch = read_char()
+        if ch is None:
             return None
         if ch == "\x1b":
-            nxt = stdin.read(1)
-            if nxt == "":
+            nxt = read_char()
+            if nxt is None:
                 return "ESC"
             if nxt == "[":
-                code = stdin.read(1)
+                code = read_char()
                 if code in ("A", "B", "C", "D", "H", "F"):
                     return {
                         "A": "UP",
@@ -297,8 +343,8 @@ def _posix_reader(stdin: TextIO) -> tuple[Callable[[], str | None], Callable[[],
                         "H": "HOME",
                         "F": "END",
                     }[code]
-                if code.isdigit():
-                    tilde = stdin.read(1)
+                if code is not None and code.isdigit():
+                    tilde = read_char()
                     if code == "3" and tilde == "~":
                         return "DELETE"
                     if code == "1" and tilde == "~":
@@ -307,7 +353,7 @@ def _posix_reader(stdin: TextIO) -> tuple[Callable[[], str | None], Callable[[],
                         return "END"
                 return "OTHER"
             if nxt == "O":
-                code = stdin.read(1)
+                code = read_char()
                 return {"H": "HOME", "F": "END"}.get(code, "OTHER")
             return "ESC"
         if ch in ("\r", "\n"):
@@ -337,8 +383,16 @@ def read_line(
     stdin: TextIO | None = None,
     stream: TextIO | None = None,
     color: bool = True,
+    on_tick: Callable[[], None] | None = None,
+    on_clear: Callable[[], None] | None = None,
+    tick_interval: float = 0.08,
 ) -> str | None:
-    """Read one line. Returns None on EOF. Raises KeyboardInterrupt on Ctrl+C."""
+    """Read one line. Returns None on EOF. Raises KeyboardInterrupt on Ctrl+C.
+
+    ``on_tick`` runs whenever no key arrives within ``tick_interval`` seconds,
+    which is how the shell keeps the hero eye moving while the prompt waits.
+    ``on_clear`` lets the shell repaint its hero when Ctrl+L clears the screen.
+    """
     stdin = stdin or sys.stdin
     stream = stream or sys.stdout
     if not (_is_tty(stdin) and _is_tty(stream)) or os.environ.get("TERM", "").lower() == "dumb":
@@ -352,12 +406,19 @@ def read_line(
     enable_ansi()
     state = LineEditorState(history=history)
     renderer = _Renderer(prompt, placeholder, stream=stream, color=color)
+    interval = max(0.01, tick_interval) if on_tick is not None else None
 
     if os.name == "nt":
-        return _run_editor(state, renderer, _windows_reader())
+        return _run_editor(
+            state,
+            renderer,
+            _windows_reader(interval),
+            on_tick=on_tick,
+            on_clear=on_clear,
+        )
 
-    reader, restore = _posix_reader(stdin)
+    reader, restore = _posix_reader(stdin, interval)
     try:
-        return _run_editor(state, renderer, reader)
+        return _run_editor(state, renderer, reader, on_tick=on_tick, on_clear=on_clear)
     finally:
         restore()

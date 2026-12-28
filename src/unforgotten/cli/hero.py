@@ -15,6 +15,7 @@ import re
 import shutil
 import sys
 import time
+from collections.abc import Callable
 from typing import TextIO
 
 RAMP = " .:-=+*#%@"
@@ -199,7 +200,9 @@ def eye_dimensions(columns: int, rows: int) -> tuple[int, int]:
         width = max(28, columns - 12)
     height = max(9, min(14, int(round(width * 0.27))))
     if rows < 24:
-        height = max(7, min(10, height))
+        # Keep the hero (art + 8 tail lines) on screen so the live redraw
+        # never scrolls the eye out from under the prompt.
+        height = max(7, min(10, height, rows - 9))
     return width, height
 
 
@@ -302,3 +305,57 @@ def play_hero(
     for line in _hero_tail_lines(columns=columns, color=color, unicode_ok=unicode_ok):
         out.write(line + "\n")
     out.flush()
+
+
+class LiveEye:
+    """Continuously redraws the eye emblem in place above the active prompt.
+
+    The caller must keep the cursor on the row right below the hero block
+    (art + tail). ``tick`` moves up to the emblem, paints one time-based frame
+    and returns the cursor to the prompt row so the line editor can repaint
+    its input line.
+    """
+
+    def __init__(
+        self,
+        *,
+        stream: TextIO,
+        no_color: bool = False,
+        columns: int | None = None,
+        rows: int | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self.stream = stream
+        self.columns, self.rows = terminal_metrics(columns, rows)
+        self.color = _is_tty(stream) and not no_color
+        self.unicode_ok = _supports_unicode(stream)
+        self.art_w, self.art_h = eye_dimensions(self.columns, self.rows)
+        self._pad = " " * max(0, (self.columns - self.art_w) // 2)
+        self._tail_count = len(
+            _hero_tail_lines(columns=self.columns, color=self.color, unicode_ok=self.unicode_ok)
+        )
+        self._header_lines = self.art_h + self._tail_count
+        self._clock = clock or time.monotonic
+        self._started = float(self._clock())
+
+    def tick(self) -> bool:
+        """Paint the next eye frame; returns False for non-TTY streams."""
+        if not _is_tty(self.stream):
+            return False
+        elapsed = max(0.0, float(self._clock()) - self._started)
+        art = [
+            self._pad + line
+            for line in render_eye_frame(
+                SETTLED_T + elapsed,
+                width=self.art_w,
+                height=self.art_h,
+                color=self.color,
+            )
+        ]
+        out = self.stream
+        out.write(f"\x1b[{self._header_lines}A\r")
+        for line in art:
+            out.write("\x1b[2K" + line + "\n")
+        out.write(f"\x1b[{self._header_lines - self.art_h}B\r")
+        out.flush()
+        return True

@@ -7,19 +7,49 @@ every scan started from the prompt unless the scan line overrides them.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
 
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from unforgotten.cli.hero import play_hero
+from unforgotten.cli.hero import LiveEye, enable_ansi, play_hero
 from unforgotten.cli.lineedit import read_line
 from unforgotten.core.app import UnforgottenApp
+from unforgotten.core.models import Investigation
+from unforgotten.export.engine import ExportEngine
 
-PLACEHOLDER = "Ask for a change, or / for commands"
+PLACEHOLDER = "put the username here."
 PROMPT = "> "
 GOODBYE = "Leaving the shell. Results stay in history."
+SAVE_QUESTION = "Save results to a file? [y/N]"
+
+_EXPORT_FORMATS = ("json", "csv", "txt", "html", "md")
+
+
+def _default_export_path(investigation: Investigation) -> str:
+    raw = investigation.usernames[0] if investigation.usernames else "scan"
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", raw).strip("_") or "scan"
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return f"unforgotten-{safe}-{stamp}.json"
+
+
+def _export_format_for(path: str, default_format: str | None) -> str:
+    suffix = Path(path).suffix.lower().lstrip(".")
+    if suffix == "markdown":
+        return "md"
+    if suffix in _EXPORT_FORMATS:
+        return suffix
+    default = (default_format or "json").strip().lower()
+    if default == "markdown":
+        return "md"
+    if default in _EXPORT_FORMATS:
+        return default
+    return "json"
+
 
 HELP_ROWS: tuple[tuple[str, str], ...] = (
     ("<username> ...", "Scan usernames directly (or @username)"),
@@ -69,6 +99,7 @@ class UnforgottenShell:
         self.history: list[str] = []
         self._read_line_fn = read_line_fn
         self._cli_main = cli_main
+        self._hero_fresh = False
 
     # ------------------------------------------------------------------ output
     def _error(self, message: str) -> None:
@@ -97,24 +128,33 @@ class UnforgottenShell:
 
     def play_intro(self) -> None:
         play_hero(stream=self.console.file, no_color=self.no_color, animate=self.animate)
+        self._hero_fresh = True
 
     def clear_screen(self) -> None:
         stream = self.console.file
         try:
             if stream.isatty():
+                enable_ansi()
                 stream.write("\x1b[2J\x1b[H")
                 stream.flush()
         except Exception:  # noqa: BLE001 - non-tty stream just reprints below
             pass
         play_hero(stream=stream, no_color=self.no_color, animate=False)
+        self._hero_fresh = True
 
     # ---------------------------------------------------------------- dispatch
     def _run_cli(self, argv: list[str]) -> int:
         cli_main = self._cli_main
         if cli_main is None:
-            from unforgotten.cli.app import main as cli_main
+            from unforgotten.cli.app import main as cli_main_module
 
-            self._cli_main = cli_main
+            app = self.app
+
+            def bound(args: list[str]) -> int:
+                return int(cli_main_module(args, app=app) or 0)
+
+            self._cli_main = bound
+            cli_main = bound
         global_flags = ["--no-color"] if self.no_color else []
         try:
             return int(cli_main([*global_flags, *argv]) or 0)
@@ -153,7 +193,35 @@ class UnforgottenShell:
                 # Ghost includes challenge solving; an explicit /bypass off
                 # still wins for session scans.
                 argv.append("--no-bypass-challenges")
-        return self._run_cli_command(argv)
+        self.app.last_investigation = None
+        code = self._run_cli(argv)
+        investigation = self.app.last_investigation
+        if code in (0, 3) and investigation is not None:
+            try:
+                self._prompt_save(investigation)
+            finally:
+                self.clear_screen()
+        return True
+
+    def _prompt_save(self, investigation: Investigation) -> None:
+        answer = self._ask(SAVE_QUESTION, placeholder="y / n")
+        if answer is None or answer.strip().lower() not in ("y", "yes", "s", "si", "sí"):
+            return
+        default_path = _default_export_path(investigation)
+        raw_path = self._ask(
+            f"File path (Enter for {default_path})",
+            placeholder=default_path,
+        )
+        if raw_path is None:
+            return
+        path = raw_path.strip() or default_path
+        try:
+            fmt = _export_format_for(path, self.app.config.output.default_format)
+            out = ExportEngine().export(investigation, output=path, fmt=fmt)
+        except Exception as exc:  # noqa: BLE001 - keep the shell alive on disk errors
+            self._error(str(exc))
+            return
+        self.console.print(f"[green]Report exported:[/green] {escape(str(out))}")
 
     def _toggle_mode(self, name: str, rest: list[str]) -> None:
         if rest:
@@ -272,7 +340,13 @@ class UnforgottenShell:
         return self._scan(tokens)
 
     # -------------------------------------------------------------- input loop
+    def _live_tick(self) -> Callable[[], None] | None:
+        if not self.animate or not self._hero_fresh:
+            return None
+        return LiveEye(stream=self.console.file, no_color=self.no_color).tick
+
     def _read_input(self) -> str | None:
+        on_tick = self._live_tick()
         if self._read_line_fn is not None:
             return self._read_line_fn(PLACEHOLDER)
         return read_line(
@@ -281,24 +355,44 @@ class UnforgottenShell:
             history=self.history,
             stream=self.console.file,
             color=not self.no_color,
+            on_tick=on_tick,
+            on_clear=self.clear_screen if on_tick is not None else None,
+        )
+
+    def _ask(self, question: str, *, placeholder: str = "") -> str | None:
+        self.console.print(escape(question))
+        if self._read_line_fn is not None:
+            return self._read_line_fn(placeholder)
+        return read_line(
+            PROMPT,
+            placeholder=placeholder,
+            stream=self.console.file,
+            color=not self.no_color,
         )
 
     def run(self) -> int:
         self.play_intro()
         while True:
+            was_fresh = self._hero_fresh
             try:
                 raw = self._read_input()
             except KeyboardInterrupt:
+                self._hero_fresh = False
                 self.console.print()
+                if self.animate:
+                    self.clear_screen()
                 continue
             except EOFError:
                 raw = None
+            self._hero_fresh = False
             if raw is None:
                 self.console.print(f"[dim]{GOODBYE}[/dim]")
                 return 0
             line = raw.strip()
             if line:
                 self.history.append(line)
+            elif was_fresh and self.animate:
+                self.clear_screen()
             try:
                 keep_going = self.handle_line(line)
             except KeyboardInterrupt:

@@ -647,6 +647,7 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             progress_callback=on_progress,
         )
         progress.update(task_id, completed=total, total=total)
+    app.last_investigation = investigation
 
     if as_json:
         import json
@@ -1512,15 +1513,15 @@ def _handle_shell(args: argparse.Namespace, app: UnforgottenApp, console) -> int
     return shell.run()
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, app: UnforgottenApp | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     console = get_console(no_color=args.no_color)
 
     try:
-        cfg = load_config()
+        cfg = app.config if app is not None else load_config()
         configure_logging(verbose=args.verbose or cfg.output.verbose)
-        app = UnforgottenApp(cfg)
+        app = app or UnforgottenApp(cfg)
         if args.command == "scan":
             return _handle_scan(args, app, console)
         if args.command == "platforms":

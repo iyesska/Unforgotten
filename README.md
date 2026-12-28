@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **177** across 13 categories |
-| Tests | **476** passing (`python -m pytest`) |
+| Tests | **483** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -39,7 +39,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
 - **Ghost preset** via `--ghost`: stealth + human-like log-normal pacing with occasional reading pauses + one request at a time per host + host quarantine after repeated anti-bot blocks (remaining probes for that host resolve as `unknown` with `quarantine:<host>` evidence instead of hammering it) + challenge bypass.
 - **Reliability fixes**: TryHackMe now uses its public profile JSON API, Lemmy handles missing users returned as HTTP 400 (`couldnt_find_person`), the generic `access denied` phrase no longer flags normal pages that merely contain that text, IFTTT ignores embedded `404` JSON on real profiles, and openSUSE Build Service distinguishes missing users on HTTP 200.
-- **Interactive shell + animated hero**: running `unforgotten` with no arguments on a TTY (or `unforgotten shell`) opens a centered green shaded ASCII eye emblem that opens on entry, followed by the wordmark, tagline, hint line, rule, and a line-edited prompt with placeholder, history, and slash commands (`/scan`, `/stealth`, `/ghost`, `/platforms`, `/history`, `/graph`, `/cache`, `/config`, `/report`, `/intro`, `/help`, `/exit`). `unforgotten intro` replays the hero; non-TTY runs print help/static output so pipes and CI stay clean.
+- **Interactive shell + animated hero**: running `unforgotten` with no arguments on a TTY (or `unforgotten shell`) opens a centered green shaded ASCII eye emblem that keeps moving while the prompt is idle, followed by the wordmark, tagline, hint line, rule, and a line-edited prompt with the placeholder `put the username here.`, history, and slash commands (`/scan`, `/stealth`, `/ghost`, `/platforms`, `/history`, `/graph`, `/cache`, `/config`, `/report`, `/intro`, `/help`, `/exit`). After every completed scan the shell asks whether to save an export file, then clears and reloads the interface with the live eye. `unforgotten intro` replays the hero; non-TTY runs print help/static output so pipes and CI stay clean.
 - **GitHub token support**: set `GITHUB_TOKEN` or `GH_TOKEN` to use authenticated GitHub API requests (higher rate limit) with automatic HTML-profile fallback.
 - **Streaming output** via `--json-lines` (one JSON object per result, plus a final summary line).
 - **Config-aware defaults**: `output.show_progress`, `output.verbose`, `output.default_format`, `output.animate`, `favorite_platforms`, and `scan.follow_redirects` are applied.
@@ -65,7 +65,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Challenge bypass backends: FlareSolverr HTTP service (`--challenge-solver flaresolverr`), curl_cffi TLS impersonation (`pip install "unforgotten[tls]"`, `--challenge-solver curl_cffi`), local Playwright Chromium/Chrome (`pip install "unforgotten[browser]"` + `playwright install chromium`, or an installed Chrome/Edge), or the `auto` chain; `--no-bypass-challenges` disables it under ghost
 - Proxy and custom User-Agent support
 - GitHub auth via `GITHUB_TOKEN`/`GH_TOKEN` environment variables
-- Interactive shell (`unforgotten` / `unforgotten shell`) with a shaded ASCII hero screen, line editing, history, and slash commands
+- Interactive shell (`unforgotten` / `unforgotten shell`) with a continuously animated ASCII eye hero, `put the username here.` placeholder, post-scan save prompt with interface reload, line editing, history, and slash commands
 - Terminal UI: color output, progress bar, live hit ticker, and optional animations (`--animate`, TTY only)
 - Cross-platform paths and configuration (Windows, Linux, macOS)
 - Plain output fallback for automation (`--no-color`, `--quiet`, `--json`, `--json-lines`)
@@ -129,13 +129,13 @@ unforgotten intro                  # replay the hero screen only (static on non-
 unforgotten intro --no-animate     # print the settled hero frame without animation
 ```
 
-On a TTY the hero plays a short shaded ASCII animation (the eye opens and settles), then centers the wordmark, tagline, hint line, rule, and prompt with a dim placeholder (`Ask for a change, or / for commands`). The prompt supports cursor keys, Home/End, Delete, Ctrl+U, Ctrl+L, and Up/Down history. Non-TTY invocations (pipes, CI) skip the animation and print plain help or static text so scripts are never fed escape codes.
+On a TTY the hero plays a short shaded ASCII animation (the eye opens), then centers the wordmark, tagline, hint line, rule, and prompt with a dim placeholder (`put the username here.`). The eye keeps animating while the prompt waits for input. When a scan finishes, the shell asks `Save results to a file? [y/N]` (and for a path when confirmed), exports JSON/CSV/TXT/HTML/MD based on the extension, then clears and reloads the interface with the live eye. The prompt supports cursor keys, Home/End, Delete, Ctrl+U, Ctrl+L, and Up/Down history. Non-TTY invocations (pipes, CI) skip the animation and print plain help or static text so scripts are never fed escape codes.
 
 Inside the shell:
 
 | Input | Effect |
 | --- | --- |
-| `alice` or `@alice` | Scan the username(s), inheriting the session's `/stealth` or `/ghost` mode |
+| `alice` or `@alice` | Scan the username(s), inheriting the session's `/stealth` or `/ghost` mode; asks whether to save the results and reloads the interface afterward |
 | `/scan alice --export out.json` | Run a scan with any `scan` flags |
 | `/stealth [on\|off]` / `/ghost [on\|off]` / `/bypass [on\|off]` | Toggle session modes; `/ghost on` implies stealth + challenge bypass, `/stealth off` clears ghost, `/bypass` flips solving independently |
 | `/platforms [query]` / `/platform <id>` | List/search platforms or show one platform |
@@ -775,7 +775,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **476 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, CLI smoke, and catalog contract checks).
+Current suite: **483 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -784,6 +784,7 @@ python -m unforgotten scan octocat --platform github --no-cache
 python -m unforgotten scan octocat --platform github --stealth --no-cache
 python -m unforgotten scan octocat --platform github --ghost --no-cache
 python -m unforgotten intro --no-animate
+python -m unforgotten shell                # TTY: animated eye, username placeholder, post-scan save prompt
 python -m unforgotten scan octocat --category development --export out.json
 python -m unforgotten scan octocat --export out.md --format md
 python -m unforgotten platforms search graphql
