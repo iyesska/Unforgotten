@@ -172,6 +172,18 @@ def test_solution_page_with_challenge_markers_is_not_usable():
     assert blocked_status.has_usable_page() is False
 
 
+def test_solution_page_with_vendor_marker_on_normal_page_is_usable():
+    page = _solution(
+        "https://blocked.test/alice",
+        body=(
+            "<html><title>alice</title>"
+            "<script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>"
+            "</html>" + ("x" * 20_000)
+        ),
+    )
+    assert page.has_usable_page() is True
+
+
 def test_autosolver_falls_through_unavailable_backend():
     first = _FakeSolver(exc=SolverUnavailable("not running"), name="flaresolverr")
     expected = _solution("https://blocked.test/alice")

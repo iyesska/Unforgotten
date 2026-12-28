@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from urllib.parse import quote
 
-from unforgotten.core.challenge import CHALLENGE_BODY_MARKERS
+from unforgotten.core.challenge import find_body_challenge_marker
 from unforgotten.core.contracts import Provider
 from unforgotten.core.models import (
     Confidence,
@@ -120,10 +120,12 @@ class StatusCodeProvider(BaseProvider):
         profile_url = self.profile_url(username)
         # Challenge/edge-block pages can arrive under any status (including 404),
         # so they must be classified before status-based found/not_found rules.
-        challenge = self.body_contains_any(
-            body,
-            (*getattr(self, "challenge_markers", ()), *CHALLENGE_BODY_MARKERS),
-        )
+        # Provider-specific markers are trusted everywhere; shared markers are
+        # status-aware so normal pages with captcha config or bot scripts are
+        # not mistaken for interstitials.
+        challenge = self.body_contains_any(body, getattr(self, "challenge_markers", ()))
+        if challenge is None:
+            challenge = find_body_challenge_marker(body, status_code=status_code)
         if challenge:
             return self.unknown(
                 profile_url=profile_url,
@@ -215,15 +217,27 @@ class JsonProvider(BaseProvider):
         json_body: Any | None = None,
     ) -> ProbeOutcome:
         profile_url = self.profile_url(username)
-        data = json_body if json_body is not None else self.parse_json(body)
         if status_code == 404:
             return self.not_found(reason=f"HTTP {status_code} response.")
+        if status_code in (301, 302, 303, 307, 308):
+            return self.unknown(
+                profile_url=profile_url,
+                reason=f"HTTP {status_code} redirect (possible anti-bot or login gate).",
+            )
         if status_code in (401, 403, 429, 500, 502, 503):
             return self.unknown(
                 profile_url=profile_url, reason=f"Ambiguous HTTP {status_code} response."
             )
-        if data is None:
-            return self.unknown(profile_url=profile_url, reason="Response was not valid JSON.")
+        if json_body is not None:
+            data = json_body
+        else:
+            try:
+                # json.loads returns None for a valid literal ``null`` (used by
+                # Hacker News for missing users), so parse errors are caught
+                # separately instead of conflating them with a null payload.
+                data = json.loads(body)
+            except (TypeError, ValueError):
+                return self.unknown(profile_url=profile_url, reason="Response was not valid JSON.")
         return self.evaluate_json(
             username=username, status_code=status_code, data=data, profile_url=profile_url
         )

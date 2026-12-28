@@ -9,7 +9,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 ## Current release: v0.5.0
 
 - **133 built-in platforms** across development, social, forums, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news.
-- **Anti-bot/challenge handling**: challenge-page detection (Cloudflare/DDOS-Guard/Turnstile/Recaptcha markers + cf-mitigated), same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
+- **Anti-bot/challenge handling**: status-aware challenge-page detection (strong Cloudflare/DDOS-Guard/Turnstile/AWS WAF interstitials under any status; generic captcha/bot-script markers only on blocked statuses or challenge-shaped small pages; never on normal pages carrying reCAPTCHA config or Cloudflare bot-management scripts), `cf-mitigated`, same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
 - **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial, a solver backend (FlareSolverr service or local Playwright Chromium) clears it once per host; the clearance cookies and matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly.
 - **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
 - **Ghost preset** via `--ghost`: stealth + human-like log-normal pacing with occasional reading pauses + one request at a time per host + host quarantine after repeated anti-bot blocks (remaining probes for that host resolve as `unknown` with `quarantine:<host>` evidence instead of hammering it).
@@ -517,7 +517,7 @@ python -m ruff check src tests
 python -m ruff format src tests
 ```
 
-Current suite: **350 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, CLI smoke, and catalog contract checks).
+Current suite: **373 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

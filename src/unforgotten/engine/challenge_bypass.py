@@ -69,11 +69,10 @@ class ChallengeSolution:
         """True when the solved page itself is a clean, non-blocked response."""
         if self.status_code <= 0 or is_blocked_status(self.status_code):
             return False
-        combined = self.body
         title = self.headers.get("x-solved-title")
-        if title:
-            combined = f"{title}\n{self.body}"
-        return find_body_challenge_marker(combined) is None
+        return (
+            find_body_challenge_marker(self.body, status_code=self.status_code, title=title) is None
+        )
 
 
 class ChallengeSolver(Protocol):
@@ -254,8 +253,13 @@ class PlaywrightSolver:
                             title = await page.title()
                         except Exception:  # noqa: BLE001 - page may be mid-navigation
                             pass
-                        marker = find_body_challenge_marker(f"{title}\n{body}")
-                        if marker is None and status_code not in (403, 429, 503):
+                        marker = find_body_challenge_marker(
+                            body, status_code=status_code, title=title
+                        )
+                        navigated_away = page.url and page.url != initial_url
+                        if marker is None and (
+                            status_code not in (403, 429, 503) or navigated_away
+                        ):
                             break
                         remaining_ms = int((deadline - time.monotonic()) * 1000)
                         if remaining_ms <= 0:

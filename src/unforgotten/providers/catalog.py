@@ -6,12 +6,18 @@ from urllib.parse import quote
 from unforgotten.core.challenge import find_body_challenge_marker
 from unforgotten.core.models import Confidence, ProbeRequest, ProviderMetadata, QueryMethod
 from unforgotten.providers.base import JsonProvider, StatusCodeProvider
+from unforgotten.version import __version__
 
 # Some platforms reject non-browser User-Agents at the edge (403/429). Providers
 # that need it opt into a browser UA; an explicit --user-agent still overrides.
 _BROWSER_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
+# Wikimedia rejects generic browser UAs from datacenter IPs with a robot-policy
+# 403; its API accepts a descriptive client UA with contact info.
+_WIKIPEDIA_USER_AGENT = (
+    f"Unforgotten/{__version__} (+https://github.com/iyesska/Unforgotten; wikipedia-lookup)"
 )
 
 
@@ -75,7 +81,7 @@ class GitHubProvider(JsonProvider):
     ):
         data = json_body if json_body is not None else self.parse_json(body)
         profile_url = self.profile_url(username)
-        challenge = find_body_challenge_marker(body)
+        challenge = find_body_challenge_marker(body, status_code=status_code)
         if challenge and not isinstance(data, dict):
             return self.unknown(
                 profile_url=profile_url,
@@ -616,6 +622,10 @@ class WikipediaProvider(StatusCodeProvider):
         "user account does not exist",
         "there is no user page",
     )
+    default_headers = {
+        **StatusCodeProvider.default_headers,
+        "User-Agent": _WIKIPEDIA_USER_AGENT,
+    }
 
     @property
     def metadata(self) -> ProviderMetadata:
@@ -626,6 +636,21 @@ class WikipediaProvider(StatusCodeProvider):
             site_url="https://en.wikipedia.org",
             profile_url_template="https://en.wikipedia.org/wiki/User:{username}",
             method=QueryMethod.STATUS_CODE,
+            notes="Uses the MediaWiki users API with a descriptive User-Agent.",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        headers = dict(self.default_headers)
+        headers["Accept"] = "application/json"
+        return ProbeRequest(
+            url=(
+                "https://en.wikipedia.org/w/api.php?action=query&list=users"
+                f"&ususers={safe}&format=json&formatversion=2"
+            ),
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
         )
 
     def evaluate(
@@ -641,6 +666,27 @@ class WikipediaProvider(StatusCodeProvider):
         from unforgotten.core.models import Confidence
 
         profile_url = self.profile_url(username)
+        if isinstance(json_body, dict) and isinstance(json_body.get("query"), dict):
+            users = json_body["query"].get("users")
+            if isinstance(users, list):
+                for user in users:
+                    if not isinstance(user, dict):
+                        continue
+                    if user.get("missing") is not None or user.get("invalid") is not None:
+                        return self.not_found(
+                            reason="Wikipedia API reports no such user.",
+                            evidence=f"name={user.get('name', self.normalize_username(username))}",
+                        )
+                    if user.get("name") or user.get("userid"):
+                        return self.found(
+                            profile_url=profile_url,
+                            reason="Wikipedia API returned the user.",
+                            evidence=f"name={user.get('name')}",
+                        )
+                return self.unknown(
+                    profile_url=profile_url,
+                    reason="Wikipedia API returned no user records.",
+                )
         missing = self.body_contains_any(body, self.not_found_markers)
         if status_code == 200 and missing:
             return self.not_found(reason="Wikipedia indicates no such user.", evidence=missing)
@@ -972,16 +1018,17 @@ class RobloxProvider(JsonProvider):
         )
 
     def build_request(self, username: str):
-        from urllib.parse import quote
-
-        safe = quote(self.normalize_username(username), safe="._-")
         req = super().build_request(username)
         headers = dict(req.headers)
         headers["Accept"] = "application/json"
         return req.__class__(
-            url=f"https://api.roblox.com/users/get-by-username?username={safe}",
-            method="GET",
+            url="https://users.roblox.com/v1/usernames/users",
+            method="POST",
             headers=headers,
+            json_body={
+                "usernames": [self.normalize_username(username)],
+                "excludeBannedUsers": False,
+            },
             allow_redirects=True,
         )
 
@@ -990,6 +1037,23 @@ class RobloxProvider(JsonProvider):
             return self.unknown(
                 profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
             )
+        entries = data.get("data")
+        if isinstance(entries, list):
+            normalized = self.normalize_username(username).lower()
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                name = str(entry.get("name") or entry.get("requestedUsername") or "")
+                if name.lower() != normalized:
+                    continue
+                user_id = entry.get("id") or entry.get("Id")
+                if user_id:
+                    return self.found(
+                        profile_url=f"https://www.roblox.com/users/{user_id}/profile",
+                        reason="Roblox API returned user data.",
+                        evidence=f"id={user_id}",
+                    )
+            return self.not_found(reason="Roblox API reported no matching user.")
         if data.get("success") is False or data.get("errorMessage"):
             return self.not_found(reason="Roblox API reported no matching user.")
         if data.get("Id") or data.get("id"):
@@ -2052,11 +2116,21 @@ class BlueskyProvider(JsonProvider):
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code == 400:
-            # Bluesky returns 400 with "Profile not found" for missing handles.
-            if isinstance(data, dict) and "not found" in str(data.get("message", "")).lower():
+            # Bluesky returns 400 with "Profile not found" for missing handles,
+            # and "Invalid AT identifier" when a bare username is not a handle.
+            message = str(data.get("message", "")) if isinstance(data, dict) else ""
+            lowered = message.lower()
+            if "not found" in lowered:
                 return self.not_found(reason="Bluesky API reported profile not found.")
+            if "invalid at identifier" in lowered:
+                return self.unknown(
+                    profile_url=profile_url,
+                    reason="Bluesky needs a full handle (name.bsky.social) or DID.",
+                    evidence=message,
+                )
             return self.unknown(
-                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+                profile_url=profile_url,
+                reason=message or f"Unexpected HTTP {status_code} response.",
             )
         if status_code == 404:
             return self.not_found(reason="Bluesky API returned 404.")
@@ -2378,14 +2452,20 @@ class _StackExchangeSiteProvider(JsonProvider):
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code != 200 or not isinstance(data, dict):
-            return self.unknown(
-                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
-            )
+            detail = ""
+            if isinstance(data, dict):
+                detail = str(data.get("error_message") or data.get("error_name") or "")
+            reason = f"Stack Exchange API HTTP {status_code}"
+            if detail:
+                reason = f"{reason}: {detail}"
+            return self.unknown(profile_url=profile_url, reason=reason)
         items = data.get("items")
         if not isinstance(items, list):
-            return self.unknown(
-                profile_url=profile_url, reason="Unexpected Stack Exchange API response."
-            )
+            detail = str(data.get("error_message") or data.get("error_name") or "")
+            reason = "Unexpected Stack Exchange API response."
+            if detail:
+                reason = f"Stack Exchange API error: {detail}"
+            return self.unknown(profile_url=profile_url, reason=reason)
         normalized = self.normalize_username(username).lower()
         for item in items:
             if not isinstance(item, dict):

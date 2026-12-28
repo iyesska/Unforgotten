@@ -1,55 +1,116 @@
 from __future__ import annotations
 
+import re
+from html import unescape
 from urllib.parse import urlsplit
 
-# Markers that identify an anti-bot interstitial or edge block page. Shared by
-# providers (evaluation) and the scan engine (retry/fallback decisions) so both
-# layers agree on what counts as "blocked, not absent".
-CHALLENGE_BODY_MARKERS: tuple[str, ...] = (
+# Statuses where edge protection is the most likely explanation.
+BLOCKED_CHALLENGE_STATUSES: tuple[int, ...] = (
+    401,
+    403,
+    406,
+    409,
+    412,
+    429,
+    503,
+    520,
+    521,
+    522,
+    523,
+    524,
+)
+
+# Unambiguous interstitial strings. These are specific enough to trust under
+# any HTTP status, including a 200 or 404 served by an edge challenge.
+STRONG_CHALLENGE_BODY_MARKERS: tuple[str, ...] = (
     "client challenge",
     "cf-challenge",
     "cf_chl_opt",
-    "challenge-platform",
-    "just a moment",
-    "attention required",
     "verify you are human",
     "are you a robot",
-    "enable javascript and cookies",
     "checking your browser",
+    "please wait while we check your browser",
     "ddos-guard",
     "/_sec/verify",
-    "access denied",
+    "you have been blocked",
+    "you have been rate limited",
+    "error 1020",
+    "error 1015",
+    "error 1012",
+    "request unsuccessful",
+    "gokuprops",
+    "awswafcookiedomainlist",
+    "px-captcha",
+    "incapsula incident",
+    "sucuri_cloudproxy",
+    "unusual traffic",
+    "automated access",
+)
+
+# Phrases that mean an interstitial when they are the page title, appear on a
+# blocked status, or sit in a tiny challenge-sized document. They can also
+# occur legitimately inside large JS bundles or normal pages.
+CONTEXT_CHALLENGE_BODY_MARKERS: tuple[str, ...] = (
+    "just a moment",
+    "attention required",
+    "enable javascript and cookies",
+    "pardon our interruption",
+    "press & hold",
+    "press and hold",
+)
+
+# Vendor names and generic strings that appear on normal pages (recaptcha
+# config keys, Cloudflare bot-management scripts, CDN hostnames, i18n text).
+# They only count on a blocked status or on a small page whose title looks
+# like a challenge.
+WEAK_CHALLENGE_BODY_MARKERS: tuple[str, ...] = (
+    "challenge-platform",
     "cf-turnstile",
     "h-captcha",
     "g-recaptcha",
     "recaptcha",
+    "captcha",
     "request blocked",
     "bot detection",
-    "captcha",
-    "unusual traffic",
-    "automated access",
-    "press & hold",
-    "press and hold",
+    "access denied",
     "incapsula",
-    "sucuri_cloudproxy",
     "datadome",
-    "px-captcha",
     "perimeterx",
     "akamai",
     "awswaf",
     "waf-js",
-    "request unsuccessful",
-    "sorry, you have been blocked",
-    "pardon our interruption",
     "security check",
-    "error 1020",
-    "error 1015",
-    "error 1012",
     "ray id",
-    "please wait while we check your browser",
-    "you have been rate limited",
     "temporarily blocked",
     "too many requests",
+)
+
+# Backwards-compatible combined tuple. Callers should prefer
+# ``find_body_challenge_marker`` so weak markers stay status-aware.
+CHALLENGE_BODY_MARKERS: tuple[str, ...] = (
+    *STRONG_CHALLENGE_BODY_MARKERS,
+    *CONTEXT_CHALLENGE_BODY_MARKERS,
+    *WEAK_CHALLENGE_BODY_MARKERS,
+)
+
+_INTERSTITIAL_BODY_CHARS = 8_000
+_TITLE_SCAN_CHARS = 100_000
+_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+_TITLE_CHALLENGE_HINTS: tuple[str, ...] = (
+    "challenge",
+    "captcha",
+    "robot",
+    "verify",
+    "blocked",
+    "denied",
+    "attention required",
+    "just a moment",
+    "security check",
+    "ddos",
+    "waf",
+    "rate limit",
+    "too many requests",
+    "checking your browser",
 )
 
 # Redirect destinations that mean the probe never reached a profile page.
@@ -66,14 +127,54 @@ _BLOCK_REDIRECT_PATH_MARKERS: tuple[str, ...] = (
 )
 
 
-def find_body_challenge_marker(body: str) -> str | None:
-    """Return the first anti-bot marker found in the response body, if any."""
-    if not body:
+def _extract_title(body: str) -> str:
+    match = _TITLE_RE.search(body[:_TITLE_SCAN_CHARS])
+    if match is None:
+        return ""
+    return unescape(match.group(1)).strip().lower()
+
+
+def _title_looks_like_challenge(title: str) -> bool:
+    return any(hint in title for hint in _TITLE_CHALLENGE_HINTS)
+
+
+def find_body_challenge_marker(
+    body: str,
+    *,
+    status_code: int | None = None,
+    title: str | None = None,
+) -> str | None:
+    """Return an anti-bot marker found in the body/title, if any.
+
+    Strong interstitial strings match under any status. Context phrases match
+    as the page title, on blocked statuses, or in tiny challenge-sized bodies.
+    Weak vendor markers only match on blocked statuses or on a small page
+    whose title itself looks like a challenge, so reCAPTCHA config keys or
+    Cloudflare bot-management scripts on normal pages are not false positives.
+    """
+    if not body and not title:
         return None
     lower = body.lower()
-    for marker in CHALLENGE_BODY_MARKERS:
-        if marker in lower:
+    page_title = (title or _extract_title(body)).lower()
+    blocked = status_code in BLOCKED_CHALLENGE_STATUSES
+    tiny = 0 < len(body) <= _INTERSTITIAL_BODY_CHARS
+
+    for marker in STRONG_CHALLENGE_BODY_MARKERS:
+        if marker in lower or marker in page_title:
             return marker
+
+    for marker in CONTEXT_CHALLENGE_BODY_MARKERS:
+        if marker in page_title:
+            return marker
+    if blocked or tiny:
+        for marker in CONTEXT_CHALLENGE_BODY_MARKERS:
+            if marker in lower:
+                return marker
+
+    if blocked or (tiny and _title_looks_like_challenge(page_title)):
+        for marker in WEAK_CHALLENGE_BODY_MARKERS:
+            if marker in lower or marker in page_title:
+                return marker
     return None
 
 

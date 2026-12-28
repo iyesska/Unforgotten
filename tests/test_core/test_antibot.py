@@ -14,7 +14,7 @@ from unforgotten.engine.antibot import detect_challenge
 from unforgotten.engine.scanner import ScanOptions, SearchEngine, retry_delay_seconds
 from unforgotten.engine.stealth import BROWSER_PROFILES, randomize_request_headers
 from unforgotten.providers.base import BaseProvider, StatusCodeProvider
-from unforgotten.providers.catalog import GitHubProvider
+from unforgotten.providers.catalog import GistProvider, GitHubProvider
 
 
 class _FallbackProvider(StatusCodeProvider):
@@ -199,3 +199,83 @@ def test_blocked_status_codes_are_retryable(status):
     from unforgotten.engine.antibot import is_retryable_status
 
     assert is_retryable_status(status)
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (200, "<html><title>octocat gists</title>octocaptcha_origin_optimization</html>"),
+        (404, "<html><title>Page not found</title>captchaApiKey</html>"),
+        (404, "<html><title>Page not found</title>/cdn-cgi/challenge-platform/x.js</html>"),
+        (200, "<html><title>Profile</title>www.recaptcha.net</html>"),
+        (200, "<html><title>Giphy</title>too many requests</html>"),
+        (200, "<html><title>CodeChef</title>akamaihd.net</html>"),
+        (404, "<html><title>Wattpad</title>awswaf challenge.js</html>"),
+    ],
+)
+def test_vendor_markers_on_normal_pages_are_not_challenges(status, body):
+    padded = body + ("x" * 20_000)
+    assert detect_challenge(status, {}, padded) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [
+        (200, "<html><title>Client Challenge</title></html>", "client challenge"),
+        (202, "<html><script>window.gokuProps = {};</script>awswaf</html>", "gokuprops"),
+        (403, "<html><title>Attention Required! | Cloudflare</title></html>", "attention required"),
+        (403, "<html>Access denied</html>", "access denied"),
+        (404, "<html><title>Just a moment...</title>challenge-platform</html>", "just a moment"),
+    ],
+)
+def test_real_challenge_markers_are_detected(status, body, expected):
+    assert detect_challenge(status, {}, body) == expected
+
+
+def test_status_provider_404_with_captcha_bundle_is_not_found():
+    outcome = _FallbackProvider().evaluate(
+        username="alice",
+        status_code=404,
+        headers={},
+        body="<html><title>Page not found</title>recaptchaSiteKey</html>" + ("x" * 20_000),
+        url="https://example.test/alice",
+    )
+    assert outcome.status == MatchStatus.NOT_FOUND
+
+
+def test_status_provider_200_with_octocaptcha_bundle_is_found():
+    outcome = GistProvider().evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="<html><title>alice gists</title>octocaptcha_origin_optimization</html>"
+        + ("x" * 20_000),
+        url="https://gist.github.com/alice",
+    )
+    assert outcome.status == MatchStatus.FOUND
+
+
+def test_engine_does_not_retry_vendor_marker_on_normal_page():
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            text=(
+                "<html><title>alice</title>"
+                "<script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>"
+                "</html>" + ("x" * 20_000)
+            ),
+        )
+
+    options = ScanOptions(use_cache=False, timeout=5.0, retries=2, jitter_ms=0)
+    engine = SearchEngine(
+        options=options,
+        transport=httpx.MockTransport(handler),
+        rng=random.Random(5),
+    )
+    result = asyncio.run(engine.scan(["alice"], [_FallbackProvider()]))
+    assert result[0].status == MatchStatus.FOUND
+    assert calls == 1

@@ -3,7 +3,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 
-from unforgotten.core.challenge import find_block_redirect_marker, find_body_challenge_marker
+from unforgotten.core.challenge import (
+    BLOCKED_CHALLENGE_STATUSES,
+    find_block_redirect_marker,
+    find_body_challenge_marker,
+)
 
 # Statuses worth another attempt or a fallback endpoint. 403 is included because
 # edge WAFs commonly return it for challenge pages before any origin response.
@@ -27,7 +31,7 @@ RETRYABLE_STATUSES: tuple[int, ...] = (
     524,
 )
 # Statuses where edge protection is the most likely explanation.
-BLOCKED_STATUSES: tuple[int, ...] = (401, 403, 406, 409, 412, 429, 503, 520, 521, 522, 523, 524)
+BLOCKED_STATUSES: tuple[int, ...] = BLOCKED_CHALLENGE_STATUSES
 
 
 def detect_challenge(
@@ -37,9 +41,11 @@ def detect_challenge(
 ) -> str | None:
     """Return a marker when a response looks like an anti-bot page, else None.
 
-    Header checks (Cloudflare mitigation header) apply to any status; body
-    markers are conservative and only trusted as challenge evidence because
-    every marker is an interstitial string, not ordinary profile content.
+    Header checks (Cloudflare mitigation header) apply to any status. Body
+    markers are status-aware: unambiguous interstitials match everywhere, while
+    vendor/generic strings only count on blocked statuses or challenge-shaped
+    small pages so normal pages carrying reCAPTCHA or bot-management scripts
+    are not misclassified.
     """
     lowered = {str(k).lower(): str(v) for k, v in headers.items()}
     mitigated = lowered.get("cf-mitigated")
@@ -48,10 +54,10 @@ def detect_challenge(
 
     server = (lowered.get("server") or "").lower()
     if "cloudflare" in server and status_code in (403, 429, 503):
-        marker = find_body_challenge_marker(body)
+        marker = find_body_challenge_marker(body, status_code=status_code)
         return marker or f"cloudflare:{status_code}"
 
-    marker = find_body_challenge_marker(body)
+    marker = find_body_challenge_marker(body, status_code=status_code)
     if marker:
         return marker
 
