@@ -56,6 +56,7 @@ def test_hero_static_layout_contains_branding():
     assert hero.WORDMARK in text
     assert "What can I do for you?" in text
     assert "/ commands" in text
+    assert "/exit" in text
     assert "U N F O R G O T T E N" in text
     # Emblem renders real shading, not a blank box.
     shading = set(hero.RAMP[1:])
@@ -113,7 +114,7 @@ def test_hero_falls_back_to_ascii_on_legacy_encoding():
     hero.play_hero(stream=stream, no_color=True, animate=False, columns=80, rows=24)
     output = stream.getvalue()
     assert "What can I do for you?" in output
-    assert "/ commands - @ usernames - ? help" in output
+    assert "/ commands - @ usernames - /exit - ? help" in output
     output.encode("ascii")
 
 
@@ -193,8 +194,16 @@ def test_shell_help_and_exit():
     assert "Commands" in output
     assert "/scan <args>" in output
     assert "/ghost [on|off]" in output
+    assert "/exit, /quit" in output
+    assert "/exit or /quit leaves the shell" in output
     assert GOODBYE in output
     assert shell.history == ["?", "/exit"]
+
+
+def test_shell_exit_and_quit_commands_stop_the_loop():
+    for command in ("/exit", "/EXIT", "exit", "/quit", "quit", "/q"):
+        shell, _buffer, _lines = _shell()
+        assert shell.handle_line(command) is False
 
 
 def test_shell_slash_commands_dispatch_to_cli():

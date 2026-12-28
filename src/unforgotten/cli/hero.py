@@ -25,7 +25,7 @@ SHOW_CURSOR = "\x1b[?25h"
 
 WORDMARK = " ".join("UNFORGOTTEN")
 TAGLINE = "What can I do for you?"
-HINT = "/ commands · @ usernames · ? help"
+HINT = "/ commands · @ usernames · /exit · ? help"
 
 # Time (seconds) of the settled frame: the eye is open, looking slightly right.
 SETTLED_T = 2.4

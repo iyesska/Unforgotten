@@ -123,7 +123,9 @@ class UnforgottenShell:
         self.console.print()
         self.console.print("[bold]Commands[/bold]")
         self.console.print(table)
-        self.console.print("[dim]Type a username and press Enter to scan it.[/dim]")
+        self.console.print(
+            "[dim]Type a username and press Enter to scan it. /exit or /quit leaves the shell.[/dim]"
+        )
         self.console.print()
 
     def play_intro(self) -> None:
