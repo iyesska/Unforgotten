@@ -213,6 +213,20 @@ def test_lemmy_instances(provider_cls, host):
         profile_url=f"https://{host}/u/alice",
     )
     assert missing.status == MatchStatus.NOT_FOUND
+    missing_400 = provider.evaluate_json(
+        username="alice",
+        status_code=400,
+        data={"error": "couldnt_find_person"},
+        profile_url=f"https://{host}/u/alice",
+    )
+    assert missing_400.status == MatchStatus.NOT_FOUND
+    unexpected_400 = provider.evaluate_json(
+        username="alice",
+        status_code=400,
+        data={"error": "rate_limit_error"},
+        profile_url=f"https://{host}/u/alice",
+    )
+    assert unexpected_400.status == MatchStatus.UNKNOWN
 
 
 @pytest.mark.parametrize(
@@ -344,7 +358,7 @@ def test_discourse_instances(provider_cls, host):
 def test_catalog_expanded_provider_set():
     providers = builtin_providers()
     ids = {p.metadata.id for p in providers}
-    assert len(providers) == len(ids) == 169
+    assert len(providers) == len(ids) == 177
     expected = {
         "alpine-gitlab",
         "arduino-forum",
@@ -357,9 +371,11 @@ def test_catalog_expanded_provider_set():
         "elastic-discuss",
         "endeavouros-forum",
         "fastai-forum",
+        "flipboard",
         "feddit-org",
         "fedora-discussion",
         "figma",
+        "gab",
         "garuda-forum",
         "gitgud",
         "grafana-community",
@@ -372,18 +388,24 @@ def test_catalog_expanded_provider_set():
         "lemmy-world",
         "letsencrypt-community",
         "neocities",
+        "note",
         "peertube-blender",
         "programming-dev",
         "pytorch-forum",
+        "qiita",
         "rasa-forum",
+        "roadmapsh",
         "signal-community",
         "stackblitz",
         "storygraph",
         "superuser",
+        "tapas",
         "tildes",
         "tilvids",
         "tor-gitlab",
         "unix-stackexchange",
+        "wakelet",
         "wappler-community",
+        "zenn",
     }
     assert expected <= ids

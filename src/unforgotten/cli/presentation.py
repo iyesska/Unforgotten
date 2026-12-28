@@ -207,6 +207,40 @@ def render_history_table(console: Console, items: list[dict]) -> None:
     console.print(table)
 
 
+def render_history_diff(console: Console, diff: dict) -> None:
+    table = Table(
+        title=f"History diff: {diff.get('old_id', '')} -> {diff.get('new_id', '')}",
+        header_style="bold",
+        expand=True,
+    )
+    table.add_column("Change", style="cyan", no_wrap=True)
+    table.add_column("Username", no_wrap=True)
+    table.add_column("Provider")
+    table.add_column("Old", no_wrap=True)
+    table.add_column("New", no_wrap=True)
+    rows = 0
+    for section, label in (("added", "added"), ("removed", "removed"), ("changed", "changed")):
+        for item in diff.get(section, []):
+            rows += 1
+            table.add_row(
+                label,
+                str(item.get("username", "")),
+                str(item.get("provider_name") or item.get("provider_id", "")),
+                str(item.get("old_status") or "-"),
+                str(item.get("new_status") or "-"),
+            )
+    if rows:
+        console.print(table)
+    else:
+        render_notice(console, "No differences found.")
+    console.print(
+        f"Added: {len(diff.get('added', []))}  "
+        f"Removed: {len(diff.get('removed', []))}  "
+        f"Changed: {len(diff.get('changed', []))}  "
+        f"Unchanged: {diff.get('unchanged', 0)}"
+    )
+
+
 def render_error(console: Console, message: str) -> None:
     console.print(Text(f"Error: {message}", style="bold red"))
 

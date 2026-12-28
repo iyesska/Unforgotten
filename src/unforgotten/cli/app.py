@@ -19,6 +19,7 @@ from unforgotten.cli.presentation import (
     get_console,
     render_banner,
     render_error,
+    render_history_diff,
     render_history_table,
     render_notice,
     render_platforms_table,
@@ -261,6 +262,12 @@ def build_parser() -> argparse.ArgumentParser:
     history.add_argument("--show", help="Show a specific investigation by id.")
     history_clear = history_sub.add_parser("clear", help="Delete all saved investigations.")
     history_clear.add_argument("--yes", action="store_true", help="Confirm deletion.")
+    history_diff = history_sub.add_parser(
+        "diff", help="Compare the statuses of two saved investigations."
+    )
+    history_diff.add_argument("old_id", help="Older investigation id (baseline).")
+    history_diff.add_argument("new_id", help="Newer investigation id to compare against.")
+    history_diff.add_argument("--json", action="store_true", help="Print the diff as JSON.")
 
     report = sub.add_parser("report", help="Export a saved investigation.")
     report_sub = report.add_subparsers(dest="report_command", required=True)
@@ -820,6 +827,20 @@ def _handle_history(args: argparse.Namespace, app: UnforgottenApp, console) -> i
             raise ValidationError("Refusing to clear history without --yes.")
         removed = app.history.clear()
         render_notice(console, f"History cleared ({removed} investigations).")
+        return 0
+    if getattr(args, "history_command", None) == "diff":
+        for label, investigation_id in (("old", args.old_id), ("new", args.new_id)):
+            if app.history.get(investigation_id) is None:
+                raise ValidationError(f"Investigation not found ({label}): {investigation_id}")
+        diff = app.history.diff(args.old_id, args.new_id)
+        if diff is None:
+            raise ValidationError("Could not compare the requested investigations.")
+        if getattr(args, "json", False):
+            import json
+
+            print(json.dumps(diff, ensure_ascii=False, indent=2))
+        else:
+            render_history_diff(console, diff)
         return 0
     if args.show:
         record = app.history.get(args.show)

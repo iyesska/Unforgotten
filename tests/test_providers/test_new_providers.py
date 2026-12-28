@@ -12,6 +12,8 @@ from unforgotten.providers.catalog import (
     CodeforcesProvider,
     DiscourseMetaProvider,
     DribbbleProvider,
+    FlipboardProvider,
+    GabProvider,
     GiphyProvider,
     GiteeProvider,
     HackerEarthProvider,
@@ -20,14 +22,20 @@ from unforgotten.providers.catalog import (
     LeetCodeProvider,
     MinecraftProvider,
     MyAnimeListProvider,
+    NoteProvider,
     OpenAIDevCommunityProvider,
     PatreonProvider,
     PythonDiscourseProvider,
+    QiitaProvider,
+    RoadmapShProvider,
     RustUsersForumProvider,
     StackOverflowProvider,
+    TapasProvider,
     TryHackMeProvider,
     VimeoProvider,
+    WakeletProvider,
     YouTubeProvider,
+    ZennProvider,
 )
 from unforgotten.providers.registry import ProviderRegistry, builtin_providers
 
@@ -138,30 +146,47 @@ def test_giphy_profile_and_explore_redirect():
     assert missing.status == MatchStatus.NOT_FOUND
 
 
-def test_tryhackme_title_markers():
+def test_tryhackme_profile_api():
     provider = TryHackMeProvider()
-    found = provider.evaluate(
+    request = provider.build_request("alice")
+    assert request.url == "https://tryhackme.com/api/v2/public-profile?username=alice"
+    assert request.headers["Accept"] == "application/json"
+    assert request.headers["User-Agent"].startswith("Mozilla/5.0")
+    found = provider.evaluate_json(
         username="alice",
         status_code=200,
-        headers={},
-        body="<html><head><title>TryHackMe | alice</title></head></html>",
-        url="https://tryhackme.com/p/alice",
+        data={"status": "success", "data": {"username": "alice", "level": 1}},
+        profile_url="https://tryhackme.com/p/alice",
     )
     assert found.status == MatchStatus.FOUND
-    missing = provider.evaluate(
+    missing = provider.evaluate_json(
         username="alice",
-        status_code=200,
-        headers={},
-        body="<html><head><title>TryHackMe | Cyber Security Training</title></head></html>",
-        url="https://tryhackme.com/p/alice",
+        status_code=404,
+        data={"status": "error", "message": "Profile not found"},
+        profile_url="https://tryhackme.com/p/alice",
     )
     assert missing.status == MatchStatus.NOT_FOUND
-    ambiguous = provider.evaluate(
+    missing_message = provider.evaluate_json(
         username="alice",
-        status_code=403,
-        headers={},
-        body="denied",
-        url="https://tryhackme.com/p/alice",
+        status_code=200,
+        data={"status": "error", "message": "Profile not found"},
+        profile_url="https://tryhackme.com/p/alice",
+    )
+    assert missing_message.status == MatchStatus.NOT_FOUND
+    different = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data={"status": "success", "data": {"username": "bob"}},
+        profile_url="https://tryhackme.com/p/alice",
+    )
+    assert different.status == MatchStatus.UNKNOWN
+    limited = provider.evaluate_json(
+        username="alice", status_code=429, data=None, profile_url="https://tryhackme.com/p/alice"
+    )
+    assert limited.status == MatchStatus.UNKNOWN
+    assert "rate" in limited.reason.lower()
+    ambiguous = provider.evaluate_json(
+        username="alice", status_code=200, data={"status": "weird"}, profile_url="https://x.test/a"
     )
     assert ambiguous.status == MatchStatus.UNKNOWN
 
@@ -403,7 +428,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 169
+    assert len(providers) == 177
     expected = {
         "aboutme",
         "anilist",
@@ -440,3 +465,96 @@ def test_registry_search_matches_id_name_category_and_notes():
     assert {"leetcode", "anilist"} <= graphql_ids
     category_search = registry.list(category="video", search="youtube")
     assert [p.metadata.id for p in category_search] == ["youtube"]
+
+
+def test_qiita_api_exact_id_match():
+    provider = QiitaProvider()
+    request = provider.build_request("alice")
+    assert request.url == "https://qiita.com/api/v2/users/alice"
+    found = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data={"id": "alice", "name": "Alice"},
+        profile_url="https://qiita.com/alice",
+    )
+    assert found.status == MatchStatus.FOUND
+    mismatch = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data={"id": "someone-else"},
+        profile_url="https://qiita.com/alice",
+    )
+    assert mismatch.status == MatchStatus.UNKNOWN
+    missing = provider.evaluate_json(
+        username="alice", status_code=404, data={"message": "Not found"}, profile_url=""
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+    limited = provider.evaluate_json(username="alice", status_code=429, data=None, profile_url="")
+    assert limited.status == MatchStatus.UNKNOWN
+
+
+def test_zenn_api_exact_username_match():
+    provider = ZennProvider()
+    request = provider.build_request("alice")
+    assert request.url == "https://zenn.dev/api/users/alice"
+    found = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data={"user": {"username": "alice"}},
+        profile_url="https://zenn.dev/alice",
+    )
+    assert found.status == MatchStatus.FOUND
+    mismatch = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data={"user": {"username": "bob"}},
+        profile_url="https://zenn.dev/alice",
+    )
+    assert mismatch.status == MatchStatus.UNKNOWN
+    missing = provider.evaluate_json(username="alice", status_code=404, data=None, profile_url="")
+    assert missing.status == MatchStatus.NOT_FOUND
+
+
+def test_note_api_exact_urlname_match():
+    provider = NoteProvider()
+    request = provider.build_request("alice")
+    assert request.url == "https://note.com/api/v2/creators/alice"
+    found = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data={"data": {"urlname": "alice"}},
+        profile_url="https://note.com/alice",
+    )
+    assert found.status == MatchStatus.FOUND
+    mismatch = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data={"data": {"urlname": "other"}},
+        profile_url="https://note.com/alice",
+    )
+    assert mismatch.status == MatchStatus.UNKNOWN
+    missing = provider.evaluate_json(username="alice", status_code=404, data=None, profile_url="")
+    assert missing.status == MatchStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    "provider_cls,profile_url",
+    [
+        (RoadmapShProvider, "https://roadmap.sh/u/alice"),
+        (TapasProvider, "https://tapas.io/alice"),
+        (FlipboardProvider, "https://flipboard.com/@alice"),
+        (WakeletProvider, "https://wakelet.com/@alice"),
+        (GabProvider, "https://gab.com/alice"),
+    ],
+)
+def test_new_status_providers(provider_cls, profile_url):
+    provider = provider_cls()
+    assert provider.build_request("alice").url == profile_url
+    found = provider.evaluate(
+        username="alice", status_code=200, headers={}, body="", url=profile_url
+    )
+    assert found.status == MatchStatus.FOUND
+    missing = provider.evaluate(username="alice", status_code=404, headers={}, body="", url="")
+    assert missing.status == MatchStatus.NOT_FOUND
+    ambiguous = provider.evaluate(username="alice", status_code=500, headers={}, body="", url="")
+    assert ambiguous.status == MatchStatus.UNKNOWN

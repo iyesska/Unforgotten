@@ -34,6 +34,27 @@ def test_status_provider_still_detects_real_200_as_found():
     assert outcome.status == MatchStatus.FOUND
 
 
+def test_status_provider_allows_access_denied_text_on_normal_page():
+    provider = GitHubProvider()
+    outcome = provider.evaluate(
+        username="octocat",
+        status_code=200,
+        headers={},
+        body="<html><title>octocat</title><p>This repo is private: access denied</p></html>",
+        url="https://github.com/octocat",
+    )
+    assert outcome.status == MatchStatus.FOUND
+    blocked = provider.evaluate(
+        username="octocat",
+        status_code=403,
+        headers={},
+        body="<html><title>Access denied</title></html>",
+        url="https://github.com/octocat",
+    )
+    assert blocked.status == MatchStatus.UNKNOWN
+    assert blocked.evidence == "access denied"
+
+
 def test_json_provider_treats_valid_null_as_not_found():
     outcome = HackerNewsProvider().evaluate(
         username="nobody",

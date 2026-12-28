@@ -244,3 +244,72 @@ def test_cli_scan_include_nsfw_defers_to_config_when_omitted(monkeypatch, capsys
     _ = capsys.readouterr().out
     assert code == 0
     assert captured["include_nsfw"] is True
+
+
+def test_cli_history_diff_table_and_json(monkeypatch, tmp_path, capsys):
+    import json
+
+    import unforgotten.core.app as app_module
+    from unforgotten.core.models import (
+        Confidence,
+        Investigation,
+        MatchStatus,
+        QueryMethod,
+        ScanResult,
+        UsernameScan,
+    )
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.graph import GraphStore
+    from unforgotten.storage.history import HistoryStore
+
+    history = HistoryStore(tmp_path / "history.db")
+    for inv_id, status in (("inv-old", MatchStatus.FOUND), ("inv-new", MatchStatus.NOT_FOUND)):
+        inv = Investigation(
+            id=inv_id,
+            usernames=["alice"],
+            started_at="2026-01-01T00:00:00+00:00",
+        )
+        inv.scans.append(
+            UsernameScan(
+                username="alice",
+                results=[
+                    ScanResult(
+                        username="alice",
+                        provider_id="github",
+                        provider_name="GitHub",
+                        category="development",
+                        site_url="https://github.com",
+                        profile_url="https://github.com/alice",
+                        status=status,
+                        confidence=Confidence.HIGH,
+                        reason="test",
+                        evidence="",
+                        method=QueryMethod.STATUS_CODE,
+                        http_status=200,
+                        elapsed_ms=1,
+                        checked_at="2026-01-01T00:00:00+00:00",
+                    )
+                ],
+            )
+        )
+        history.save(inv)
+
+    monkeypatch.setattr(app_module, "HistoryStore", lambda: history)
+    monkeypatch.setattr(app_module, "CacheStore", lambda: CacheStore(tmp_path / "cache.db"))
+    monkeypatch.setattr(app_module, "GraphStore", lambda: GraphStore(tmp_path / "graph.db"))
+
+    code = main(["--no-color", "history", "diff", "inv-old", "inv-new"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "History diff" in out
+    assert "changed" in out
+    assert "Changed: 1" in out
+
+    code = main(["--no-color", "history", "diff", "inv-old", "inv-new", "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert payload["changed"][0]["old_status"] == "found"
+    assert payload["changed"][0]["new_status"] == "not_found"
+
+    code = main(["--no-color", "history", "diff", "inv-old", "nope"])
+    assert code == 2

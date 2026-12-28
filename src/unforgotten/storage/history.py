@@ -221,6 +221,14 @@ class HistoryStore:
             ],
         }
 
+    def diff(self, old_id: str, new_id: str) -> dict[str, Any] | None:
+        """Compare two saved investigations by (username, provider) status."""
+        old = self.get(old_id)
+        new = self.get(new_id)
+        if old is None or new is None:
+            return None
+        return diff_investigations(old, new)
+
     def latest(self) -> dict[str, Any] | None:
         items = self.list(limit=1)
         if not items:
@@ -288,3 +296,58 @@ class HistoryStore:
                 ]
                 out.append(inv)
             return out
+
+
+def _status_map(record: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
+    mapping: dict[tuple[str, str], dict[str, Any]] = {}
+    for scan in record.get("scans", []):
+        for item in scan.get("results", []):
+            key = (str(item.get("username", "")), str(item.get("provider_id", "")))
+            mapping[key] = item
+    return mapping
+
+
+def diff_investigations(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """Return status gains, losses and changes between two investigation records."""
+    old_map = _status_map(old)
+    new_map = _status_map(new)
+    added: list[dict[str, str]] = []
+    removed: list[dict[str, str]] = []
+    changed: list[dict[str, str]] = []
+    unchanged = 0
+
+    for key in sorted(old_map.keys() | new_map.keys()):
+        username, provider_id = key
+        old_item = old_map.get(key)
+        new_item = new_map.get(key)
+        base = {
+            "username": username,
+            "provider_id": provider_id,
+            "provider_name": str((new_item or old_item or {}).get("provider_name", provider_id)),
+        }
+        if old_item is None and new_item is not None:
+            added.append(
+                {**base, "old_status": None, "new_status": str(new_item.get("status", ""))}
+            )
+        elif new_item is None and old_item is not None:
+            removed.append(
+                {**base, "old_status": str(old_item.get("status", "")), "new_status": None}
+            )
+        elif old_item is not None and new_item is not None:
+            old_status = str(old_item.get("status", ""))
+            new_status = str(new_item.get("status", ""))
+            if old_status != new_status:
+                changed.append({**base, "old_status": old_status, "new_status": new_status})
+            else:
+                unchanged += 1
+
+    return {
+        "old_id": old.get("id"),
+        "new_id": new.get("id"),
+        "old_started_at": old.get("started_at"),
+        "new_started_at": new.get("started_at"),
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "unchanged": unchanged,
+    }

@@ -95,6 +95,9 @@ class StatusCodeProvider(BaseProvider):
     found_statuses: tuple[int, ...] = (200,)
     not_found_statuses: tuple[int, ...] = (404,)
     ambiguous_statuses: tuple[int, ...] = (401, 403, 429, 500, 502, 503, 504)
+    # Unambiguous interstitials only. Generic phrases such as "access denied"
+    # appear inside legitimate profile pages (VK, for example); the status-aware
+    # detector in core/challenge.py still catches them on blocked/tiny pages.
     challenge_markers: tuple[str, ...] = (
         "client challenge",
         "cf-challenge",
@@ -104,7 +107,6 @@ class StatusCodeProvider(BaseProvider):
         "enable javascript and cookies",
         "ddos-guard",
         "/_sec/verify",
-        "access denied",
     )
 
     def evaluate(

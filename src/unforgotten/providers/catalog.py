@@ -2816,11 +2816,12 @@ class PatreonProvider(StatusCodeProvider):
         )
 
 
-class TryHackMeProvider(StatusCodeProvider):
+class TryHackMeProvider(JsonProvider):
     # TryHackMe's WAF returns 429 for non-browser User-Agents.
     default_headers = {
-        **StatusCodeProvider.default_headers,
+        **JsonProvider.default_headers,
         "User-Agent": _BROWSER_USER_AGENT,
+        "Accept": "application/json",
     }
 
     @property
@@ -2831,42 +2832,50 @@ class TryHackMeProvider(StatusCodeProvider):
             category="security",
             site_url="https://tryhackme.com",
             profile_url_template="https://tryhackme.com/p/{username}",
-            method=QueryMethod.BODY_MARKERS,
-            notes="Checks the public profile page title for an exact username match; rate limits are reported as unknown.",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the public TryHackMe profile API; rate limits are reported as unknown.",
         )
 
-    def evaluate(
-        self,
-        *,
-        username: str,
-        status_code: int,
-        headers: dict[str, str],
-        body: str,
-        url: str,
-        json_body=None,
-    ):
-        profile_url = self.profile_url(username)
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://tryhackme.com/api/v2/public-profile?username={safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
         if status_code == 404:
-            return self.not_found(reason="HTTP 404 response.")
-        if status_code == 200:
-            lower = body.lower()
-            slug = self.normalize_username(username).lower()
-            if f"<title>tryhackme | {slug}</title>" in lower:
+            return self.not_found(reason="TryHackMe API returned 404.")
+        if status_code == 429:
+            return self.unknown(
+                profile_url=profile_url, reason="TryHackMe rate-limited the profile lookup."
+            )
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        message = data.get("message")
+        if isinstance(message, str) and "profile not found" in message.lower():
+            return self.not_found(reason="TryHackMe API reported no matching profile.")
+        payload = data.get("data")
+        if data.get("status") == "success" and isinstance(payload, dict):
+            handle = str(payload.get("username") or "")
+            if handle.lower() == self.normalize_username(username).lower():
                 return self.found(
                     profile_url=profile_url,
-                    reason="TryHackMe page title matches the username.",
-                    confidence=Confidence.MEDIUM,
+                    reason="TryHackMe API returned a matching profile.",
+                    evidence=f"username={handle}",
                 )
-            if "<title>tryhackme | cyber security training</title>" in lower:
-                return self.not_found(reason="TryHackMe returned the generic landing page title.")
-            return self.unknown(profile_url=profile_url, reason="TryHackMe response was ambiguous.")
-        return super().evaluate(
-            username=username,
-            status_code=status_code,
-            headers=headers,
-            body=body,
-            url=url,
-            json_body=json_body,
+            return self.unknown(
+                profile_url=profile_url, reason="TryHackMe API returned a different username."
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Could not confidently classify TryHackMe response."
         )
 
 
@@ -3336,6 +3345,11 @@ class _LemmyInstanceProvider(JsonProvider):
         )
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        error = data.get("error") if isinstance(data, dict) else None
+        if isinstance(error, str) and "couldnt_find_person" in error.lower():
+            # Lemmy instances answer a missing user with 400 on some versions
+            # (lemmy.ml) and 404 on others; both carry the same error payload.
+            return self.not_found(reason="Lemmy API reported no matching user.")
         if status_code == 404:
             return self.not_found(reason="Lemmy API returned 404.")
         if status_code != 200 or not isinstance(data, dict):
@@ -3355,9 +3369,6 @@ class _LemmyInstanceProvider(JsonProvider):
             return self.unknown(
                 profile_url=profile_url, reason="Lemmy API returned a different username."
             )
-        error = data.get("error")
-        if isinstance(error, str) and "couldnt_find_person" in error.lower():
-            return self.not_found(reason="Lemmy API reported no matching user.")
         return self.unknown(
             profile_url=profile_url, reason="Could not confidently classify Lemmy response."
         )
@@ -4105,3 +4116,234 @@ class SalsaDebianGitLabProvider(_GitLabInstanceProvider):
     instance_id = "salsa-debian"
     instance_name = "Debian Salsa GitLab"
     instance_host = "salsa.debian.org"
+
+
+class QiitaProvider(JsonProvider):
+    default_headers = {
+        **JsonProvider.default_headers,
+        "User-Agent": _BROWSER_USER_AGENT,
+        "Accept": "application/json",
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="qiita",
+            name="Qiita",
+            category="development",
+            site_url="https://qiita.com",
+            profile_url_template="https://qiita.com/{username}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the public Qiita users API (exact id match).",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://qiita.com/api/v2/users/{safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="Qiita API returned 404.")
+        if status_code == 429:
+            return self.unknown(
+                profile_url=profile_url, reason="Qiita rate-limited the profile lookup."
+            )
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        handle = str(data.get("id") or "")
+        if handle.lower() == self.normalize_username(username).lower():
+            return self.found(
+                profile_url=profile_url,
+                reason="Qiita API returned a matching user.",
+                evidence=f"id={handle}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Qiita API returned a different user or no id."
+        )
+
+
+class ZennProvider(JsonProvider):
+    default_headers = {
+        **JsonProvider.default_headers,
+        "User-Agent": _BROWSER_USER_AGENT,
+        "Accept": "application/json",
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="zenn",
+            name="Zenn",
+            category="blogging",
+            site_url="https://zenn.dev",
+            profile_url_template="https://zenn.dev/{username}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the public Zenn users API (exact username match).",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://zenn.dev/api/users/{safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="Zenn API returned 404.")
+        if status_code == 429:
+            return self.unknown(
+                profile_url=profile_url, reason="Zenn rate-limited the profile lookup."
+            )
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        user = data.get("user")
+        handle = str(user.get("username") or "") if isinstance(user, dict) else ""
+        if handle.lower() == self.normalize_username(username).lower():
+            return self.found(
+                profile_url=profile_url,
+                reason="Zenn API returned a matching user.",
+                evidence=f"username={handle}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Zenn API returned a different user or no username."
+        )
+
+
+class NoteProvider(JsonProvider):
+    default_headers = {
+        **JsonProvider.default_headers,
+        "User-Agent": _BROWSER_USER_AGENT,
+        "Accept": "application/json",
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="note",
+            name="note",
+            category="blogging",
+            site_url="https://note.com",
+            profile_url_template="https://note.com/{username}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the public note.com creators API (exact urlname match).",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://note.com/api/v2/creators/{safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="note.com API returned 404.")
+        if status_code == 429:
+            return self.unknown(
+                profile_url=profile_url, reason="note.com rate-limited the profile lookup."
+            )
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        payload = data.get("data")
+        handle = str(payload.get("urlname") or "") if isinstance(payload, dict) else ""
+        if handle.lower() == self.normalize_username(username).lower():
+            return self.found(
+                profile_url=profile_url,
+                reason="note.com API returned a matching creator.",
+                evidence=f"urlname={handle}",
+            )
+        return self.unknown(
+            profile_url=profile_url,
+            reason="note.com API returned a different creator or no urlname.",
+        )
+
+
+class RoadmapShProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="roadmapsh",
+            name="roadmap.sh",
+            category="development",
+            site_url="https://roadmap.sh",
+            profile_url_template="https://roadmap.sh/u/{username}",
+            method=QueryMethod.STATUS_CODE,
+            notes="Checks public roadmap.sh user profiles.",
+        )
+
+
+class TapasProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="tapas",
+            name="Tapas",
+            category="creative",
+            site_url="https://tapas.io",
+            profile_url_template="https://tapas.io/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class FlipboardProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="flipboard",
+            name="Flipboard",
+            category="news",
+            site_url="https://flipboard.com",
+            profile_url_template="https://flipboard.com/@{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class WakeletProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="wakelet",
+            name="Wakelet",
+            category="social",
+            site_url="https://wakelet.com",
+            profile_url_template="https://wakelet.com/@{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
+class GabProvider(StatusCodeProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="gab",
+            name="Gab",
+            category="social",
+            site_url="https://gab.com",
+            profile_url_template="https://gab.com/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
