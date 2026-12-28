@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,7 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-color", action="store_true", help="Disable colored output.")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging.")
 
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command")
 
     scan = sub.add_parser("scan", help="Scan one or more usernames across platforms.")
     scan.add_argument("usernames", nargs="*", help="One or more usernames to scan.")
@@ -128,7 +129,10 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument(
         "--stealth",
         action="store_true",
-        help="Stealth mode: rotating browser headers, shuffled platform order, and request jitter.",
+        help=(
+            "Stealth mode: pinned per-host browser identity, coherent fetch headers, "
+            "shuffled platform order, and request jitter."
+        ),
     )
     scan.add_argument(
         "--delay-ms",
@@ -140,7 +144,35 @@ def build_parser() -> argparse.ArgumentParser:
         "--jitter-ms",
         type=int,
         default=None,
-        help="Random 0..N ms jitter added per request (defaults to 250 in stealth mode).",
+        help="Pacing spread in milliseconds (defaults to 250 in stealth, 400 in ghost mode).",
+    )
+    scan.add_argument(
+        "--human-pacing",
+        action="store_true",
+        help="Use log-normal think time with occasional reading pauses instead of uniform jitter.",
+    )
+    scan.add_argument(
+        "--host-concurrency",
+        type=int,
+        default=None,
+        help="Max concurrent requests per host (default 2; ghost mode uses 1).",
+    )
+    scan.add_argument(
+        "--host-block-limit",
+        type=int,
+        default=None,
+        help=(
+            "Quarantine a host after N anti-bot blocks, resolving its remaining probes "
+            "as unknown (0 disables; ghost mode uses 3)."
+        ),
+    )
+    scan.add_argument(
+        "--ghost",
+        action="store_true",
+        help=(
+            "Ghost preset: stealth, human pacing, one request per host at a time, "
+            "and host quarantine after repeated blocks."
+        ),
     )
     scan.add_argument(
         "--no-history", action="store_true", help="Do not save this scan to investigation history."
@@ -389,6 +421,21 @@ def build_parser() -> argparse.ArgumentParser:
     graph_case_remove.add_argument("case_id", help="Case entity id.")
     graph_case_remove.add_argument("entity_id", help="Entity id to detach.")
 
+    shell = sub.add_parser(
+        "shell",
+        help="Open the interactive prompt: animated hero, slash commands, line editing.",
+    )
+    shell.add_argument("--no-animate", action="store_true", help="Skip the hero animation.")
+    shell.add_argument(
+        "--stealth", action="store_true", help="Start the session with stealth mode enabled."
+    )
+    shell.add_argument(
+        "--ghost", action="store_true", help="Start the session with ghost preset enabled."
+    )
+
+    intro = sub.add_parser("intro", help="Show the hero screen (animated on a TTY).")
+    intro.add_argument("--no-animate", action="store_true", help="Show the static hero screen.")
+
     return parser
 
 
@@ -540,6 +587,10 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             stealth=True if getattr(args, "stealth", False) else None,
             delay_ms=getattr(args, "delay_ms", None),
             jitter_ms=getattr(args, "jitter_ms", None),
+            ghost=True if getattr(args, "ghost", False) else None,
+            human_pacing=True if getattr(args, "human_pacing", False) else None,
+            host_concurrency=getattr(args, "host_concurrency", None),
+            host_block_limit=getattr(args, "host_block_limit", None),
             max_platforms=args.max_platforms,
             no_cache=args.no_cache,
             save_history=not args.no_history,
@@ -1367,6 +1418,39 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
     raise ValidationError("Unknown graph command.")
 
 
+def _interactive_terminal() -> bool:
+    try:
+        return bool(sys.stdin and sys.stdin.isatty() and sys.stdout and sys.stdout.isatty())
+    except Exception:  # noqa: BLE001 - closed/redirected streams fall back to help
+        return False
+
+
+def _handle_intro(args: argparse.Namespace, console) -> int:
+    from unforgotten.cli.hero import play_hero
+
+    animate = not bool(getattr(args, "no_animate", False)) and supports_animation(
+        no_color=bool(getattr(args, "no_color", False))
+    )
+    play_hero(stream=console.file, no_color=bool(args.no_color), animate=animate)
+    return 0
+
+
+def _handle_shell(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
+    from unforgotten.cli.shell import UnforgottenShell
+
+    no_animate = bool(getattr(args, "no_animate", False))
+    animate = not no_animate and supports_animation(no_color=bool(args.no_color))
+    shell = UnforgottenShell(
+        app,
+        console,
+        no_color=bool(args.no_color),
+        animate=animate,
+        stealth=bool(getattr(args, "stealth", False) or getattr(args, "ghost", False)),
+        ghost=bool(getattr(args, "ghost", False)),
+    )
+    return shell.run()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -1390,8 +1474,14 @@ def main(argv: list[str] | None = None) -> int:
             return _handle_cache(args, app, console)
         if args.command == "graph":
             return _handle_graph(args, app, console)
+        if args.command == "intro":
+            return _handle_intro(args, console)
+        if args.command == "shell":
+            return _handle_shell(args, app, console)
+        if args.command is None and _interactive_terminal():
+            return _handle_shell(args, app, console)
         parser.print_help()
-        return 2
+        return 0
     except KeyboardInterrupt:
         console.print("\nInterrupted.")
         return 130

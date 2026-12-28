@@ -40,7 +40,15 @@ def render_banner(
     no_color: bool = False,
     tagline: str = "Trace public footprints. Keep results evidence-based.",
 ) -> None:
-    rendered = render_banner_lines(animate=animate, no_color=no_color)
+    if animate and console.is_terminal:
+        # Animated mode uses the shaded hero emblem (see cli/hero.py); the plain
+        # ASCII wordmark below stays for static/no-color output.
+        from unforgotten.cli.hero import play_hero
+
+        play_hero(stream=console.file, no_color=no_color, animate=True, duration=1.1)
+        console.print()
+        return
+    rendered = render_banner_lines(animate=False, no_color=no_color)
     if rendered:
         banner_text = Text("\n".join(rendered), style="cyan")
         console.print(banner_text)

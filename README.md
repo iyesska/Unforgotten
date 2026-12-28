@@ -10,7 +10,9 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 
 - **133 built-in platforms** across development, social, forums, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news.
 - **Anti-bot/challenge handling**: challenge-page detection (Cloudflare/DDOS-Guard/Turnstile/Recaptcha markers + cf-mitigated), same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
-- **Stealth mode** via `--stealth`: coherent rotating browser profiles (UA + Accept-Language + Sec-Fetch + Client Hints), shuffled provider order, and request jitter.
+- **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
+- **Ghost preset** via `--ghost`: stealth + human-like log-normal pacing with occasional reading pauses + one request at a time per host + host quarantine after repeated anti-bot blocks (remaining probes for that host resolve as `unknown` with `quarantine:<host>` evidence instead of hammering it).
+- **Interactive shell + animated hero**: running `unforgotten` with no arguments on a TTY (or `unforgotten shell`) opens a centered green shaded ASCII eye emblem that opens on entry, followed by the wordmark, tagline, hint line, rule, and a line-edited prompt with placeholder, history, and slash commands (`/scan`, `/stealth`, `/ghost`, `/platforms`, `/history`, `/graph`, `/cache`, `/config`, `/report`, `/intro`, `/help`, `/exit`). `unforgotten intro` replays the hero; non-TTY runs print help/static output so pipes and CI stay clean.
 - **GitHub token support**: set `GITHUB_TOKEN` or `GH_TOKEN` to use authenticated GitHub API requests (higher rate limit) with automatic HTML-profile fallback.
 - **Streaming output** via `--json-lines` (one JSON object per result, plus a final summary line).
 - **Config-aware defaults**: `output.show_progress`, `output.verbose`, `output.default_format`, `output.animate`, `favorite_platforms`, and `scan.follow_redirects` are applied.
@@ -31,10 +33,12 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Report exports: JSON, CSV, TXT, HTML, and Markdown
 - Local SQLite cache with TTL and stats, plus saved investigation history
 - Bounded `Retry-After` handling (numeric seconds or HTTP-date)
-- Stealth mode: rotating browser headers, shuffled provider order, and request delay/jitter
+- Stealth mode: pinned per-host browser identity, request-kind-aware fetch headers, shuffled provider order, and request delay/jitter
+- Ghost mode: `--ghost` preset with human pacing (`--human-pacing`), per-host concurrency 1 (`--host-concurrency`), and host quarantine (`--host-block-limit`)
 - Proxy and custom User-Agent support
 - GitHub auth via `GITHUB_TOKEN`/`GH_TOKEN` environment variables
-- Terminal UI: color output, progress bar, live hit ticker, and optional ASCII animations (`--animate`, TTY only)
+- Interactive shell (`unforgotten` / `unforgotten shell`) with a shaded ASCII hero screen, line editing, history, and slash commands
+- Terminal UI: color output, progress bar, live hit ticker, and optional animations (`--animate`, TTY only)
 - Cross-platform paths and configuration (Windows, Linux, macOS)
 - Plain output fallback for automation (`--no-color`, `--quiet`, `--json`, `--json-lines`)
 
@@ -69,6 +73,33 @@ unforgotten --help
 You can also invoke it as `python -m unforgotten ...`.
 
 ## Usage
+
+### Interactive shell and animated hero
+
+Run `unforgotten` with no arguments on a TTY (or `unforgotten shell` explicitly) to open the interactive prompt:
+
+```text
+unforgotten
+unforgotten shell
+unforgotten shell --ghost          # start with the ghost preset enabled
+unforgotten intro                  # replay the hero screen only (static on non-TTY)
+unforgotten intro --no-animate     # print the settled hero frame without animation
+```
+
+On a TTY the hero plays a short shaded ASCII animation (the eye opens and settles), then centers the wordmark, tagline, hint line, rule, and prompt with a dim placeholder (`Ask for a change, or / for commands`). The prompt supports cursor keys, Home/End, Delete, Ctrl+U, Ctrl+L, and Up/Down history. Non-TTY invocations (pipes, CI) skip the animation and print plain help or static text so scripts are never fed escape codes.
+
+Inside the shell:
+
+| Input | Effect |
+| --- | --- |
+| `alice` or `@alice` | Scan the username(s), inheriting the session's `/stealth` or `/ghost` mode |
+| `/scan alice --export out.json` | Run a scan with any `scan` flags |
+| `/stealth [on\|off]` / `/ghost [on\|off]` | Toggle session modes; `/ghost on` implies stealth, `/stealth off` also clears ghost |
+| `/platforms [query]` / `/platform <id>` | List/search platforms or show one platform |
+| `/history [limit]`, `/graph [args]`, `/cache [cmd]`, `/config`, `/report <args>` | Forward to the matching CLI subcommand |
+| `/intro`, `/clear`, `/help` / `?`, `/exit` / `/quit` | Replay hero, clear + redraw hero, help table, leave |
+
+Session mode toggles apply to every scan started from the prompt unless the scan line passes `--ghost` or `--stealth` itself. Shell history is in-memory for the session.
 
 ### Scan one username
 
@@ -117,12 +148,18 @@ unforgotten scan alice --exclude-category gaming --max-platforms 20
 ```bash
 unforgotten scan alice --stealth
 unforgotten scan alice --stealth --delay-ms 100 --jitter-ms 400 --concurrency 5
+unforgotten scan alice --ghost
+unforgotten scan alice --stealth --human-pacing --host-concurrency 1 --host-block-limit 3
 ```
 
-Stealth mode rotates coherent browser profiles per request (User-Agent, Accept-Language, Sec-Fetch headers, and matching Chromium Client Hints when applicable), swaps the generic `Accept` header for a browser-style value (while keeping JSON `Accept` on API providers), shuffles provider scan order, and adds jitter. Output order still follows the requested provider order.
+Stealth mode pins one coherent browser identity per host (User-Agent, Accept-Language, and matching Chromium Client Hints when applicable) instead of rotating on every request to the same host, swaps the generic `Accept` header for a browser-style value (while keeping JSON `Accept` on API providers), and shapes the rest of the headers after the request kind: HTML probes look like address-bar navigations (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Site: none`), while JSON-only API probes look like fetch/XHR calls (`Sec-Fetch-Mode: cors`, `Sec-Fetch-Dest: empty`, `Origin` and `Referer` set to the provider site URL, no `Upgrade-Insecure-Requests`). Provider order is shuffled; output order still follows the requested provider order. A blocked retry rotates the host's identity so later probes for that host inherit the new persona.
 
 - `--delay-ms`: fixed delay before each request (default `0`)
-- `--jitter-ms`: random `0..N` ms delay added per request (default `250` when `--stealth` is set; config default is `0`)
+- `--jitter-ms`: pacing spread in milliseconds (default `250` when `--stealth` is set, `400` under `--ghost`; config default is `0`). In stealth it is a uniform `0..N` ms addition.
+- `--human-pacing`: replace uniform jitter with a right-skewed log-normal think time (median body about half the jitter value, capped at 2x) plus a ~7% chance of a 0.4–2.5 s reading pause; still bounded by `MAX_DELAY_MS` (60 s). Config key: `scan.human_pacing`.
+- `--host-concurrency`: max concurrent requests per host (default `2`; `--ghost` sets `1`). Config key: `scan.host_concurrency`.
+- `--host-block-limit`: after N real anti-bot blocks (`403/429/5xx` or a challenge marker) on one host, quarantine it for the rest of the scan; remaining probes to that host resolve instantly as `unknown` with `evidence: quarantine:<host>` and no further requests are sent. `0` disables (default); `--ghost` sets `3`. Config key: `scan.host_block_limit`.
+- `--ghost`: preset that turns on stealth, human pacing, host concurrency `1`, and host block limit `3`. Explicit `--host-concurrency`, `--host-block-limit`, `--jitter-ms`, and `--delay-ms` flags override the preset; in the Python API (`app.scan(ghost=True, human_pacing=False)`) explicit knobs win there too.
 
 An explicit `--user-agent` always wins. Provider-specific browser User-Agents are preserved.
 
@@ -278,6 +315,9 @@ scan:
   stealth: false
   delay_ms: 0
   jitter_ms: 0
+  human_pacing: false
+  host_concurrency: 2
+  host_block_limit: 0
   warmup_on_challenge: true
 output:
   color: true
@@ -298,6 +338,12 @@ favorite_platforms: []
 - `--version`: print version and exit
 - `--no-color`: disable colored output
 - `--verbose`: enable verbose logging
+- No subcommand on a TTY: opens the interactive shell. On a non-TTY: prints help and exits `0`.
+
+### `shell` / `intro`
+
+- `shell`: open the interactive prompt (`--no-animate`, `--stealth`, `--ghost` to set the starting state)
+- `intro`: print the hero screen (`--no-animate` for the static settled frame)
 
 ### `scan`
 
@@ -311,9 +357,13 @@ favorite_platforms: []
 - `--retries`: retry count for transient failures
 - `--proxy`: HTTP/HTTPS proxy
 - `--user-agent`: custom User-Agent header
-- `--stealth`: rotate browser headers, shuffle provider order, and enable request jitter
+- `--stealth`: pinned per-host browser identity, coherent fetch headers, shuffled provider order, and request jitter
 - `--delay-ms`: fixed delay before each request (milliseconds)
-- `--jitter-ms`: random `0..N` ms jitter per request (default `250` in stealth mode)
+- `--jitter-ms`: pacing spread per request (uniform `0..N` ms in stealth; default `250` in stealth, `400` in ghost mode)
+- `--human-pacing`: log-normal think time with occasional reading pauses
+- `--host-concurrency`: max concurrent requests per host (default `2`; ghost uses `1`)
+- `--host-block-limit`: quarantine a host after N anti-bot blocks (`0` disables; ghost uses `3`)
+- `--ghost`: stealth + human pacing + host concurrency `1` + host block limit `3`
 - `--include-nsfw`: include NSFW providers when available
 - `--no-cache`: bypass local cache
 - `--no-history`: do not persist the scan in history
@@ -380,7 +430,7 @@ unforgotten platforms info github
 
 ```text
 src/unforgotten/
-  cli/            # argument parsing, terminal rendering, animations
+  cli/            # argument parsing, terminal rendering, hero/shell, line editor, animations
   core/           # app orchestration, models, validation, graph/transform contracts
   engine/         # async scanning engine + stealth/anti-bot helpers
   providers/      # provider base classes, platform catalog, registry
@@ -418,13 +468,15 @@ python -m ruff check src tests
 python -m ruff format src tests
 ```
 
-Current suite: **274 tests** (provider evaluation, anti-bot/stealth behavior, CLI smoke, and catalog contract checks).
+Current suite: **335 tests** (provider evaluation, anti-bot/stealth behavior, hero/shell/line-editor, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
 ```bash
 python -m unforgotten scan octocat --platform github --no-cache
 python -m unforgotten scan octocat --platform github --stealth --no-cache
+python -m unforgotten scan octocat --platform github --ghost --no-cache
+python -m unforgotten intro --no-animate
 python -m unforgotten scan octocat --category development --export out.json
 python -m unforgotten scan octocat --export out.md --format md
 python -m unforgotten platforms search graphql
@@ -457,7 +509,7 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Credits
 
-- ASCII animation inspiration: [diquu/ascii-anim](https://github.com/diquu/ascii-anim) (terminal ASCII animation project). Unforgotten includes original terminal animations inspired by that style (banner reveal, scan intro, completion pulse).
+- ASCII animation inspiration: [diquu/ascii-anim](https://github.com/diquu/ascii-anim) (terminal ASCII animation project). Unforgotten includes original terminal animations inspired by that style: the shaded-ramp eye emblem hero (`cli/hero.py`), banner reveal, scan intro, and completion pulse.
 - Sherlock Project was used only as functional reference for the problem domain (no code reused).
 
 ## Roadmap (toward Maltego-like)
