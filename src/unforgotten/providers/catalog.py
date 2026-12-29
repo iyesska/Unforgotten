@@ -5286,6 +5286,72 @@ class YumesukiProvider(_MisskeyInstanceProvider):
     instance_host = "yumesuki.net"
 
 
+class FeelsMoeProvider(_MisskeyInstanceProvider):
+    instance_id = "feels"
+    instance_name = "Feels.moe"
+    instance_host = "feels.moe"
+
+
+class HotoMoeProvider(_MisskeyInstanceProvider):
+    instance_id = "hoto"
+    instance_name = "Hoto.moe"
+    instance_host = "hoto.moe"
+
+
+class ChiranoteProvider(_MisskeyInstanceProvider):
+    instance_id = "chiranote"
+    instance_name = "Chiranote"
+    instance_host = "chiranote.com"
+
+
+class InvillageOutvillageProvider(_MisskeyInstanceProvider):
+    instance_id = "invillage-outvillage"
+    instance_name = "Invillage Outvillage"
+    instance_host = "invillage-outvillage.com"
+
+
+class MiIkkakuProvider(_MisskeyInstanceProvider):
+    instance_id = "mi-ikkaku"
+    instance_name = "mi.ikkaku.me"
+    instance_host = "mi.ikkaku.me"
+
+
+class MiNekonetProvider(_MisskeyInstanceProvider):
+    instance_id = "mi-nekonet"
+    instance_name = "mi.nekonet.cyou"
+    instance_host = "mi.nekonet.cyou"
+
+
+class MisskeyFavskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-favskey"
+    instance_name = "Misskey Favskey"
+    instance_host = "misskey.favskey.online"
+
+
+class MisskeyY2eProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-y2e"
+    instance_name = "Misskey y2e"
+    instance_host = "misskey.y2e.org"
+
+
+class PosskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "posskey"
+    instance_name = "Posskey"
+    instance_host = "posskey.com"
+
+
+class PremisProvider(_MisskeyInstanceProvider):
+    instance_id = "premis"
+    instance_name = "Premis"
+    instance_host = "premis.one"
+
+
+class YoruNocSkiProvider(_MisskeyInstanceProvider):
+    instance_id = "yoru-noc-ski"
+    instance_name = "Yoru Nocturne Ski"
+    instance_host = "yoru.noc.ski"
+
+
 class _MediaWikiUserProvider(JsonProvider):
     """MediaWiki user lookup via the site's public users API."""
 

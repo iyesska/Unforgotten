@@ -501,6 +501,17 @@ def test_misskey_instance_posts_username_and_classifies_response():
         ("wake-0am", "wake.0am.jp"),
         ("warpday", "warpday.net"),
         ("yumesuki", "yumesuki.net"),
+        ("feels", "feels.moe"),
+        ("hoto", "hoto.moe"),
+        ("chiranote", "chiranote.com"),
+        ("invillage-outvillage", "invillage-outvillage.com"),
+        ("mi-ikkaku", "mi.ikkaku.me"),
+        ("mi-nekonet", "mi.nekonet.cyou"),
+        ("misskey-favskey", "misskey.favskey.online"),
+        ("misskey-y2e", "misskey.y2e.org"),
+        ("posskey", "posskey.com"),
+        ("premis", "premis.one"),
+        ("yoru-noc-ski", "yoru.noc.ski"),
     ],
 )
 def test_additional_misskey_instances_use_users_show(provider_id, host):
@@ -783,7 +794,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 1086
+    assert len(providers) == 1097
     expected = {
         "aboutme",
         "anilist",
