@@ -446,6 +446,124 @@ class GraphStore:
             "evidence": evidence,
         }
 
+    def find_entity(self, value: str) -> Entity | None:
+        """Resolve an entity by exact id, then by value (case-insensitive, username first)."""
+        text = str(value or "").strip()
+        if not text:
+            return None
+        direct = self.get_entity(text)
+        if direct is not None:
+            return direct
+        with self._connection() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM nodes
+                WHERE value = ? COLLATE NOCASE
+                ORDER BY CASE WHEN type = 'username' THEN 0 ELSE 1 END, id
+                LIMIT 1
+                """,
+                (text,),
+            ).fetchone()
+        return self._row_to_entity(row) if row is not None else None
+
+    def shortest_path(
+        self,
+        source_id: str,
+        target_id: str,
+        *,
+        max_depth: int = 5,
+        max_nodes: int = 5000,
+        directed: bool = False,
+    ) -> dict[str, Any] | None:
+        """Return the shortest edge chain between two entities (BFS).
+
+        Traversal is undirected by default; ``directed=True`` follows edges from
+        source to target only. Returns None when either endpoint does not exist.
+        """
+        max_depth = max(0, min(int(max_depth), 8))
+        max_nodes = max(1, min(int(max_nodes), 20000))
+        source = self.get_entity(source_id)
+        target = self.get_entity(target_id)
+        if source is None or target is None:
+            return None
+        base: dict[str, Any] = {
+            "source": source.to_dict(),
+            "target": target.to_dict(),
+            "max_depth": max_depth,
+            "directed": bool(directed),
+        }
+        if source_id == target_id:
+            return {**base, "found": True, "hops": 0, "nodes": [source.to_dict()], "edges": []}
+
+        parent: dict[str, tuple[str | None, Edge | None]] = {source_id: (None, None)}
+        frontier: list[str] = [source_id]
+        depth = 0
+        found = False
+        with self._connection() as conn:
+            while frontier and depth < max_depth and not found and len(parent) < max_nodes:
+                next_frontier: list[str] = []
+                for node_id in frontier:
+                    rows = conn.execute(
+                        "SELECT * FROM edges WHERE source_id = ? OR target_id = ?",
+                        (node_id, node_id),
+                    ).fetchall()
+                    for row in rows:
+                        edge = self._row_to_edge(row)
+                        if edge.source_id == node_id:
+                            neighbor = edge.target_id
+                        elif not directed and edge.target_id == node_id:
+                            neighbor = edge.source_id
+                        else:
+                            continue
+                        if neighbor == node_id or neighbor in parent:
+                            continue
+                        parent[neighbor] = (node_id, edge)
+                        next_frontier.append(neighbor)
+                        if neighbor == target_id:
+                            found = True
+                            break
+                        if len(parent) >= max_nodes:
+                            break
+                    if found or len(parent) >= max_nodes:
+                        break
+                frontier = next_frontier
+                depth += 1
+
+        if target_id not in parent:
+            return {
+                **base,
+                "found": False,
+                "hops": None,
+                "nodes": [],
+                "edges": [],
+                "explored": len(parent),
+            }
+
+        chain_ids: list[str] = []
+        chain_edges: list[Edge] = []
+        cursor: str | None = target_id
+        while cursor is not None:
+            chain_ids.append(cursor)
+            previous, edge = parent[cursor]
+            if edge is not None:
+                chain_edges.append(edge)
+            cursor = previous
+        chain_ids.reverse()
+        chain_edges.reverse()
+        nodes = []
+        for node_id in chain_ids:
+            entity = self.get_entity(node_id)
+            if entity is not None:
+                nodes.append(entity.to_dict())
+        return {
+            **base,
+            "found": True,
+            "hops": len(chain_edges),
+            "nodes": nodes,
+            "edges": [edge.to_dict() for edge in chain_edges],
+            "explored": len(parent),
+        }
+
     @staticmethod
     def _row_to_entity(row: sqlite3.Row) -> Entity:
         return Entity(

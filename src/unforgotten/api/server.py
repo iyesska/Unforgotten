@@ -116,6 +116,30 @@ class GraphApi:
         rows = correlate_graph(self.store, username=username, limit=max(1, limit))
         return [row for row in rows if int(row["score"]) >= min_score]
 
+    def path(
+        self,
+        *,
+        source_id: str | None = None,
+        target_id: str | None = None,
+        source_username: str | None = None,
+        target_username: str | None = None,
+        max_depth: int = 5,
+        directed: bool = False,
+    ) -> dict[str, Any] | None:
+        def _resolve(value: str | None, username: str | None) -> str | None:
+            if username:
+                return entity_id(EntityType.USERNAME, username)
+            if not value:
+                return None
+            entity = self.store.find_entity(value)
+            return entity.id if entity is not None else value
+
+        source = _resolve(source_id, source_username)
+        target = _resolve(target_id, target_username)
+        if not source or not target:
+            raise ValueError("from/from_username and to/to_username are required")
+        return self.store.shortest_path(source, target, max_depth=max_depth, directed=directed)
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -246,6 +270,24 @@ def make_handler(api: GraphApi):
                     )
                     self._send_json(HTTPStatus.OK, {"items": items})
                     return
+                if path == "/api/path":
+                    directed_raw = (self._q("directed", "0") or "0").strip().lower()
+                    result = api.path(
+                        source_id=self._q("from") or self._q("from_id"),
+                        target_id=self._q("to") or self._q("to_id"),
+                        source_username=self._q("from_username"),
+                        target_username=self._q("to_username"),
+                        max_depth=int(self._q("max_depth", "5") or "5"),
+                        directed=directed_raw in {"1", "true", "yes", "on"},
+                    )
+                    if result is None:
+                        self._send_json(
+                            HTTPStatus.NOT_FOUND,
+                            {"error": "not_found", "detail": "source or target entity not found"},
+                        )
+                        return
+                    self._send_json(HTTPStatus.OK, result)
+                    return
                 if path == "/api/transforms":
                     self._send_json(
                         HTTPStatus.OK,
@@ -284,6 +326,7 @@ def make_handler(api: GraphApi):
                                 "/api/case-members/remove?case=<case_id>&entity=<entity_id>",
                                 "/api/correlate?limit=50&min_score=0",
                                 "/api/transforms?search=github",
+                                "/api/path?from=<id>&to=<id>&max_depth=5&directed=0",
                             ],
                         },
                     )

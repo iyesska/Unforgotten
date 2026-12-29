@@ -495,6 +495,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_correlate.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_pathfind = graph_sub.add_parser(
+        "pathfind", help="Find the shortest path between two graph entities."
+    )
+    graph_pathfind.add_argument("source", help="Source entity id or username.")
+    graph_pathfind.add_argument("target", help="Target entity id or username.")
+    graph_pathfind.add_argument(
+        "--max-depth", type=int, default=5, help="Maximum hops to explore (0-8, default 5)."
+    )
+    graph_pathfind.add_argument(
+        "--directed",
+        action="store_true",
+        help="Follow edges from source to target only (default: undirected).",
+    )
+    graph_pathfind.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_enrich = graph_sub.add_parser(
         "enrich", help="Enrich a domain with DNS (DoH), RDAP, and WHOIS records into the graph."
     )
@@ -1653,6 +1668,64 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             )
         console.print(table)
         console.print(f"Total: {len(rows)}")
+        return 0
+
+    if args.graph_command == "pathfind":
+
+        def _resolve_endpoint(value: str):
+            entity = app.graph.find_entity(value)
+            if entity is None:
+                raise ValidationError(
+                    f"Graph entity not found: {value} (use an entity id, username, or value)."
+                )
+            return entity
+
+        source = _resolve_endpoint(args.source)
+        target = _resolve_endpoint(args.target)
+        result = app.graph.shortest_path(
+            source.id,
+            target.id,
+            max_depth=int(args.max_depth),
+            directed=bool(args.directed),
+        )
+        if result is None:
+            raise ValidationError("Path endpoints could not be resolved.")
+        if getattr(args, "json", False):
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["found"] else 1
+        if not result["found"]:
+            render_notice(
+                console,
+                f"No path found within {result['max_depth']} hop(s); explored {result['explored']} node(s).",
+            )
+            return 1
+        nodes_by_id = {node["id"]: node for node in result["nodes"]}
+        edges = result["edges"]
+        table = Table(
+            title=f"Shortest path ({result['hops']} hop{'s' if result['hops'] != 1 else ''})",
+            show_lines=False,
+        )
+        table.add_column("Step", justify="right")
+        table.add_column("Node")
+        table.add_column("Type")
+        table.add_column("Via edge")
+        table.add_column("Node id", style="dim")
+        for index, node_id in enumerate([node["id"] for node in result["nodes"]]):
+            node = nodes_by_id[node_id]
+            via = edges[index - 1]["type"] if index > 0 else "-"
+            table.add_row(
+                str(index),
+                str(node.get("label") or node.get("value") or node_id),
+                str(node.get("type") or ""),
+                str(via),
+                node_id,
+            )
+        console.print(table)
+        console.print(
+            f"Path: {source.label or source.value} -> {target.label or target.value} "
+            f"({result['hops']} hop(s))",
+            markup=False,
+        )
         return 0
 
     if args.graph_command == "enrich":

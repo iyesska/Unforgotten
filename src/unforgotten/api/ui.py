@@ -59,6 +59,12 @@ GRAPH_UI_HTML = r"""<!doctype html>
     .err { color:#ffb3b3; white-space:pre-wrap; margin-top:10px; }
     .two { display:grid; grid-template-columns: 1.2fr .8fr; gap:16px; }
     details summary { cursor:pointer; color:var(--muted); font-size:12px; margin-bottom:6px; }
+    .pathbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .pathbar input:not([type=checkbox]) { flex:1 1 190px; width:auto; margin:0; padding:6px 8px; }
+    .pathbar label.check { display:flex; align-items:center; gap:5px; margin:0; white-space:nowrap; }
+    .pathbar label.check input { width:auto; }
+    .pathbar button { width:auto; margin:0; padding:6px 10px; white-space:nowrap; }
+    .pathbar strong { flex:0 0 auto; }
     @media (max-width: 980px) { main, .two { grid-template-columns: 1fr; } svg { height:440px; } }
   </style>
 </head>
@@ -146,6 +152,18 @@ GRAPH_UI_HTML = r"""<!doctype html>
       <div class="muted" style="margin-top:6px; font-size:12px;">
         Drag background to pan, wheel to zoom, drag a node to reposition it. Click a node to focus its neighborhood; double-click to pivot.
       </div>
+    </section>
+
+    <section class="panel" style="grid-column:1 / -1;">
+      <div class="pathbar" style="margin-bottom:8px;">
+        <strong>Shortest path</strong>
+        <input id="pathFrom" placeholder="from: username, value, or entity id" />
+        <input id="pathTo" placeholder="to: username, value, or entity id" />
+        <label class="check"><input type="checkbox" id="pathDirected" /> directed</label>
+        <button id="findPathBtn" type="button">Find path</button>
+      </div>
+      <div id="pathMeta" class="muted"></div>
+      <div id="pathResult" style="overflow:auto; margin-top:8px;"></div>
     </section>
 
     <section class="panel two" style="grid-column:1 / -1;">
@@ -631,6 +649,61 @@ function renderNodeTable(nodes){
   });
 }
 
+function focusOrOpenNode(id){
+  if (!id) return;
+  if ((state.data.nodes || []).some(n => n.id === id)) selectNode(id);
+  else pivotTo(id);
+}
+
+async function findPath(){
+  $('err').textContent = '';
+  const from = ($('pathFrom').value || '').trim();
+  const to = ($('pathTo').value || '').trim();
+  if (!from || !to) {
+    $('pathMeta').textContent = 'Enter both endpoints (username, value, or entity id).';
+    $('pathResult').innerHTML = '';
+    return;
+  }
+  try {
+    const p = new URLSearchParams();
+    p.set('from', from);
+    p.set('to', to);
+    p.set('max_depth', '5');
+    p.set('directed', $('pathDirected').checked ? '1' : '0');
+    const data = await api('/api/path?' + p.toString());
+    renderPath(data);
+  } catch (e) {
+    $('pathMeta').textContent = String(e.message || e);
+    $('pathResult').innerHTML = '';
+  }
+}
+
+function renderPath(data){
+  const dir = data.directed ? 'directed' : 'undirected';
+  if (!data.found) {
+    $('pathMeta').textContent = `No path within ${data.max_depth} hop(s) (${dir}); explored ${data.explored ?? 0} node(s).`;
+    $('pathResult').innerHTML = '';
+    return;
+  }
+  const nodes = data.nodes || [];
+  const edges = data.edges || [];
+  $('pathMeta').textContent = `${data.source.label || data.source.value} -> ${data.target.label || data.target.value}: ${data.hops} hop(s) (${dir}), explored ${data.explored ?? nodes.length} node(s).`;
+  $('pathResult').innerHTML = `<table>
+    <thead><tr><th>step</th><th>node</th><th>type</th><th>via edge</th><th></th></tr></thead>
+    <tbody>${nodes.map((n, i) => `
+      <tr>
+        <td class="muted">${i}</td>
+        <td>${esc(n.label || n.value || n.id)}</td>
+        <td><span class="pill">${esc(n.type || '')}</span></td>
+        <td class="muted">${i > 0 ? esc((edges[i-1] && edges[i-1].type) || '') : '-'}</td>
+        <td><button type="button" data-path-node="${esc(n.id)}" style="margin:0;padding:4px 6px;width:auto">focus</button></td>
+      </tr>`).join('')}</tbody>
+  </table>`;
+  $('pathResult').querySelectorAll('button[data-path-node]').forEach(btn => {
+    btn.addEventListener('click', () => focusOrOpenNode(btn.getAttribute('data-path-node') || ''));
+  });
+}
+
 function renderEvidence(){
   const all = state.data.evidence || [];
   const selected = state.selected;
@@ -848,6 +921,9 @@ $('zoomReset').addEventListener('click', resetView);
 $('exportSvgBtn').addEventListener('click', exportSvg);
 $('exportJsonBtn').addEventListener('click', ()=>download('unforgotten-subgraph.json', JSON.stringify(state.data, null, 2), 'application/json'));
 $('transformsSearch').addEventListener('input', renderTransforms);
+$('findPathBtn').addEventListener('click', findPath);
+$('pathFrom').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
+$('pathTo').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
 $('svg').addEventListener('pointerdown', onSvgPointerDown);
 $('svg').addEventListener('wheel', (ev)=>{
   ev.preventDefault();

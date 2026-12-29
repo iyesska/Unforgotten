@@ -74,6 +74,11 @@ def test_graph_ui_interactive_controls_and_ids():
         'id="pivotBtn"',
         'id="clearSelBtn"',
         'id="transformsBody"',
+        'id="pathFrom"',
+        'id="pathTo"',
+        'id="findPathBtn"',
+        "async function findPath",
+        "function renderPath",
         "onNodePointerDown",
         "onSvgPointerDown",
         "function exportSvg",
@@ -157,6 +162,53 @@ def test_graph_api_entity_search(tmp_path):
         payload = json.loads(resp.read().decode("utf-8"))
     assert len(payload["items"]) == 1
     assert payload["items"][0]["value"] == "github.com"
+    server.server_close()
+
+
+def test_graph_api_path_finding(tmp_path):
+    store = GraphStore(tmp_path / "graph.db")
+    alice = store.upsert_entity(Entity.create(EntityType.USERNAME, "alice"))
+    profile = store.upsert_entity(
+        Entity.create(EntityType.PROFILE, "https://github.com/alice", label="GitHub/alice")
+    )
+    domain = store.upsert_entity(Entity.create(EntityType.DOMAIN, "github.com"))
+    store.upsert_edge(Edge.create(alice.id, profile.id, EdgeType.HAS_PROFILE))
+    store.upsert_edge(Edge.create(profile.id, domain.id, EdgeType.LINKS_TO))
+    api = GraphApi(store=store)
+    result = api.path(source_username="alice", target_id="github.com")
+    assert result is not None and result["found"] is True and result["hops"] == 2
+    assert api.path(source_id=alice.id, target_id=domain.id, max_depth=1)["found"] is False
+    assert api.path(source_id=alice.id, target_id="domain:missing") is None
+    try:
+        api.path(source_id=None, target_id=domain.id)
+    except ValueError as exc:
+        assert "required" in str(exc)
+    else:
+        raise AssertionError("expected ValueError")
+
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+
+    def _get(path: str):
+        from urllib.error import HTTPError
+
+        t = threading.Thread(target=server.handle_request, daemon=True)
+        t.start()
+        try:
+            with urlopen(f"http://127.0.0.1:{port}{path}", timeout=3) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except HTTPError as exc:
+            return json.loads(exc.read().decode("utf-8"))
+
+    payload = _get("/api/path?from=alice&to=github.com&max_depth=5")
+    assert payload["found"] is True
+    assert payload["hops"] == 2
+    payload = _get(f"/api/path?from={domain.id}&to={alice.id}&directed=1")
+    assert payload["found"] is False
+    payload = _get("/api/path?from=username:ghost&to=username:alice")
+    assert payload["error"] == "not_found"
+    payload = _get("/api/path?from=alice")
+    assert payload["error"] == "bad_request"
     server.server_close()
 
 

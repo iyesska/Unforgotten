@@ -83,13 +83,14 @@
 
 ## Graph API and UI
 
-`graph serve` starts a threaded stdlib HTTP server (`api/server.py`) exposing read-only endpoints over `graph.db`: `/api/health`, `/api/graph/stats`, `/api/entities`, `/api/entity`, `/api/subgraph`, `/api/evidence`, `/api/cases`, `/api/case-members`, `/api/case-members/remove`, `/api/correlate`, `/api/transforms`. The HTML UI lives in `api/ui.py` (self-contained CSS/JS, no CDN):
+`graph serve` starts a threaded stdlib HTTP server (`api/server.py`) exposing read-only endpoints over `graph.db`: `/api/health`, `/api/graph/stats`, `/api/entities`, `/api/entity`, `/api/subgraph`, `/api/evidence`, `/api/cases`, `/api/case-members`, `/api/case-members/remove`, `/api/correlate`, `/api/transforms`, `/api/path`. `GraphStore.find_entity()` resolves an exact id, then a case-insensitive value (usernames first). `GraphStore.shortest_path()` runs a bounded BFS (default undirected, `--directed` follows edge direction, depth capped at 8, node cap 5000) and returns `{found, hops, nodes, edges, explored}` used by `graph pathfind` and `/api/path`. The HTML UI lives in `api/ui.py` (self-contained CSS/JS, no CDN):
 
 - SVG graph with a level-based elliptical layout, degree-scaled nodes, and per-type colors/legend.
 - Pan (background drag), wheel zoom around the cursor, `+`/`-`/`0` shortcuts, and node dragging that updates attached edges live.
 - Filter chips per node type, an edge-type selector, and a live in-view search that dims non-matching nodes.
 - Click to select a node: highlights its neighborhood, filters evidence to its subject when available, and enables `Pivot from selected node` (double-click also pivots).
 - Export the current view as SVG or the subgraph data as JSON; case member detach reloads members, subgraph, and stats.
+- Shortest-path panel (from/to ids, usernames, or values; directed toggle) listing each hop and edge, with focus/open on the current graph.
 - Transform catalog browser fed by `/api/transforms`, plus the live cross-platform correlation table.
 
 ## Result model
