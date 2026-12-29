@@ -4199,6 +4199,141 @@ class LemmyCaProvider(_LemmyInstanceProvider):
     lemmy_host = "lemmy.ca"
 
 
+class BeehawProvider(_LemmyInstanceProvider):
+    lemmy_id = "beehaw"
+    lemmy_name = "Beehaw"
+    lemmy_host = "beehaw.org"
+
+
+class LemmyGradProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmygrad"
+    lemmy_name = "Lemmygrad"
+    lemmy_host = "lemmygrad.ml"
+
+
+class LemmySdfProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-sdf"
+    lemmy_name = "SDF Lemmy"
+    lemmy_host = "lemmy.sdf.org"
+
+
+class TchncsLemmyProvider(_LemmyInstanceProvider):
+    lemmy_id = "tchncs-lemmy"
+    lemmy_name = "tchncs Lemmy"
+    lemmy_host = "discuss.tchncs.de"
+    lemmy_category = "tech"
+
+
+class LemmyCafeProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-cafe"
+    lemmy_name = "Lemmy Cafe"
+    lemmy_host = "lemmy.cafe"
+
+
+class LemmyTodayProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-today"
+    lemmy_name = "Lemmy Today"
+    lemmy_host = "lemmy.today"
+
+
+class FedditItProvider(_LemmyInstanceProvider):
+    lemmy_id = "feddit-it"
+    lemmy_name = "Feddit.it"
+    lemmy_host = "feddit.it"
+
+
+class FedditNlProvider(_LemmyInstanceProvider):
+    lemmy_id = "feddit-nl"
+    lemmy_name = "Feddit.nl"
+    lemmy_host = "feddit.nl"
+
+
+class LemmyZipProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-zip"
+    lemmy_name = "Lemmy.zip"
+    lemmy_host = "lemmy.zip"
+
+
+class LemmyPtProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-pt"
+    lemmy_name = "Lemmy.pt"
+    lemmy_host = "lemmy.pt"
+
+
+class LemmyBlahajProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-blahaj"
+    lemmy_name = "Lemmy Blahaj Zone"
+    lemmy_host = "lemmy.blahaj.zone"
+
+
+class SopuliProvider(_LemmyInstanceProvider):
+    lemmy_id = "sopuli"
+    lemmy_name = "Sopuli"
+    lemmy_host = "sopuli.xyz"
+
+
+class MidwestSocialProvider(_LemmyInstanceProvider):
+    lemmy_id = "midwest-social"
+    lemmy_name = "Midwest Social"
+    lemmy_host = "midwest.social"
+
+
+class FedditUkProvider(_LemmyInstanceProvider):
+    lemmy_id = "feddit-uk"
+    lemmy_name = "Feddit UK"
+    lemmy_host = "feddit.uk"
+
+
+class LiteratureCafeProvider(_LemmyInstanceProvider):
+    lemmy_id = "literature-cafe"
+    lemmy_name = "Literature.Cafe"
+    lemmy_host = "literature.cafe"
+    lemmy_category = "knowledge"
+
+
+class InfosecPubProvider(_LemmyInstanceProvider):
+    lemmy_id = "infosec-pub"
+    lemmy_name = "Infosec.Pub"
+    lemmy_host = "infosec.pub"
+    lemmy_category = "security"
+
+
+class DiscussOnlineProvider(_LemmyInstanceProvider):
+    lemmy_id = "discuss-online"
+    lemmy_name = "Discuss Online"
+    lemmy_host = "discuss.online"
+
+
+class PawbSocialProvider(_LemmyInstanceProvider):
+    lemmy_id = "pawb-social"
+    lemmy_name = "Pawb.Social"
+    lemmy_host = "pawb.social"
+
+
+class LemmyEusProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-eus"
+    lemmy_name = "Lemmy.eus"
+    lemmy_host = "lemmy.eus"
+
+
+class LemmyNzProvider(_LemmyInstanceProvider):
+    lemmy_id = "lemmy-nz"
+    lemmy_name = "Lemmy.nz"
+    lemmy_host = "lemmy.nz"
+
+
+class FedditClProvider(_LemmyInstanceProvider):
+    lemmy_id = "feddit-cl"
+    lemmy_name = "Feddit.cl"
+    lemmy_host = "feddit.cl"
+
+
+class SlrpnkProvider(_LemmyInstanceProvider):
+    lemmy_id = "slrpnk"
+    lemmy_name = "SLRPNK"
+    lemmy_host = "slrpnk.net"
+
+
 class InventKdeGitLabProvider(_GitLabInstanceProvider):
     instance_id = "invent-kde"
     instance_name = "KDE Invent GitLab"

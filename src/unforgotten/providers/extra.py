@@ -728,16 +728,6 @@ scholar-social|Scholar Social|education|https://scholar.social|https://scholar.s
 gamedev-mastodon|Mastodon Gamedev Place|gaming|https://mastodon.gamedev.place|https://mastodon.gamedev.place/@{username}|b
 mastodon-top|Mastodon.top|social|https://mastodon.top|https://mastodon.top/@{username}|b
 mastodon-sk|Mastodon.sk|social|https://mastodon.sk|https://mastodon.sk/@{username}|b
-beehaw|Beehaw|social|https://beehaw.org|https://beehaw.org/u/{username}|b
-lemmygrad|Lemmygrad|social|https://lemmygrad.ml|https://lemmygrad.ml/u/{username}|b
-lemmy-sdf|SDF Lemmy|social|https://lemmy.sdf.org|https://lemmy.sdf.org/u/{username}|b
-tchncs-lemmy|tchncs Lemmy|tech|https://discuss.tchncs.de|https://discuss.tchncs.de/u/{username}|b
-lemmy-cafe|Lemmy Cafe|social|https://lemmy.cafe|https://lemmy.cafe/u/{username}|b
-lemmy-today|Lemmy Today|social|https://lemmy.today|https://lemmy.today/u/{username}|b
-feddit-it|Feddit.it|social|https://feddit.it|https://feddit.it/u/{username}|b
-feddit-nl|Feddit.nl|social|https://feddit.nl|https://feddit.nl/u/{username}|b
-lemmy-zip|Lemmy.zip|social|https://lemmy.zip|https://lemmy.zip/u/{username}|b
-lemmy-pt|Lemmy.pt|social|https://lemmy.pt|https://lemmy.pt/u/{username}|b
 peer-tube|PeerTube|video|https://peer.tube|https://peer.tube/a/{username}|b
 diode-zone|Diode Zone|video|https://diode.zone|https://diode.zone/a/{username}|b
 peertube-tv|PeerTube.tv|video|https://peertube.tv|https://peertube.tv/a/{username}|b
@@ -813,7 +803,6 @@ knime-forum|KNIME Community Forum|data|https://forum.knime.com|https://forum.kni
 nginx-forum|NGINX Forum|tech|https://community.nginx.org|https://community.nginx.org/u/{username}|b
 zerodha-community|TradingQnA|finance|https://tradingqna.com|https://tradingqna.com/u/{username}|b
 wled-forum|WLED Forum|tech|https://wled.discourse.group|https://wled.discourse.group/u/{username}|b
-lemmy-fr|Lemmy.fr|social|https://lemmy.fr|https://lemmy.fr/u/{username}|b
 makertube|MakerTube|video|https://makertube.net|https://makertube.net/a/{username}|b
 spectra-video|Spectra Video|video|https://spectra.video|https://spectra.video/a/{username}|b
 pixelfed-it|Pixelfed.it|creative|https://pixelfed.it|https://pixelfed.it/{username}|b
