@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **731** across 13 categories |
-| Tests | **1089** passing (`python -m pytest`) |
+| Tests | **1106** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -60,7 +60,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Output modes: Rich table, `--all`, `--exploded` evidence view, `--quiet`, `--json`, `--json-lines`
 - Report exports: JSON, CSV, TXT, HTML, and Markdown
 - Local SQLite cache with TTL and stats (scan results + domain enrichment reports), plus saved investigation history and `history diff` to compare two scans
-- Watchlist (`watch add/list/show/remove/run`): re-check usernames on an interval (`--every 6h`), diff found profiles against the saved baseline (new, removed, confidence/URL/category changes), persist the last error per watch, run only due watches (`--due`), and exit `3` with `--fail-on-change` for cron/Task Scheduler automation
+- Watchlist (`watch add/list/show/remove/run/schedule`): re-check usernames on an interval (`--every 6h`), diff found profiles against the saved baseline (new, removed, confidence/URL/category changes), persist the last error per watch, run only due watches (`--due`), exit `3` with `--fail-on-change` for automation, and generate ready-to-install systemd timers, cron lines, or a Windows Task Scheduler PowerShell script (`watch schedule`)
 - Bounded `Retry-After` handling (numeric seconds or HTTP-date)
 - Stealth mode: pinned per-host browser identity, request-kind-aware fetch headers, shuffled provider order, and request delay/jitter
 - Ghost mode: `--ghost` preset with human pacing (`--human-pacing`), per-host concurrency 1 (`--host-concurrency`), host quarantine (`--host-block-limit`), and challenge bypass (`--bypass-challenges`)
@@ -343,10 +343,15 @@ unforgotten watch show alice
 unforgotten watch run alice
 unforgotten watch run --due --json
 unforgotten watch run --due --fail-on-change   # exit 3 when any watch changed (cron/automation)
+unforgotten watch schedule                       # print systemd units (Linux) / Task Scheduler script (Windows) / cron (macOS)
+unforgotten watch schedule alice --format systemd --command "uv run unforgotten"
+unforgotten watch schedule --format task --output ./schedules
 unforgotten watch remove alice
 ```
 
 The first `watch run` establishes the baseline of found profiles (no change alert). Later runs compare the current found snapshot per provider and report `+` new profiles, `-` removed profiles, and `~` changes (confidence, profile URL, category, provider name). Every run is saved as a normal investigation (history + graph projection), and re-adding an existing watch updates its filters/interval while keeping its baseline. Platform names or ids resolve to canonical ids, unknown platforms/categories are rejected, and intervals accept `30m`, `6h`, `1d`, or plain seconds (minimum 60s).
+
+`watch schedule` turns the watchlist into native OS automation: one `.service`/`.timer` pair per watch for systemd user timers, a single crontab line using the GCD cadence of all watches (`watch run --due`), or an `unforgotten-watches.ps1` that registers a Windows Scheduled Task per watch with the interval in minutes. `--format auto` picks systemd on Linux, Task Scheduler on Windows, and cron elsewhere; `--output DIR` writes the files instead of printing them.
 
 ### Export a previous investigation
 
@@ -653,7 +658,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1089 tests** (per-platform contract checks across 731 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
+Current suite: **1106 tests** (per-platform contract checks across 731 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -722,13 +727,11 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI with live correlation table (`graph serve`, `/api/correlate`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run`, `--due`, `--fail-on-change`).
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI with live correlation table (`graph serve`, `/api/correlate`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates).
 
 Next up:
 
 - Richer web graph UI (Cytoscape/canvas) for pivots, expansion, filters, and case editing
-- Native OS scheduler integration for watchlists (systemd timers / Task Scheduler templates)
-- Automatic enrichment of domains discovered during scans/pivots (with rate limiting and caching)
 
 ## License
 

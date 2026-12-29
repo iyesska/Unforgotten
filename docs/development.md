@@ -43,6 +43,8 @@ python -m unforgotten scan octocat -p github --enrich --enrich-connector dns --n
 python -m unforgotten watch add octocat -p github --every 6h
 python -m unforgotten watch run octocat
 python -m unforgotten watch list
+python -m unforgotten watch schedule --format systemd
+python -m unforgotten watch schedule --format task --output ./schedules
 ```
 
 For higher GitHub rate limits, set `GITHUB_TOKEN` (or `GH_TOKEN`) before scanning.

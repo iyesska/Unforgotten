@@ -71,6 +71,7 @@
 2. `watch run [username] [--due]` selects the requested watch, all watches, or only watches whose `last_run_at + interval` has elapsed. Each watch is scanned through `app.scan()` with its stored filters, so results land in history and the graph as usual.
 3. The found-profile snapshot (`provider_id -> provider_name/profile_url/confidence/category`) is diffed against the watch baseline. The first run only establishes the baseline; later runs report added, removed, and changed providers. A failing watch records `last_error` (baseline untouched) and the rest of the batch still runs.
 4. `watch list` shows schedule/due state and last change counts (`+a -r ~c`), `watch show` prints the baseline and last error, and `watch run --fail-on-change` exits `3` when any watch changed (exit `1` on errors) for cron/Task Scheduler use.
+5. `watch schedule [username] [--format auto|systemd|cron|task] [--output DIR] [--command CMD] [--workdir DIR]` renders the watchlist into native automation files (`core/scheduler.py`): one `.service`/`.timer` pair per watch for systemd user timers, a single crontab line scheduled at the GCD cadence of all watch intervals (`watch run --due`), or a PowerShell script registering one Windows Scheduled Task per watch with minute-granularity repetition. `auto` selects systemd on Linux, Task Scheduler on Windows, and cron elsewhere.
 
 ## Domain enrichment flow
 

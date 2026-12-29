@@ -625,6 +625,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exit with code 3 when any watch changed (for cron/Task Scheduler).",
     )
     watch_run.add_argument("--json", action="store_true", help="Print JSON result.")
+    watch_schedule = watch_sub.add_parser(
+        "schedule",
+        help="Generate native scheduler files (systemd timers, cron, Windows Task Scheduler).",
+    )
+    watch_schedule.add_argument("username", nargs="?", help="Generate only this watched username.")
+    watch_schedule.add_argument(
+        "--format",
+        dest="schedule_format",
+        choices=["auto", "systemd", "cron", "task"],
+        default="auto",
+        help="Scheduler format (default auto: systemd on Linux, task on Windows, cron elsewhere).",
+    )
+    watch_schedule.add_argument(
+        "--output", help="Write generated files into this directory instead of printing them."
+    )
+    watch_schedule.add_argument(
+        "--command",
+        dest="schedule_command",
+        default="unforgotten",
+        help="Executable used in scheduled commands.",
+    )
+    watch_schedule.add_argument(
+        "--workdir", default=None, help="Working directory for scheduled commands."
+    )
+    watch_schedule.add_argument("--json", action="store_true", help="Print JSON result.")
 
     shell = sub.add_parser(
         "shell",
@@ -2038,6 +2063,70 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         if not app.watchlist.remove(args.username):
             raise ValidationError(f"Watch not found: {args.username}")
         render_notice(console, f"Watch removed: {args.username}")
+        return 0
+
+    if cmd == "schedule":
+        from pathlib import Path
+
+        from unforgotten.core.scheduler import (
+            build_schedule_bundle,
+            default_scheduler_format,
+            write_schedule_files,
+        )
+
+        if args.username:
+            watch = app.watchlist.get(args.username)
+            if watch is None:
+                raise ValidationError(f"Watch not found: {args.username}")
+            watches = [watch]
+        else:
+            watches = app.watchlist.list(limit=10000)
+        if not watches:
+            raise ValidationError(
+                "No watches configured. Add one with: unforgotten watch add <username>"
+            )
+        fmt = args.schedule_format
+        if fmt == "auto":
+            fmt = default_scheduler_format()
+        files = build_schedule_bundle(
+            watches, fmt=fmt, command=args.schedule_command, workdir=args.workdir
+        )
+        written: list[str] = []
+        if args.output:
+            written = [
+                str(path) for path in write_schedule_files(files, Path(args.output).expanduser())
+            ]
+        if getattr(args, "json", False):
+            payload = {
+                "format": fmt,
+                "watches": [w["username"] for w in watches],
+                "files": files,
+                "written": written,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        if written:
+            render_notice(
+                console,
+                f"Wrote {len(written)} scheduler file(s) to {args.output}",
+            )
+            for path in written:
+                console.print(f"  {path}", markup=False)
+            hints = {
+                "systemd": (
+                    "Install: copy the .service/.timer files to ~/.config/systemd/user/, then "
+                    "systemctl --user daemon-reload && systemctl --user enable --now 'unforgotten-watch-*.timer'"
+                ),
+                "cron": "Install: crontab -e and paste the generated line.",
+                "task": (
+                    "Install: powershell -ExecutionPolicy Bypass -File .\\unforgotten-watches.ps1"
+                ),
+            }
+            console.print(f"  {hints[fmt]}", markup=False)
+            return 0
+        for name, content in files.items():
+            print(f"# ===== {name} =====")
+            print(content, end="" if content.endswith("\n") else "\n")
         return 0
 
     if cmd == "run":

@@ -64,7 +64,7 @@ HELP_ROWS: tuple[tuple[str, str], ...] = (
     ("/config", "Show effective configuration"),
     ("/cache [stats|path|clear]", "Cache commands (default: stats)"),
     ("/report <args>", "Report export/pack/verify commands"),
-    ("/watch [args]", "Watchlist: add, list, show, remove, run (default: list)"),
+    ("/watch [args]", "Watchlist: add, list, show, remove, run, schedule (default: list)"),
     ("/intro", "Replay the animated hero screen"),
     ("/clear", "Clear the screen and redraw the hero"),
     ("/help, ?", "Show this help"),
