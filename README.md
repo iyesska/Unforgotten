@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **932** across 13 categories |
-| Tests | **1396** passing (`python -m pytest`) |
+| Tests | **1400** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -735,7 +735,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1396 tests** (per-platform contract checks across 932 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1400 tests** (per-platform contract checks across 932 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

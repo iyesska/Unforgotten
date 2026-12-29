@@ -24,8 +24,6 @@ _WIKIPEDIA_USER_AGENT = (
 
 
 class GitHubProvider(JsonProvider):
-    not_found_markers = ("not found", "page not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -100,11 +98,6 @@ class GitHubProvider(JsonProvider):
         if status_code in (401, 403, 429, 500, 502, 503):
             return self.unknown(
                 profile_url=profile_url, reason=f"Ambiguous HTTP {status_code} response."
-            )
-        marker = self.body_contains_any(body, self.not_found_markers)
-        if status_code == 200 and marker:
-            return self.not_found(
-                reason="Response body indicates missing profile.", evidence=marker
             )
         if status_code == 200:
             return self.found(profile_url=profile_url, reason=f"HTTP {status_code} response.")
@@ -420,8 +413,6 @@ class DockerHubProvider(JsonProvider):
 
 
 class LaunchpadProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "does not exist")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -435,8 +426,6 @@ class LaunchpadProvider(StatusCodeProvider):
 
 
 class SourceForgeProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "the page you were looking for cannot be found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -718,8 +707,6 @@ class WikipediaProvider(StatusCodeProvider):
 
 
 class KaggleProvider(StatusCodeProvider):
-    not_found_markers = ("we can't find that page", "not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -733,8 +720,6 @@ class KaggleProvider(StatusCodeProvider):
 
 
 class HackerOneProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "we couldn't find that page")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -748,8 +733,6 @@ class HackerOneProvider(StatusCodeProvider):
 
 
 class MediumProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "404", "out of nothing")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -763,8 +746,6 @@ class MediumProvider(StatusCodeProvider):
 
 
 class ProductHuntProvider(StatusCodeProvider):
-    not_found_markers = ("we seem to have lost this page", "page not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -778,8 +759,6 @@ class ProductHuntProvider(StatusCodeProvider):
 
 
 class ScratchProvider(StatusCodeProvider):
-    not_found_markers = ("whoops! our server is scratching its head", "we couldn't find the page")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -884,8 +863,6 @@ class HashnodeProvider(StatusCodeProvider):
 
 
 class SubstackProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "doesn't exist", "we couldn't find")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -993,8 +970,6 @@ class LichessProvider(JsonProvider):
 
 
 class ReplitProvider(StatusCodeProvider):
-    not_found_markers = ("not found", "404", "user not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1071,8 +1046,6 @@ class RobloxProvider(JsonProvider):
 
 
 class SourceHutProvider(StatusCodeProvider):
-    not_found_markers = ("not found",)
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1086,8 +1059,6 @@ class SourceHutProvider(StatusCodeProvider):
 
 
 class HuggingFaceProvider(StatusCodeProvider):
-    not_found_markers = ("sorry, we can't find the page you are looking for", "404")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1101,8 +1072,6 @@ class HuggingFaceProvider(StatusCodeProvider):
 
 
 class MastodonProvider(StatusCodeProvider):
-    not_found_markers = ("the page you are looking for isn't here", "not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1296,8 +1265,6 @@ class SteamProvider(StatusCodeProvider):
 
 
 class ItchIoProvider(StatusCodeProvider):
-    not_found_markers = ("we couldn't find your page", "page not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1311,8 +1278,6 @@ class ItchIoProvider(StatusCodeProvider):
 
 
 class OpenStreetMapProvider(StatusCodeProvider):
-    not_found_markers = ("no such user", "does not exist")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1326,8 +1291,6 @@ class OpenStreetMapProvider(StatusCodeProvider):
 
 
 class PastebinProvider(StatusCodeProvider):
-    not_found_markers = ("not found (#404)", "this page has been removed")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1341,8 +1304,6 @@ class PastebinProvider(StatusCodeProvider):
 
 
 class FreesoundProvider(StatusCodeProvider):
-    not_found_markers = ("page not found",)
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1356,8 +1317,6 @@ class FreesoundProvider(StatusCodeProvider):
 
 
 class AsciinemaProvider(StatusCodeProvider):
-    not_found_markers = ("not found", "404")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1371,8 +1330,6 @@ class AsciinemaProvider(StatusCodeProvider):
 
 
 class LobstersProvider(StatusCodeProvider):
-    not_found_markers = ("resource not found", "not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1386,8 +1343,6 @@ class LobstersProvider(StatusCodeProvider):
 
 
 class SlidesProvider(StatusCodeProvider):
-    not_found_markers = ("404", "not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1401,8 +1356,8 @@ class SlidesProvider(StatusCodeProvider):
 
 
 class IFTTTProvider(StatusCodeProvider):
-    # Porcelain profile pages include "404" in embedded app JSON; only the title text is decisive.
     not_found_markers = ("page not found",)
+    # Porcelain profile pages include "404" in embedded app JSON; only the title text is decisive.
 
     @property
     def metadata(self) -> ProviderMetadata:
@@ -1417,8 +1372,6 @@ class IFTTTProvider(StatusCodeProvider):
 
 
 class TradingViewProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "this page doesn't exist", "404")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1432,8 +1385,6 @@ class TradingViewProvider(StatusCodeProvider):
 
 
 class WattpadProvider(StatusCodeProvider):
-    not_found_markers = ("user not found", "this page isn't available", "oops")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1447,8 +1398,6 @@ class WattpadProvider(StatusCodeProvider):
 
 
 class DisqusProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "404")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1462,8 +1411,6 @@ class DisqusProvider(StatusCodeProvider):
 
 
 class DeviantArtProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "deviantart - 404", "browse art")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1477,8 +1424,6 @@ class DeviantArtProvider(StatusCodeProvider):
 
 
 class VKProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "404 not found", "unfortunately, this page")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1536,8 +1481,6 @@ class CodewarsProvider(JsonProvider):
 
 
 class SoundCloudProvider(StatusCodeProvider):
-    not_found_markers = ("we can't find that user", "page not found", "soundcloud - hear the world")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1614,8 +1557,6 @@ class GeocachingProvider(StatusCodeProvider):
 
 
 class GumroadProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "404")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1629,12 +1570,6 @@ class GumroadProvider(StatusCodeProvider):
 
 
 class MyspaceProvider(StatusCodeProvider):
-    not_found_markers = (
-        "page not found",
-        "we couldn't find",
-        "this profile is no longer available",
-    )
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1900,8 +1835,6 @@ class LiberapayProvider(JsonProvider):
 
 
 class WordPressProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "user not found", "oops! that page")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -1915,8 +1848,6 @@ class WordPressProvider(StatusCodeProvider):
 
 
 class InstructablesProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "404", "member not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2076,8 +2007,6 @@ class DuolingoProvider(JsonProvider):
 
 
 class OpenCollectiveProvider(StatusCodeProvider):
-    not_found_markers = ("not found", "oops", "page not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2154,8 +2083,6 @@ class BlueskyProvider(JsonProvider):
 
 
 class SpeakerDeckProvider(StatusCodeProvider):
-    not_found_markers = ("user not found", "page not found", "404")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2223,8 +2150,6 @@ class OpenBuildServiceProvider(StatusCodeProvider):
 
 
 class PixelfedProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "404", "not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2239,8 +2164,6 @@ class PixelfedProvider(StatusCodeProvider):
 
 
 class OsuProvider(StatusCodeProvider):
-    not_found_markers = ("user not found", "not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2500,8 +2423,6 @@ class StackOverflowProvider(_StackExchangeSiteProvider):
 
 
 class HackerEarthProvider(StatusCodeProvider):
-    not_found_markers = ("page not found",)
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2534,8 +2455,6 @@ class GiteeProvider(StatusCodeProvider):
 
 
 class AtCoderProvider(StatusCodeProvider):
-    not_found_markers = ("404 not found",)
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2649,8 +2568,6 @@ class KitsuProvider(JsonProvider):
 
 
 class MyAnimeListProvider(StatusCodeProvider):
-    not_found_markers = ("404 not found", "no such user")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2666,7 +2583,6 @@ class MyAnimeListProvider(StatusCodeProvider):
 
 class VimeoProvider(StatusCodeProvider):
     not_found_statuses = (404, 410)
-    not_found_markers = ("page not found",)
 
     @property
     def metadata(self) -> ProviderMetadata:
@@ -2681,7 +2597,6 @@ class VimeoProvider(StatusCodeProvider):
 
 
 class YouTubeProvider(StatusCodeProvider):
-    not_found_markers = ("this page isn't available", "404 not found", "page not found")
     challenge_markers = StatusCodeProvider.challenge_markers + (
         "before you continue to youtube",
         "consent.youtube.com",
@@ -2701,8 +2616,6 @@ class YouTubeProvider(StatusCodeProvider):
 
 
 class DribbbleProvider(StatusCodeProvider):
-    not_found_markers = ("page not found",)
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2771,8 +2684,6 @@ class GiphyProvider(StatusCodeProvider):
 
 
 class AboutMeProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "404")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -2802,7 +2713,6 @@ class CodecademyProvider(StatusCodeProvider):
 
 class PatreonProvider(StatusCodeProvider):
     # Patreon pages embed "page not found" in client bundles; the title marker is specific.
-    not_found_markers = ("not found | patreon",)
 
     @property
     def metadata(self) -> ProviderMetadata:
@@ -3829,8 +3739,6 @@ class GravatarProvider(JsonProvider):
 
 
 class WriteAsProvider(StatusCodeProvider):
-    not_found_markers = ("page not found",)
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
@@ -3845,8 +3753,6 @@ class WriteAsProvider(StatusCodeProvider):
 
 
 class LinktreeProvider(StatusCodeProvider):
-    not_found_markers = ("linktree | page not found", "page not found")
-
     @property
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata(

@@ -10,6 +10,7 @@ from unforgotten.providers.catalog import (
     CodecademyProvider,
     CodeChefProvider,
     CodeforcesProvider,
+    DeviantArtProvider,
     DiscourseMetaProvider,
     DribbbleProvider,
     FlipboardProvider,
@@ -18,6 +19,7 @@ from unforgotten.providers.catalog import (
     GiteeProvider,
     HackerEarthProvider,
     HashnodeProvider,
+    HuggingFaceProvider,
     KitsuProvider,
     LeetCodeProvider,
     MinecraftProvider,
@@ -29,8 +31,10 @@ from unforgotten.providers.catalog import (
     QiitaProvider,
     RoadmapShProvider,
     RustUsersForumProvider,
+    SlidesProvider,
     StackOverflowProvider,
     TapasProvider,
+    TradingViewProvider,
     TryHackMeProvider,
     VimeoProvider,
     WakeletProvider,
@@ -228,6 +232,40 @@ def test_hashnode_ignores_generic_404_text_in_bundles():
         headers={},
         body="<title>User not found | Hashnode</title>",
         url="https://hashnode.com/@alice",
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    "provider_cls",
+    [
+        DeviantArtProvider,
+        HuggingFaceProvider,
+        SlidesProvider,
+        TradingViewProvider,
+    ],
+)
+def test_real_profile_pages_with_generic_404_text_are_found(provider_cls):
+    # These sites embed "404"/"not found"/"browse art" in client bundles and
+    # navigation on real profile pages. Missing profiles are signalled by HTTP
+    # 404, so a 200 page must not be downgraded by body markers.
+    provider = provider_cls()
+    outcome = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="<html><title>alice</title><script>route404 = '404 page not found'</script>"
+        "<nav>Browse art</nav></html>",
+        url=provider.profile_url("alice"),
+    )
+    assert outcome.status == MatchStatus.FOUND
+
+    missing = provider.evaluate(
+        username="alice",
+        status_code=404,
+        headers={},
+        body="<html><title>404</title></html>",
+        url=provider.profile_url("alice"),
     )
     assert missing.status == MatchStatus.NOT_FOUND
 
