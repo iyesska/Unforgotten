@@ -477,6 +477,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_correlate.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_enrich = graph_sub.add_parser(
+        "enrich", help="Enrich a domain with DNS (DoH), RDAP, and WHOIS records into the graph."
+    )
+    graph_enrich.add_argument("domain", help="Bare domain name to enrich (e.g. example.com).")
+    graph_enrich.add_argument(
+        "--connector",
+        action="append",
+        choices=["dns", "rdap", "whois"],
+        default=None,
+        help="Connector to run. Repeatable; default runs all three.",
+    )
+    graph_enrich.add_argument(
+        "--no-graph",
+        action="store_true",
+        help="Only print records; do not write entities/edges/evidence to the graph.",
+    )
+    graph_enrich.add_argument("--case", dest="case_id", help="Attach enriched domain to a case id.")
+    graph_enrich.add_argument(
+        "--timeout", type=float, default=8.0, help="Per-connector network timeout (default 8s)."
+    )
+    graph_enrich.add_argument(
+        "--whois-server", default="whois.iana.org", help="Initial WHOIS server (default IANA)."
+    )
+    graph_enrich.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_serve = graph_sub.add_parser("serve", help="Serve local read-only graph API (JSON).")
     graph_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
     graph_serve.add_argument("--port", type=int, default=8787, help="Bind port (default: 8787).")
@@ -1575,6 +1600,46 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         console.print(table)
         console.print(f"Total: {len(rows)}")
         return 0
+
+    if args.graph_command == "enrich":
+        from unforgotten.intelligence.enrichment import enrich_domain, project_enrichment
+
+        report = enrich_domain(
+            args.domain,
+            connectors=args.connector,
+            timeout=float(args.timeout),
+            whois_server=str(args.whois_server),
+        )
+        graph_counts = None
+        if not getattr(args, "no_graph", False):
+            graph_counts = project_enrichment(
+                app.graph, report, case_id=getattr(args, "case_id", None)
+            )
+        if getattr(args, "json", False):
+            payload = {**report, "graph": graph_counts}
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        if not report["records"] and not report["errors"]:
+            render_notice(console, f"No enrichment records found for {report['domain']}.")
+            return 0
+        if report["records"]:
+            table = Table(title=f"Domain enrichment: {report['domain']}", show_lines=False)
+            table.add_column("Source", style="cyan")
+            table.add_column("Type")
+            table.add_column("Value")
+            for record in report["records"]:
+                table.add_row(record["source"], record["type"], record["value"])
+            console.print(table)
+        for connector, error in (report.get("errors") or {}).items():
+            console.print(f"! {connector}: {error}", markup=False)
+        summary = f"Enriched {report['domain']}: {len(report['records'])} record(s)"
+        if graph_counts is not None:
+            summary += (
+                f" -> graph updated (entities={graph_counts['entities']}, "
+                f"edges={graph_counts['edges']}, evidence={graph_counts['evidence']})"
+            )
+        render_notice(console, summary)
+        return 0 if not report["errors"] or report["records"] else 1
 
     if args.graph_command == "serve":
         from unforgotten.api.server import serve_graph_api

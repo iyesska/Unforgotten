@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **177** across 13 categories |
-| Tests | **518** passing (`python -m pytest`) |
+| Tests | **528** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -51,7 +51,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Single or multiple username checks, including file input (`--file usernames.txt`)
 - Per-scan controls for timeout, concurrency, and retries
 - Evidence-based results: `found`, `not_found`, `unknown`, `error`, `invalid` — each with confidence, reason, and evidence
-- Local entity graph (SQLite): usernames/profiles/providers/URLs + edges + evidence, with JSON/GraphML export **and import round trips**, cross-platform correlation scoring (`graph correlate`), and shareable report packs with SHA-256 verification (`report pack` / `report verify`) (Maltego-style foundation)
+- Local entity graph (SQLite): usernames/profiles/providers/URLs + edges + evidence, with JSON/GraphML export **and import round trips**, cross-platform correlation scoring (`graph correlate`), domain enrichment (`graph enrich`: DNS-over-HTTPS, RDAP, WHOIS -> IP/NS/MX/registrar entities + evidence), and shareable report packs with SHA-256 verification (`report pack` / `report verify`) (Maltego-style foundation)
 - Anti-bot challenge detection (reported as `unknown`, never a false `found`)
 - Block/challenge bypass tactics: rotated browser headers, per-host rate cooldown, same-origin warmup, retry on 403/408/425/429/5xx, provider fallback endpoints, and interactive challenge solving through FlareSolverr, curl_cffi TLS impersonation, or Playwright/Chrome (clearance cookies replayed per host)
 - Redirect-to-login/challenge detection (never counted as a found profile)
@@ -426,6 +426,23 @@ unforgotten graph clear --yes
 ```
 
 Scans project results into a local SQLite graph (`graph.db`) with entities (usernames/profiles/providers/URLs/domains/cases), edges, and evidence. Providers are exposed as graph transforms (`provider:<id>`) and there are local pivots (e.g. profile/URL -> domain) so a username can be expanded like a Maltego-style workflow. Scans/pivots can be attached to a case (`--case <case_id>`).
+
+### Domain enrichment (DNS / RDAP / WHOIS)
+
+```bash
+unforgotten graph enrich example.com
+unforgotten graph enrich example.com --connector dns --connector rdap --json
+unforgotten graph enrich example.com --no-graph --timeout 5
+unforgotten graph enrich example.com --case <case_id>
+```
+
+Runs three connectors against a domain and projects the results into the graph:
+
+- **DNS** via DNS-over-HTTPS (Google JSON API): `A`, `AAAA`, `CNAME`, `NS`, `MX` (with priorities), and `TXT` records.
+- **RDAP** via `rdap.org`: registrar, registrant, registration/update/expiration events, status flags, and nameservers.
+- **WHOIS**: queries `whois.iana.org`, follows the `refer:` server, and parses registrar/registrant/dates/nameservers/status.
+
+Each connector can fail independently: partial errors are stored under `errors` in the JSON output, printed as `! connector: message` in text mode, and written to the graph as `domain_<connector>_error` evidence. In the graph, `A`/`AAAA` become IP entities (`RESOLVES_TO`), nameservers/MX/CNAME become domain entities (`LINKS_TO`), the registrar becomes a `SOURCE` entity, and DNS/RDAP/WHOIS summaries become evidence records. `--no-graph` only prints records; `--json` returns the full report plus `graph` write counts (`null` when skipped).
 
 ### Configuration
 
@@ -808,7 +825,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **518 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
+Current suite: **528 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS), report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -832,6 +849,7 @@ python -m unforgotten graph correlate
 python -m unforgotten watch add octocat -p github --every 6h
 python -m unforgotten watch run octocat
 python -m unforgotten watch list
+python -m unforgotten graph enrich example.com --connector dns --no-graph
 ```
 
 ### CI
@@ -875,13 +893,13 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI with live correlation table (`graph serve`, `/api/correlate`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run`, `--due`, `--fail-on-change`).
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI with live correlation table (`graph serve`, `/api/correlate`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run`, `--due`, `--fail-on-change`).
 
 Next up:
 
 - Richer web graph UI (Cytoscape/canvas) for pivots, expansion, filters, and case editing
-- DNS/WHOIS/RDAP enrichment connectors
 - Native OS scheduler integration for watchlists (systemd timers / Task Scheduler templates)
+- Automatic enrichment of domains discovered during scans/pivots (with rate limiting and caching)
 
 ## License
 
