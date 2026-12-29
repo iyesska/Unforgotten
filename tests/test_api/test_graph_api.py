@@ -86,6 +86,13 @@ def test_graph_ui_interactive_controls_and_ids():
         'id="mergeBtn"',
         'id="mergeDuplicate"',
         'id="editMeta"',
+        'id="timelineUser"',
+        'id="timelineCase"',
+        'id="timelineKind"',
+        'id="timelineBtn"',
+        'id="timelineBody"',
+        "async function loadTimeline",
+        "function renderTimeline",
         'id="newCaseName"',
         'id="newEntityValue"',
         "async function findPath",
@@ -390,6 +397,96 @@ def test_graph_api_edit_methods_and_post_endpoints(tmp_path):
     assert status == 400
     status, payload = _request("POST", "/api/unknown", {"x": 1})
     assert status == 404
+    server.server_close()
+
+
+def test_graph_api_timeline(tmp_path):
+    from urllib.error import HTTPError
+
+    from unforgotten.core.graph import Evidence
+
+    store = GraphStore(tmp_path / "graph.db")
+    case = store.create_case("Timeline Case")
+    alice = store.upsert_entity(Entity.create(EntityType.USERNAME, "alice", label="Alice"))
+    domain = store.upsert_entity(Entity.create(EntityType.DOMAIN, "example.com"))
+    bob = store.upsert_entity(Entity.create(EntityType.USERNAME, "bob"))
+    store.add_entity_to_case(case.id, alice.id)
+    store.add_entity_to_case(case.id, domain.id)
+    store.add_evidence(
+        Evidence.create(
+            alice.id,
+            kind="username_probe",
+            summary="github: found",
+            source="provider:github",
+            observed_at="2026-03-01T00:00:00+00:00",
+        )
+    )
+    store.add_evidence(
+        Evidence.create(
+            domain.id,
+            kind="domain_dns",
+            summary="dns records",
+            source="dns",
+            observed_at="2026-03-02T00:00:00+00:00",
+        )
+    )
+    store.add_evidence(
+        Evidence.create(
+            bob.id,
+            kind="username_probe",
+            summary="bob row",
+            source="provider:gitlab",
+            observed_at="2026-03-03T00:00:00+00:00",
+        )
+    )
+
+    api = GraphApi(store=store)
+    result = api.timeline(username="alice", kind="username_probe")
+    assert result["total"] == 1
+    assert result["username"] == "alice"
+    assert result["items"][0]["summary"] == "github: found"
+    assert result["items"][0]["subject_label"] == "Alice"
+    result = api.timeline(case_id=case.id)
+    assert result["total"] == 2
+    assert [row["summary"] for row in result["items"]] == ["dns records", "github: found"]
+    with pytest.raises(KeyError):
+        api.timeline(username="ghost")
+    with pytest.raises(KeyError):
+        api.timeline(case_id="case:missing")
+
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+
+    def _get(path: str):
+        t = threading.Thread(target=server.handle_request, daemon=True)
+        t.start()
+        try:
+            with urlopen(f"http://127.0.0.1:{port}{path}", timeout=3) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    status, payload = _get("/api/timeline?username=alice&kind=username_probe&limit=10")
+    assert status == 200
+    assert payload["total"] == 1
+    assert payload["items"][0]["summary"] == "github: found"
+
+    status, payload = _get(f"/api/timeline?case={case.id}")
+    assert status == 200
+    assert [row["summary"] for row in payload["items"]] == ["dns records", "github: found"]
+
+    status, payload = _get("/api/timeline?username=ghost")
+    assert status == 404
+    assert payload["error"] == "not_found"
+
+    status, payload = _get("/api/timeline?case=case:missing")
+    assert status == 404
+    assert payload["error"] == "not_found"
+
+    status, payload = _get("/api/timeline?limit=1")
+    assert status == 200
+    assert payload["returned"] == 1
+    assert payload["total"] == 3
     server.server_close()
 
 

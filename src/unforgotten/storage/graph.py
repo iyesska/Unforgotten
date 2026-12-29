@@ -565,6 +565,93 @@ class GraphStore:
             "explored": len(parent),
         }
 
+    def timeline(
+        self,
+        *,
+        subject_id: str | None = None,
+        case_id: str | None = None,
+        kind: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        """Return evidence in reverse chronological order with subject labels.
+
+        ``case_id`` scopes to evidence on the case itself and on any entity attached
+        to it through a ``part_of_case`` edge (single join, no subject-list cap).
+        """
+        limit = max(1, min(int(limit), 1000))
+        join = ""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if case_id:
+            join = (
+                " LEFT JOIN edges ce ON ce.source_id = ev.subject_id"
+                " AND ce.target_id = ? AND ce.type = 'part_of_case'"
+            )
+            clauses.append("(ev.subject_id = ? OR ce.source_id IS NOT NULL)")
+            params.extend([case_id, case_id])
+        if subject_id:
+            clauses.append("ev.subject_id = ?")
+            params.append(subject_id)
+        if kind:
+            clauses.append("ev.kind = ?")
+            params.append(kind)
+        if since:
+            clauses.append("ev.observed_at >= ?")
+            params.append(since)
+        if until:
+            clauses.append("ev.observed_at <= ?")
+            params.append(until)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with self._connection() as conn:
+            total_row = conn.execute(
+                f"SELECT COUNT(DISTINCT ev.id) AS n FROM evidence ev{join}{where}",
+                params,
+            ).fetchone()
+            rows = conn.execute(
+                f"""
+                SELECT DISTINCT ev.* FROM evidence ev{join}{where}
+                ORDER BY ev.observed_at DESC, ev.id ASC
+                LIMIT ?
+                """,
+                [*params, limit],
+            ).fetchall()
+            subjects: dict[str, sqlite3.Row] = {}
+            subject_ids = {row["subject_id"] for row in rows}
+            if subject_ids:
+                placeholders = ",".join("?" for _ in subject_ids)
+                for srow in conn.execute(
+                    f"SELECT id, type, label, value FROM nodes WHERE id IN ({placeholders})",
+                    list(subject_ids),
+                ).fetchall():
+                    subjects[srow["id"]] = srow
+
+        items: list[dict[str, Any]] = []
+        kinds: dict[str, int] = {}
+        for row in rows:
+            evidence = self._row_to_evidence(row)
+            item = evidence.to_dict()
+            subject = subjects.get(evidence.subject_id)
+            item["subject_type"] = str(subject["type"]) if subject is not None else ""
+            item["subject_label"] = (
+                str(subject["label"] or subject["value"]) if subject is not None else ""
+            )
+            items.append(item)
+            kinds[evidence.kind] = kinds.get(evidence.kind, 0) + 1
+        return {
+            "items": items,
+            "total": int(total_row["n"] if total_row else 0),
+            "returned": len(items),
+            "limit": limit,
+            "kinds": dict(sorted(kinds.items())),
+            "subject_id": subject_id,
+            "case_id": case_id,
+            "kind": kind,
+            "since": since,
+            "until": until,
+        }
+
     def merge_entities(self, primary_id: str, duplicate_id: str) -> dict[str, Any]:
         """Fold ``duplicate_id`` into ``primary_id`` and delete the duplicate.
 

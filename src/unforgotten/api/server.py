@@ -184,6 +184,35 @@ class GraphApi:
 
         return self.store.merge_entities(_resolve(primary_id), _resolve(duplicate_id))
 
+    def timeline(
+        self,
+        *,
+        username: str | None = None,
+        case_id: str | None = None,
+        kind: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        subject_id = None
+        if username:
+            subject = self.store.find_entity(username)
+            if subject is None:
+                raise KeyError(username)
+            subject_id = subject.id
+        if case_id and self.store.get_case(case_id) is None:
+            raise KeyError(case_id)
+        result = self.store.timeline(
+            subject_id=subject_id,
+            case_id=case_id,
+            kind=kind,
+            since=since,
+            until=until,
+            limit=limit,
+        )
+        result["username"] = username
+        return result
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -217,11 +246,6 @@ def make_handler(api: GraphApi):
             return vals[0] if vals else default
 
         def _read_json(self) -> dict[str, Any]:
-            # Requiring application/json forces a CORS preflight cross-origin, which
-            # this local server does not answer, so other sites cannot mutate the graph.
-            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            if ctype != "application/json":
-                raise ValueError("Content-Type must be application/json")
             try:
                 length = int(self.headers.get("Content-Length") or "0")
             except ValueError as exc:
@@ -230,8 +254,16 @@ def make_handler(api: GraphApi):
                 raise ValueError("request body is required")
             if length > MAX_REQUEST_BODY_BYTES:
                 raise ValueError("request body too large")
+            # Drain the body before validating: an early error response with unread
+            # request bytes can reset the socket on Windows and hide the JSON error.
+            raw = self.rfile.read(length)
+            # Requiring application/json forces a CORS preflight cross-origin, which
+            # this local server does not answer, so other sites cannot mutate the graph.
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                raise ValueError("Content-Type must be application/json")
             try:
-                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                payload = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise ValueError("request body must be valid JSON") from exc
             if not isinstance(payload, dict):
@@ -354,6 +386,19 @@ def make_handler(api: GraphApi):
                         return
                     self._send_json(HTTPStatus.OK, result)
                     return
+                if path == "/api/timeline":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        api.timeline(
+                            username=self._q("username"),
+                            case_id=self._q("case") or self._q("case_id"),
+                            kind=self._q("kind"),
+                            since=self._q("since"),
+                            until=self._q("until"),
+                            limit=int(self._q("limit", "100") or "100"),
+                        ),
+                    )
+                    return
                 if path == "/api/transforms":
                     self._send_json(
                         HTTPStatus.OK,
@@ -393,6 +438,7 @@ def make_handler(api: GraphApi):
                                 "/api/correlate?limit=50&min_score=0",
                                 "/api/transforms?search=github",
                                 "/api/path?from=<id>&to=<id>&max_depth=5&directed=0",
+                                "/api/timeline?username=alice&limit=100",
                             ],
                             "mutations": [
                                 "POST /api/entities {type, value, label?, properties?}",

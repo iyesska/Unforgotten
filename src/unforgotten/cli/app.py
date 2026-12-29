@@ -518,6 +518,23 @@ def build_parser() -> argparse.ArgumentParser:
     graph_merge.add_argument("duplicate", help="Duplicate entity id or value to fold in.")
     graph_merge.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_timeline = graph_sub.add_parser(
+        "timeline", help="Show graph evidence in reverse chronological order."
+    )
+    graph_timeline.add_argument(
+        "--username", help="Scope to evidence recorded on a username entity."
+    )
+    graph_timeline.add_argument("--case", dest="case_id", help="Scope to a case and its members.")
+    graph_timeline.add_argument("--kind", help="Filter by evidence kind (e.g. username_probe).")
+    graph_timeline.add_argument(
+        "--since", help="Only evidence observed at/after this ISO timestamp."
+    )
+    graph_timeline.add_argument(
+        "--until", help="Only evidence observed at/before this ISO timestamp."
+    )
+    graph_timeline.add_argument("--limit", type=int, default=50, help="Max rows (1-1000).")
+    graph_timeline.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_enrich = graph_sub.add_parser(
         "enrich", help="Enrich a domain with DNS (DoH), RDAP, and WHOIS records into the graph."
     )
@@ -1760,6 +1777,58 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             f"{result['edges_moved']} edge(s) moved, {result['edges_dropped']} dropped, "
             f"{result['evidence_moved']} evidence item(s) moved."
         )
+        return 0
+
+    if args.graph_command == "timeline":
+        subject_id = None
+        username = getattr(args, "username", None)
+        if username:
+            subject = app.graph.find_entity(username)
+            if subject is None:
+                raise ValidationError(f"Graph entity not found: {username}")
+            subject_id = subject.id
+        case_id = getattr(args, "case_id", None)
+        if case_id and app.graph.get_case(case_id) is None:
+            raise ValidationError(f"Graph case not found: {case_id}")
+        result = app.graph.timeline(
+            subject_id=subject_id,
+            case_id=case_id,
+            kind=getattr(args, "kind", None),
+            since=getattr(args, "since", None),
+            until=getattr(args, "until", None),
+            limit=max(1, int(getattr(args, "limit", 50) or 50)),
+        )
+        result["username"] = username
+        if getattr(args, "json", False):
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        items = result["items"]
+        if not items:
+            render_notice(console, "No evidence timeline entries found.")
+            return 0
+        table = Table(
+            title=f"Evidence timeline ({result['returned']} of {result['total']})",
+            show_lines=False,
+        )
+        table.add_column("When", style="dim")
+        table.add_column("Subject")
+        table.add_column("Kind")
+        table.add_column("Summary")
+        table.add_column("Source", style="dim")
+        for item in items:
+            subject_label = item.get("subject_label") or item.get("subject_id") or ""
+            subject_type = item.get("subject_type") or ""
+            subject_text = (
+                f"{subject_label} ({subject_type})" if subject_type else str(subject_label)
+            )
+            table.add_row(
+                str(item.get("observed_at", ""))[:19].replace("T", " "),
+                subject_text,
+                str(item.get("kind", "")),
+                str(item.get("summary", "")),
+                str(item.get("source", "")),
+            )
+        console.print(table)
         return 0
 
     if args.graph_command == "enrich":

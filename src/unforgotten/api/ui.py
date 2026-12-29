@@ -196,6 +196,23 @@ GRAPH_UI_HTML = r"""<!doctype html>
       <div id="pathResult" style="overflow:auto; margin-top:8px;"></div>
     </section>
 
+    <section class="panel" style="grid-column:1 / -1;">
+      <div class="toolbar" style="margin-bottom:8px;">
+        <strong style="flex:0 0 auto">Evidence timeline</strong>
+        <input id="timelineUser" placeholder="username filter (optional)" />
+        <input id="timelineCase" placeholder="case id filter (optional)" />
+        <input id="timelineKind" placeholder="kind filter (e.g. username_probe)" />
+        <button id="timelineBtn" type="button">Load timeline</button>
+      </div>
+      <div id="timelineMeta" class="muted"></div>
+      <div style="overflow:auto; max-height:300px; margin-top:8px;">
+        <table>
+          <thead><tr><th>when</th><th>subject</th><th>kind</th><th>summary</th><th>source</th></tr></thead>
+          <tbody id="timelineBody"><tr><td colspan="5" class="muted">Load a subgraph or press Load timeline.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel two" style="grid-column:1 / -1;">
       <div>
         <strong>Nodes</strong>
@@ -870,6 +887,48 @@ function renderPath(data){
   });
 }
 
+async function loadTimeline(){
+  $('timelineMeta').textContent = '';
+  try {
+    const p = new URLSearchParams();
+    const user = ($('timelineUser').value || '').trim();
+    const caseId = ($('timelineCase').value || '').trim();
+    const kind = ($('timelineKind').value || '').trim();
+    if (user) p.set('username', user);
+    if (caseId) p.set('case', caseId);
+    if (kind) p.set('kind', kind);
+    p.set('limit', '100');
+    const data = await api('/api/timeline?' + p.toString());
+    renderTimeline(data);
+  } catch (e) {
+    $('timelineMeta').textContent = String(e.message || e);
+    $('timelineBody').innerHTML = '';
+  }
+}
+
+function renderTimeline(data){
+  const items = data.items || [];
+  const kinds = Object.entries(data.kinds || {}).map(([k,v]) => `${k}:${v}`).join(', ');
+  const scope = [
+    data.username ? `username=${data.username}` : '',
+    data.case_id ? `case=${data.case_id}` : '',
+    data.kind ? `kind=${data.kind}` : '',
+  ].filter(Boolean).join(' ');
+  $('timelineMeta').textContent = `${items.length} of ${data.total ?? items.length} evidence item(s)`
+    + (scope ? ` [${scope}]` : '') + (kinds ? ` - ${kinds}` : '');
+  $('timelineBody').innerHTML = items.map(e => `
+    <tr>
+      <td class="muted" style="white-space:nowrap">${esc((e.observed_at||'').slice(0,19).replace('T',' '))}</td>
+      <td>${e.subject_id ? `<button type="button" data-tl-subject="${esc(e.subject_id)}" style="margin:0;padding:3px 6px;width:auto">${esc(e.subject_label || e.subject_id)}</button>` : ''} <span class="muted">${esc(e.subject_type || '')}</span></td>
+      <td><span class="pill">${esc(e.kind || '')}</span></td>
+      <td>${esc(e.summary || '')}</td>
+      <td class="muted">${esc(e.source || '')}</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">No timeline entries.</td></tr>';
+  $('timelineBody').querySelectorAll('button[data-tl-subject]').forEach(btn => {
+    btn.addEventListener('click', () => focusOrOpenNode(btn.getAttribute('data-tl-subject') || ''));
+  });
+}
+
 function renderEvidence(){
   const all = state.data.evidence || [];
   const selected = state.selected;
@@ -1028,6 +1087,10 @@ async function loadSubgraph(){
     p.set('limit', limit);
     const data = await api('/api/subgraph?' + p.toString());
     renderGraph(data);
+    if (username) { $('timelineUser').value = username; $('timelineCase').value = ''; }
+    else if (caseId) { $('timelineUser').value = ''; $('timelineCase').value = caseId; }
+    else { $('timelineUser').value = ''; $('timelineCase').value = ''; }
+    await loadTimeline();
     if (caseId) await renderMembers(caseId); else await renderMembers('');
   } catch (e) {
     $('err').textContent = String(e.message || e);
@@ -1097,6 +1160,10 @@ $('mergeDuplicate').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { 
 $('findPathBtn').addEventListener('click', findPath);
 $('pathFrom').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
 $('pathTo').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
+$('timelineBtn').addEventListener('click', loadTimeline);
+['timelineUser','timelineCase','timelineKind'].forEach(id => {
+  $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); loadTimeline(); } });
+});
 $('svg').addEventListener('pointerdown', onSvgPointerDown);
 $('svg').addEventListener('wheel', (ev)=>{
   ev.preventDefault();
