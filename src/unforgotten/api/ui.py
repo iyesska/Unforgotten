@@ -327,6 +327,34 @@ GRAPH_UI_HTML = r"""<!doctype html>
         </table>
       </div>
     </section>
+
+    <section class="panel" style="grid-column:1 / -1;">
+      <div class="row" style="align-items:center; margin-bottom:8px;">
+        <strong style="flex:0 0 auto">Watchlist</strong>
+        <span id="watchMeta" class="muted" style="flex:1 1 auto"></span>
+        <button id="watchRefreshBtn" type="button" style="margin:0;width:auto">Refresh</button>
+      </div>
+      <div class="editrow" style="margin-top:0;">
+        <input id="watchUser" placeholder="username to watch" />
+        <input id="watchPlatforms" placeholder="platforms (optional, comma-separated)" />
+        <input id="watchHours" type="number" min="0.1" step="0.5" value="6" title="Interval in hours" style="max-width:110px;" />
+        <button id="watchAddBtn" type="button">Add / update watch</button>
+      </div>
+      <div id="watchError" class="err"></div>
+      <div style="overflow:auto; max-height:260px; margin-top:8px;">
+        <table>
+          <thead><tr><th>username</th><th>interval</th><th>found</th><th>last run</th><th>status</th><th></th></tr></thead>
+          <tbody id="watchBody"><tr><td colspan="6" class="muted">No watches loaded.</td></tr></tbody>
+        </table>
+      </div>
+      <strong style="display:block; margin-top:12px;">Recent watch runs</strong>
+      <div style="overflow:auto; max-height:220px; margin-top:6px;">
+        <table>
+          <thead><tr><th>when</th><th>username</th><th>found</th><th>changes</th><th>status</th></tr></thead>
+          <tbody id="watchHistoryBody"><tr><td colspan="5" class="muted">No watch runs recorded.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
 <script>
@@ -1472,6 +1500,90 @@ async function loadCorrelation(){
     </tr>`).join('') || '<tr><td colspan="7" class="muted">No correlated usernames yet.</td></tr>';
 }
 
+function fmtInterval(seconds){
+  const s = Number(seconds || 0);
+  if (s % 86400 === 0) return (s / 86400) + 'd';
+  if (s % 3600 === 0) return (s / 3600) + 'h';
+  if (s % 60 === 0) return (s / 60) + 'm';
+  return s + 's';
+}
+
+function watchStatus(w){
+  if (w.last_error) return 'error: ' + w.last_error;
+  if (!w.last_run_at) return 'pending';
+  const c = w.last_change;
+  if (!c) return 'baseline';
+  const a = (c.added || []).length, r = (c.removed || []).length, m = (c.changed || []).length;
+  if (!a && !r && !m) return 'clean';
+  return `+${a} -${r} ~${m}`;
+}
+
+async function loadWatches(){
+  const [watches, history] = await Promise.all([
+    api('/api/watchlist?limit=500'),
+    api('/api/watch-history?limit=25'),
+  ]);
+  const items = watches.items || [];
+  $('watchMeta').textContent = items.length + ' watch' + (items.length === 1 ? '' : 'es');
+  $('watchBody').innerHTML = items.map(w => `
+    <tr>
+      <td><strong>${esc(w.username)}</strong></td>
+      <td>${esc(fmtInterval(w.interval_seconds))}</td>
+      <td>${esc(w.last_found_count)}</td>
+      <td class="muted">${esc((w.last_run_at || '-').slice(0, 19).replace('T', ' '))}</td>
+      <td>${esc(watchStatus(w))}</td>
+      <td><button type="button" data-remove-watch="${esc(w.username)}" style="margin:0;width:auto;padding:3px 8px;">Remove</button></td>
+    </tr>`).join('') || '<tr><td colspan="6" class="muted">No watches configured. Add one above or with: unforgotten watch add &lt;username&gt;</td></tr>';
+  const runs = history.items || [];
+  $('watchHistoryBody').innerHTML = runs.map(r => {
+    let changes = '-';
+    let status = 'baseline';
+    if (r.error) { status = 'error: ' + r.error; }
+    else if (r.first_run) { status = 'baseline'; }
+    else {
+      changes = `+${r.added} -${r.removed} ~${r.changed}`;
+      status = r.has_changes ? 'changed' : 'clean';
+    }
+    return `
+      <tr>
+        <td class="muted">${esc((r.run_at || '-').slice(0, 19).replace('T', ' '))}</td>
+        <td>${esc(r.username)}</td>
+        <td>${esc(r.found)}</td>
+        <td>${esc(changes)}</td>
+        <td>${esc(status)}</td>
+      </tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">No watch runs recorded.</td></tr>';
+}
+
+async function addWatch(){
+  $('watchError').textContent = '';
+  const username = $('watchUser').value.trim();
+  if (!username) { $('watchError').textContent = 'Username is required.'; return; }
+  const hours = Number($('watchHours').value || '6');
+  if (!isFinite(hours) || hours <= 0) { $('watchError').textContent = 'Interval must be a positive number of hours.'; return; }
+  const body = { username, interval_seconds: Math.max(60, Math.round(hours * 3600)) };
+  const platforms = $('watchPlatforms').value.split(',').map(s => s.trim()).filter(Boolean);
+  if (platforms.length) body.platforms = platforms;
+  try {
+    await postJson('/api/watch/add', body);
+    $('watchUser').value = '';
+    $('watchPlatforms').value = '';
+    await loadWatches();
+  } catch (e) {
+    $('watchError').textContent = String(e.message || e);
+  }
+}
+
+async function removeWatch(username){
+  $('watchError').textContent = '';
+  try {
+    await postJson('/api/watch/remove', { username });
+    await loadWatches();
+  } catch (e) {
+    $('watchError').textContent = String(e.message || e);
+  }
+}
+
 async function loadSubgraph(){
   $('err').textContent = '';
   try {
@@ -1537,6 +1649,15 @@ $('cancelEvidenceBtn').addEventListener('click', closeEditEvidence);
   $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); saveEvidenceEdit(); } });
 });
 $('refreshStatsBtn').addEventListener('click', ()=>Promise.all([loadStats(), loadCases()]).catch(e=>$('err').textContent=String(e.message||e)));
+$('watchAddBtn').addEventListener('click', addWatch);
+['watchUser','watchPlatforms','watchHours'].forEach(id => {
+  $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); addWatch(); } });
+});
+$('watchRefreshBtn').addEventListener('click', ()=>loadWatches().catch(e=>$('watchError').textContent=String(e.message||e)));
+$('watchBody').addEventListener('click', (ev)=>{
+  const btn = ev.target.closest('[data-remove-watch]');
+  if (btn) removeWatch(btn.getAttribute('data-remove-watch'));
+});
 $('loadCaseBtn').addEventListener('click', ()=>{
   const id = $('caseSelect').value;
   $('caseId').value = id;
@@ -1611,7 +1732,7 @@ window.addEventListener('keydown', (ev)=>{
   else if (ev.key === '-') { ev.preventDefault(); zoomCenter(0.8); }
   else if (ev.key === '0') resetView();
 });
-Promise.all([loadStats(), loadCases(), loadCorrelation(), loadTransforms(), refreshSharedLayouts()])
+Promise.all([loadStats(), loadCases(), loadCorrelation(), loadTransforms(), refreshSharedLayouts(), loadWatches()])
   .then(()=>renderMembers(''))
   .catch(e=>$('err').textContent=String(e.message||e));
 </script>

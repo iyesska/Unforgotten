@@ -149,6 +149,20 @@ def test_graph_ui_interactive_controls_and_ids():
         "function exportSvg",
         "addEventListener('wheel'",
         "loadTransforms",
+        'id="watchUser"',
+        'id="watchPlatforms"',
+        'id="watchHours"',
+        'id="watchAddBtn"',
+        'id="watchRefreshBtn"',
+        'id="watchBody"',
+        'id="watchHistoryBody"',
+        'id="watchMeta"',
+        'id="watchError"',
+        "async function loadWatches",
+        "async function addWatch",
+        "async function removeWatch",
+        "function fmtInterval",
+        "function watchStatus",
     ):
         assert marker in GRAPH_UI_HTML
     used = set(re.findall(r"\$\('([A-Za-z0-9_-]+)'\)", GRAPH_UI_HTML))
