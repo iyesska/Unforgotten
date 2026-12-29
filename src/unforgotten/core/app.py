@@ -234,3 +234,46 @@ class UnforgottenApp:
         summary = summarize_investigation(investigation)
         self.last_investigation = investigation
         return investigation, summary
+
+    def audit_platforms(
+        self,
+        username: str,
+        *,
+        platforms: list[str] | None = None,
+        categories: list[str] | None = None,
+        include_nsfw: bool = False,
+        limit: int = 0,
+        timeout: float = 15.0,
+        concurrency: int = 32,
+        retries: int = 0,
+    ) -> list[ScanResult]:
+        """Probe selected providers with a nonexistent username.
+
+        A healthy catalog row returns ``not_found``. A ``found`` outcome for a
+        name that cannot exist flags a false-positive rule; ``error`` flags a
+        broken request. Results are intentionally not saved to history or cache.
+        """
+        options = ScanOptions.from_defaults(self.config.scan)
+        options.timeout = max(1.0, float(timeout))
+        options.concurrency = max(1, int(concurrency))
+        options.retries = max(0, int(retries))
+        options.include_nsfw = include_nsfw
+        options.use_cache = False
+        options.delay_ms = 0
+        options.jitter_ms = 0
+        options.stealth = False
+        options.human_pacing = False
+        options.host_concurrency = max(4, options.concurrency)
+        options.host_block_limit = 0
+        options.bypass_challenges = False
+        providers = select_providers(
+            self.registry,
+            platforms=platforms,
+            categories=categories,
+            include_nsfw=include_nsfw,
+            max_platforms=limit if limit and limit > 0 else None,
+        )
+        if not providers:
+            raise ValidationError("No platforms matched the selected filters.")
+        engine = SearchEngine(options=options)
+        return asyncio.run(engine.scan([username], providers))

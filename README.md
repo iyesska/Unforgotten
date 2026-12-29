@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **971** across 13 categories |
-| Tests | **1457** passing (`python -m pytest`) |
+| Tests | **1459** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -190,6 +190,7 @@ unforgotten platforms list --search graphql
 unforgotten platforms search discourse
 unforgotten platforms categories
 unforgotten platforms info github
+unforgotten platforms audit --category development --fail-on-found --json
 
 unforgotten scan alice --platform github --platform reddit
 unforgotten scan alice --category development
@@ -687,7 +688,10 @@ unforgotten platforms list
 unforgotten platforms categories
 unforgotten platforms search discourse
 unforgotten platforms info github
+unforgotten platforms audit --platform github --platform gitlab
 ```
+
+`platforms audit` probes every selected provider with a nonexistent username (`zzprobe9f3k2xq7` by default) without touching history or cache. A healthy row answers `not_found`; anything that comes back `found` is a false-positive rule to fix before the catalog ships.
 
 The catalog is hybrid: bespoke and API-backed providers live in `providers/catalog.py`, and the 762 data-driven expansion rows live in `providers/extra.py` as pipe-delimited records loaded into `TableProvider` (HTTP status semantics, optional browser User-Agent flag, optional not-found body markers, optional probe URL template). Adding a status-driven platform is one line; duplicate ids fail fast at registry build time.
 
@@ -735,7 +739,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1457 tests** (per-platform contract checks across 971 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, not-found redirect detection, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1459 tests** (per-platform contract checks across 971 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, not-found redirect detection, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

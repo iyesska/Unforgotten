@@ -278,6 +278,50 @@ def build_parser() -> argparse.ArgumentParser:
     platforms_info = platforms_sub.add_parser("info", help="Show details for one platform.")
     platforms_info.add_argument("name", help="Platform id or name.")
     platforms_sub.add_parser("categories", help="List available platform categories.")
+    platforms_audit = platforms_sub.add_parser(
+        "audit",
+        help="Probe platforms with a nonexistent username to catch false positives.",
+    )
+    platforms_audit.add_argument(
+        "--username",
+        default="zzprobe9f3k2xq7",
+        help="Nonexistent probe username (default: zzprobe9f3k2xq7).",
+    )
+    platforms_audit.add_argument(
+        "-p",
+        "--platform",
+        action="append",
+        default=[],
+        help="Limit audit to platform id/name. Repeatable.",
+    )
+    platforms_audit.add_argument(
+        "-c",
+        "--category",
+        action="append",
+        default=[],
+        help="Limit audit to category. Repeatable.",
+    )
+    platforms_audit.add_argument(
+        "--limit", type=int, default=0, help="Audit only the first N selected platforms (0 = all)."
+    )
+    platforms_audit.add_argument(
+        "--timeout", type=float, default=15.0, help="Request timeout in seconds."
+    )
+    platforms_audit.add_argument(
+        "--concurrency", type=int, default=32, help="Max in-flight requests (default 32)."
+    )
+    platforms_audit.add_argument("--retries", type=int, default=0, help="Retry count.")
+    platforms_audit.add_argument(
+        "--include-nsfw", action="store_true", help="Include NSFW platforms."
+    )
+    platforms_audit.add_argument(
+        "--json", action="store_true", dest="json_output", help="Print full results as JSON."
+    )
+    platforms_audit.add_argument(
+        "--fail-on-found",
+        action="store_true",
+        help="Exit with code 3 when any platform reports found for the probe name.",
+    )
 
     history = sub.add_parser("history", help="Show investigation history.")
     history_sub = history.add_subparsers(dest="history_command")
@@ -1224,6 +1268,75 @@ def _handle_platforms(args: argparse.Namespace, app: UnforgottenApp, console) ->
         console.print(f"Profile:  {match.profile_url_template}")
         if match.notes:
             console.print(f"Notes:    {match.notes}")
+        return 0
+    if args.platforms_command == "audit":
+        from collections import Counter
+
+        from unforgotten.core.models import MatchStatus
+
+        results = app.audit_platforms(
+            args.username,
+            platforms=args.platform or None,
+            categories=args.category or None,
+            include_nsfw=bool(args.include_nsfw) or app.config.scan.include_nsfw,
+            limit=args.limit,
+            timeout=args.timeout,
+            concurrency=args.concurrency,
+            retries=args.retries,
+        )
+        statuses = ("found", "error", "unknown", "not_found")
+        counts = Counter(result.status.value for result in results)
+        ordered = sorted(
+            results,
+            key=lambda result: (
+                result.status != MatchStatus.FOUND,
+                result.status != MatchStatus.ERROR,
+                result.provider_id,
+            ),
+        )
+        if args.json_output:
+            import json
+
+            payload = {
+                "username": args.username,
+                "total": len(results),
+                "counts": {status: counts.get(status, 0) for status in statuses},
+                "results": [
+                    {
+                        "id": result.provider_id,
+                        "name": result.provider_name,
+                        "category": result.category,
+                        "status": result.status.value,
+                        "http_status": result.http_status,
+                        "reason": result.reason,
+                        "profile_url": result.profile_url,
+                        "final_url": result.final_url,
+                        "evidence": result.evidence,
+                        "elapsed_ms": result.elapsed_ms,
+                        "error": result.error,
+                    }
+                    for result in ordered
+                ],
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            console.print(
+                f"Audited {len(results)} platforms with nonexistent username '{args.username}'."
+            )
+            for status in statuses:
+                console.print(f"  {status}: {counts.get(status, 0)}")
+            flagged = [
+                result
+                for result in ordered
+                if result.status in (MatchStatus.FOUND, MatchStatus.ERROR)
+            ]
+            for result in flagged:
+                console.print(
+                    f"  ! {result.provider_id}: {result.status.value} "
+                    f"(HTTP {result.http_status}) {result.reason}"
+                )
+        if args.fail_on_found and counts.get("found", 0) > 0:
+            return 3
         return 0
     raise ValidationError("Unknown platforms command.")
 

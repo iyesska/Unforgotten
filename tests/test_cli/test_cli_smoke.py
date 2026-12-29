@@ -119,6 +119,93 @@ def test_cli_platforms_list_search(capsys):
     assert "anilist" in out.lower()
 
 
+def _fake_audit_results():
+    from unforgotten.core.models import (
+        Confidence,
+        MatchStatus,
+        QueryMethod,
+        ScanResult,
+    )
+
+    return [
+        ScanResult(
+            username="zzprobe9f3k2xq7",
+            provider_id="github",
+            provider_name="GitHub",
+            category="development",
+            site_url="https://github.com",
+            profile_url="https://github.com/zzprobe9f3k2xq7",
+            status=MatchStatus.NOT_FOUND,
+            confidence=Confidence.HIGH,
+            reason="HTTP 404 response.",
+            evidence="",
+            method=QueryMethod.JSON_MARKERS,
+            http_status=404,
+            elapsed_ms=12,
+        ),
+        ScanResult(
+            username="zzprobe9f3k2xq7",
+            provider_id="soft404",
+            provider_name="Soft 404",
+            category="social",
+            site_url="https://soft404.test",
+            profile_url="https://soft404.test/zzprobe9f3k2xq7",
+            status=MatchStatus.FOUND,
+            confidence=Confidence.HIGH,
+            reason="HTTP 200 response.",
+            evidence="",
+            method=QueryMethod.STATUS_CODE,
+            http_status=200,
+            elapsed_ms=20,
+        ),
+    ]
+
+
+def test_cli_platforms_audit_reports_and_fails_on_found(monkeypatch, capsys):
+    from unforgotten.core.app import UnforgottenApp
+
+    captured = {}
+
+    def fake_audit(self, username, **kwargs):
+        captured["username"] = username
+        captured.update(kwargs)
+        return _fake_audit_results()
+
+    monkeypatch.setattr(UnforgottenApp, "audit_platforms", fake_audit)
+    code = main(
+        [
+            "--no-color",
+            "platforms",
+            "audit",
+            "--platform",
+            "soft404",
+            "--fail-on-found",
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 3
+    assert "Audited 2 platforms" in out
+    assert "not_found: 1" in out
+    assert "found: 1" in out
+    assert "! soft404: found" in out
+    assert captured["username"] == "zzprobe9f3k2xq7"
+    assert captured["platforms"] == ["soft404"]
+
+    code = main(["--no-color", "platforms", "audit", "--json"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert '"total": 2' in out
+    assert '"found": 1' in out
+    assert '"soft404"' in out
+
+
+def test_cli_platforms_audit_requires_known_platform(capsys):
+    code = main(["--no-color", "platforms", "audit", "--platform", "no-such-platform-xyz"])
+    out = capsys.readouterr().out
+    assert code == 2
+    assert "No platforms matched" in out
+
+
 def test_cli_platforms_search_no_match(capsys):
     code = main(["--no-color", "platforms", "search", "no-such-platform-xyz"])
     out = capsys.readouterr().out
