@@ -44,11 +44,14 @@ def normalize_case_pack_formats(formats: str | list[str] | tuple[str, ...] | Non
     return chosen
 
 
+def _case_slug(case: Any) -> str:
+    label = str(getattr(case, "label", "") or getattr(case, "value", "") or "case")
+    return re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:48] or "case"
+
+
 def case_pack_filename(case: Any) -> str:
     """Return a safe download filename for a case entity."""
-    label = str(getattr(case, "label", "") or getattr(case, "value", "") or "case")
-    slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:48] or "case"
-    return f"{slug}-case-pack.zip"
+    return f"{_case_slug(case)}-case-pack.zip"
 
 
 def _collect_case_data(
@@ -423,3 +426,77 @@ def write_case_pack(
     except OSError as exc:
         raise ExportError(f"Could not write case pack '{path}': {exc}") from exc
     return path, manifest
+
+
+def _validate_keep(keep: int) -> int:
+    if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
+        raise ValidationError("keep must be a positive integer")
+    return keep
+
+
+def _rotated_pack_key(path: Path, slug: str) -> tuple[int, int, str] | None:
+    match = re.match(rf"^{re.escape(slug)}-(\d+)(?:-(\d+))?\.zip$", path.name)
+    if match is None:
+        return None
+    return int(match.group(1)), int(match.group(2) or 0), path.name
+
+
+def prune_case_packs(directory: str | Path, slug: str, keep: int) -> list[Path]:
+    """Delete oldest rotated case packs for a slug, keeping the newest ``keep`` files."""
+    bounded = _validate_keep(keep)
+    folder = Path(directory)
+    if not folder.is_dir():
+        return []
+    matched: list[tuple[tuple[int, int, str], Path]] = []
+    for path in folder.iterdir():
+        if not path.is_file():
+            continue
+        key = _rotated_pack_key(path, slug)
+        if key is not None:
+            matched.append((key, path))
+    matched.sort(key=lambda item: item[0])
+    stale = matched[:-bounded] if len(matched) > bounded else []
+    deleted: list[Path] = []
+    for _, path in stale:
+        try:
+            path.unlink()
+        except OSError as exc:
+            raise ExportError(f"Could not prune old case pack '{path}': {exc}") from exc
+        deleted.append(path)
+    return deleted
+
+
+def write_rotated_case_pack(
+    store: GraphStore,
+    case_id: str,
+    *,
+    directory: str | Path,
+    keep: int = 10,
+    formats: str | list[str] | tuple[str, ...] | None = None,
+    depth: int = 4,
+    limit: int = 5000,
+) -> tuple[Path, dict[str, Any], list[Path]]:
+    """Write a timestamped case pack and prune older versions for the same case.
+
+    Returns ``(path, manifest, pruned_paths)``. Only files matching
+    ``<case-slug>-<digits>[-<counter>].zip`` are eligible for pruning, so unrelated
+    files in the directory are never touched.
+    """
+    bounded = _validate_keep(keep)
+    case = store.get_case(case_id)
+    if case is None:
+        raise KeyError(case_id)
+    folder = Path(directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    slug = _case_slug(case)
+    stamp = re.sub(r"\D", "", utc_now_iso())[:20] or "0" * 14
+    candidate = folder / f"{slug}-{stamp}.zip"
+    counter = 1
+    while candidate.exists():
+        candidate = folder / f"{slug}-{stamp}-{counter}.zip"
+        counter += 1
+    path, manifest = write_case_pack(
+        store, case_id, output=candidate, formats=formats, depth=depth, limit=limit
+    )
+    pruned = prune_case_packs(folder, slug, bounded)
+    return path, manifest, pruned

@@ -595,7 +595,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Build a shareable case zip (case.html/md, case.json, graph, manifest).",
     )
     graph_case_pack.add_argument("case", help="Case id, label, or value.")
-    graph_case_pack.add_argument("--output", required=True, help="Output .zip path.")
+    pack_target = graph_case_pack.add_mutually_exclusive_group(required=True)
+    pack_target.add_argument("--output", help="Output .zip path.")
+    pack_target.add_argument(
+        "--output-dir",
+        help="Directory for timestamped case packs; older packs for the same case are pruned.",
+    )
+    graph_case_pack.add_argument(
+        "--keep",
+        type=int,
+        default=10,
+        help="With --output-dir: number of newest packs to keep per case (default 10).",
+    )
     graph_case_pack.add_argument(
         "--formats",
         default="html,md",
@@ -745,6 +756,16 @@ def build_parser() -> argparse.ArgumentParser:
     watch_run.add_argument(
         "--case-pack",
         help="With --case: write a case pack zip after changes were recorded.",
+    )
+    watch_run.add_argument(
+        "--case-pack-dir",
+        help="With --case: write a timestamped case pack into this directory and prune old ones.",
+    )
+    watch_run.add_argument(
+        "--case-pack-keep",
+        type=int,
+        default=10,
+        help="With --case-pack-dir: number of newest packs to keep per case (default 10).",
     )
     watch_run.add_argument(
         "--case-pack-formats",
@@ -2130,7 +2151,7 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         return 0
 
     if args.graph_command == "case-pack":
-        from unforgotten.export.case_pack import write_case_pack
+        from unforgotten.export.case_pack import write_case_pack, write_rotated_case_pack
 
         target = args.case
         case = app.graph.get_case(target)
@@ -2140,19 +2161,35 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 case = found
         if case is None:
             raise ValidationError(f"Graph case not found: {target}")
-        try:
-            out, manifest = write_case_pack(
+        pruned: list = []
+        if getattr(args, "output_dir", None):
+            out, manifest, pruned = write_rotated_case_pack(
                 app.graph,
                 case.id,
-                output=args.output,
+                directory=args.output_dir,
+                keep=getattr(args, "keep", 10),
                 formats=getattr(args, "formats", "html,md"),
                 depth=getattr(args, "depth", 4),
                 limit=getattr(args, "limit", 5000),
             )
-        except ValueError as exc:
-            raise ValidationError(str(exc)) from exc
+        else:
+            try:
+                out, manifest = write_case_pack(
+                    app.graph,
+                    case.id,
+                    output=args.output,
+                    formats=getattr(args, "formats", "html,md"),
+                    depth=getattr(args, "depth", 4),
+                    limit=getattr(args, "limit", 5000),
+                )
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
         if getattr(args, "json", False):
-            print(json.dumps({"path": str(out), **manifest}, ensure_ascii=False, indent=2))
+            payload = {"path": str(out), **manifest}
+            if getattr(args, "output_dir", None):
+                payload["keep"] = getattr(args, "keep", 10)
+                payload["pruned"] = [str(path) for path in pruned]
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
         console.print(
             f"Case pack created: {out} "
@@ -2160,6 +2197,11 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             f"{manifest['evidence_count']} evidence item(s), "
             f"{len(manifest['files'])} file(s) + manifest)"
         )
+        if pruned:
+            render_notice(
+                console,
+                f"Pruned {len(pruned)} old case pack(s) for {manifest['case_label']}.",
+            )
         return 0
 
     if args.graph_command == "enrich":
@@ -2638,12 +2680,18 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
 
     if cmd == "run":
         watch_case = None
-        if getattr(args, "case", None) or getattr(args, "case_pack", None):
+        if (
+            getattr(args, "case", None)
+            or getattr(args, "case_pack", None)
+            or getattr(args, "case_pack_dir", None)
+        ):
             from unforgotten.core.graph import EntityType
 
+            if getattr(args, "case_pack", None) and getattr(args, "case_pack_dir", None):
+                raise ValidationError("--case-pack and --case-pack-dir are mutually exclusive")
             target = getattr(args, "case", None)
             if not target:
-                raise ValidationError("--case-pack requires --case")
+                raise ValidationError("--case-pack/--case-pack-dir requires --case")
             watch_case = app.graph.get_case(target)
             if watch_case is None:
                 found = app.graph.find_entity(target)
@@ -2674,23 +2722,42 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         results = run_watches(app, watches, no_cache=bool(args.no_cache))
         case_summary = None
         pack_summary = None
+        wants_pack = bool(getattr(args, "case_pack", None) or getattr(args, "case_pack_dir", None))
         if watch_case is not None:
             from unforgotten.core.watchlist import record_watch_results
 
             case_summary = record_watch_results(app.graph, watch_case.id, results)
-            if getattr(args, "case_pack", None) and case_summary["evidence_added"] > 0:
-                from unforgotten.export.case_pack import write_case_pack
+            if wants_pack and case_summary["evidence_added"] > 0:
+                from unforgotten.export.case_pack import (
+                    write_case_pack,
+                    write_rotated_case_pack,
+                )
 
-                try:
-                    out, manifest = write_case_pack(
+                if getattr(args, "case_pack_dir", None):
+                    out, manifest, pruned = write_rotated_case_pack(
                         app.graph,
                         watch_case.id,
-                        output=args.case_pack,
+                        directory=args.case_pack_dir,
+                        keep=getattr(args, "case_pack_keep", 10),
                         formats=getattr(args, "case_pack_formats", "html,md"),
                     )
-                except ValueError as exc:
-                    raise ValidationError(str(exc)) from exc
-                pack_summary = {"path": str(out), **manifest}
+                    pack_summary = {
+                        "path": str(out),
+                        **manifest,
+                        "keep": getattr(args, "case_pack_keep", 10),
+                        "pruned": [str(path) for path in pruned],
+                    }
+                else:
+                    try:
+                        out, manifest = write_case_pack(
+                            app.graph,
+                            watch_case.id,
+                            output=args.case_pack,
+                            formats=getattr(args, "case_pack_formats", "html,md"),
+                        )
+                    except ValueError as exc:
+                        raise ValidationError(str(exc)) from exc
+                    pack_summary = {"path": str(out), **manifest}
         if getattr(args, "json", False):
             if watch_case is not None:
                 print(
@@ -2712,9 +2779,14 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                     f"{case_summary['case_label']} ({case_summary['case_id']}); "
                     f"{len(case_summary['usernames'])} username(s) linked.",
                 )
-            if getattr(args, "case_pack", None):
+            if wants_pack:
                 if pack_summary is not None:
                     render_notice(console, f"Case pack created: {pack_summary['path']}")
+                    if pack_summary.get("pruned"):
+                        render_notice(
+                            console,
+                            f"Pruned {len(pack_summary['pruned'])} old case pack(s).",
+                        )
                 elif case_summary is not None:
                     render_notice(console, "No watch changes detected; case pack not written.")
         errors = [r for r in results if r.get("error")]

@@ -183,12 +183,127 @@ def test_cli_watch_run_records_changes_in_case_and_writes_pack(monkeypatch, tmp_
     assert not (tmp_path / "quiet.zip").exists()
 
 
+def test_cli_watch_run_case_pack_dir_rotates_and_prunes(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("COLUMNS", "240")
+    graph, _cache = _setup(monkeypatch, tmp_path)
+    graph.create_case("Rotate Case")
+    folder = tmp_path / "packs"
+    scans = [
+        _investigation("inv-0", "alice", [_result("alice", "github")]),
+        _investigation(
+            "inv-1",
+            "alice",
+            [_result("alice", "github"), _result("alice", "gitlab")],
+        ),
+        _investigation(
+            "inv-2",
+            "alice",
+            [
+                _result("alice", "github", confidence=Confidence.MEDIUM),
+                _result("alice", "gitlab"),
+            ],
+        ),
+        _investigation(
+            "inv-3",
+            "alice",
+            [
+                _result("alice", "github"),
+                _result("alice", "gitlab"),
+                _result("alice", "reddit", category="social"),
+            ],
+        ),
+        _investigation(
+            "inv-4",
+            "alice",
+            [
+                _result("alice", "github"),
+                _result("alice", "gitlab"),
+                _result("alice", "reddit", category="social"),
+                _result("alice", "codeberg"),
+            ],
+        ),
+    ]
+
+    def fake_scan(self, usernames, **kwargs):
+        return scans.pop(0), {}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    assert main(["--no-color", "watch", "add", "alice", "-p", "github", "--every", "1h"]) == 0
+    capsys.readouterr()
+
+    base_args = [
+        "--no-color",
+        "watch",
+        "run",
+        "alice",
+        "--case",
+        "Rotate Case",
+        "--case-pack-dir",
+        str(folder),
+        "--case-pack-keep",
+        "2",
+    ]
+    code = main(base_args)
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "No watch changes detected; case pack not written." in out
+    assert not folder.exists()
+
+    written = []
+    pruned_runs = []
+    for _ in range(3):
+        code = main([*base_args, "--json"])
+        assert code == 0
+        payload = json.loads(capsys.readouterr().out)
+        pack = payload["case_pack"]
+        assert pack["keep"] == 2
+        written.append(pack["path"])
+        pruned_runs.append(pack["pruned"])
+    assert [len(item) for item in pruned_runs] == [0, 0, 1]
+    assert pruned_runs[2] == [written[0]]
+    assert len(set(written)) == 3
+    assert not (tmp_path / written[0]).exists()
+    remaining = sorted(p.name for p in folder.iterdir())
+    assert len(remaining) == 2
+    assert all(name.startswith("rotate-case-") and name.endswith(".zip") for name in remaining)
+
+    code = main(base_args)
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Case pack created:" in out
+    assert "Pruned 1 old case pack(s)." in out
+    assert len(list(folder.iterdir())) == 2
+
+
 def test_cli_watch_run_case_flag_validation(monkeypatch, tmp_path, capsys):
     _setup(monkeypatch, tmp_path)
 
     code = main(["--no-color", "watch", "run", "alice", "--case-pack", "out.zip"])
     assert code == 2
-    assert "--case-pack requires --case" in capsys.readouterr().out
+    assert "--case-pack/--case-pack-dir requires --case" in capsys.readouterr().out
+
+    code = main(["--no-color", "watch", "run", "alice", "--case-pack-dir", "outdir"])
+    assert code == 2
+    assert "--case-pack/--case-pack-dir requires --case" in capsys.readouterr().out
+
+    graph, _cache = _setup(monkeypatch, tmp_path / "both")
+    graph.create_case("Both Case")
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "run",
+            "alice",
+            "--case",
+            "Both Case",
+            "--case-pack",
+            "out.zip",
+            "--case-pack-dir",
+            "outdir",
+        ]
+    )
+    assert code == 2
+    assert "--case-pack and --case-pack-dir are mutually exclusive" in capsys.readouterr().out
 
     code = main(["--no-color", "watch", "run", "alice", "--case", "Missing Case"])
     assert code == 2

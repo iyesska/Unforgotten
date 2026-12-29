@@ -97,6 +97,78 @@ def test_graph_case_pack_cli_json_and_text(monkeypatch, tmp_path, capsys):
         assert "case.html" not in names
 
 
+def test_graph_case_pack_cli_output_dir_retention(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("COLUMNS", "240")
+    graph, case, alice, domain = _setup(monkeypatch, tmp_path)
+    folder = tmp_path / "retained"
+
+    paths = []
+    for index in range(3):
+        code = main(
+            [
+                "--no-color",
+                "graph",
+                "case-pack",
+                case.id,
+                "--output-dir",
+                str(folder),
+                "--keep",
+                "2",
+                "--json",
+            ]
+        )
+        assert code == 0
+        payload = json.loads(capsys.readouterr().out)
+        paths.append(payload["path"])
+        assert payload["keep"] == 2
+        assert [entry["path"] for entry in payload["files"]] == sorted(
+            entry["path"] for entry in payload["files"]
+        )
+        if index == 0:
+            assert payload["pruned"] == []
+        elif index == 1:
+            assert payload["pruned"] == []
+        else:
+            assert payload["pruned"] == [paths[0]]
+
+    remaining = sorted(p.name for p in folder.iterdir())
+    assert len(remaining) == 2
+    assert all(name.endswith(".zip") and name.startswith("case-pack-") for name in remaining)
+
+    code = main(
+        [
+            "--no-color",
+            "graph",
+            "case-pack",
+            case.id,
+            "--output-dir",
+            str(folder),
+            "--keep",
+            "2",
+        ]
+    )
+    assert code == 0
+    text = capsys.readouterr().out
+    assert "Case pack created:" in text
+    assert "Pruned 1 old case pack(s) for Case Pack." in text
+    assert len(list(folder.iterdir())) == 2
+
+    code = main(
+        [
+            "--no-color",
+            "graph",
+            "case-pack",
+            case.id,
+            "--output-dir",
+            str(folder),
+            "--keep",
+            "0",
+        ]
+    )
+    assert code == 2
+    assert "keep must be a positive integer" in capsys.readouterr().out
+
+
 def test_graph_case_pack_cli_errors(monkeypatch, tmp_path, capsys):
     graph, case, alice, domain = _setup(monkeypatch, tmp_path)
     out = tmp_path / "bad.zip"
