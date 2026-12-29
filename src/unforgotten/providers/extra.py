@@ -35,7 +35,6 @@ eolymp|E-olymp|development|https://www.e-olymp.com|https://www.e-olymp.com/en/us
 frontendmentor|Frontend Mentor|development|https://www.frontendmentor.io|https://www.frontendmentor.io/profile/{username}|b
 scrimba|Scrimba|development|https://scrimba.com|https://scrimba.com/@{username}|b
 hexpm|Hex.pm|development|https://hex.pm|https://hex.pm/users/{username}|b
-pubdev|Pub.dev|development|https://pub.dev|https://pub.dev/publishers/{username}/packages|b
 hackage|Hackage|development|https://hackage.haskell.org|https://hackage.haskell.org/user/{username}|b
 metacpan|MetaCPAN|development|https://metacpan.org|https://metacpan.org/author/{username}|b
 anaconda|Anaconda|development|https://anaconda.org|https://anaconda.org/{username}|b!http failure response for
@@ -596,7 +595,6 @@ tieba|Baidu Tieba|social|https://tieba.baidu.com|https://tieba.baidu.com/home/ma
 hey|Hey (Lens)|social|https://hey.xyz|https://hey.xyz/u/{username}|b
 tenor|Tenor|creative|https://tenor.com|https://tenor.com/users/{username}|b
 pond5|Pond5|creative|https://www.pond5.com|https://www.pond5.com/artist/{username}|b
-123rf|123RF|creative|https://www.123rf.com|https://www.123rf.com/profile_{username}|b
 zenfolio|Zenfolio|creative|https://www.zenfolio.com|https://{username}.zenfolio.com|b
 shikimori|Shikimori|video|https://shikimori.one|https://shikimori.one/{username}|b
 goodgame|GoodGame|video|https://goodgame.ru|https://goodgame.ru/channel/{username}/|b

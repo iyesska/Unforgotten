@@ -181,6 +181,84 @@ class _GitLabInstanceProvider(JsonProvider):
         return self.not_found(reason="GitLab API returned no matching user.")
 
 
+class PubDevProvider(JsonProvider):
+    """Pub.dev publisher lookup via the public publisher API."""
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="pubdev",
+            name="Pub.dev",
+            category="development",
+            site_url="https://pub.dev",
+            profile_url_template="https://pub.dev/publishers/{username}/packages",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the public publisher API; publisher ids must be domain names.",
+        )
+
+    def build_request(self, username: str):
+        from urllib.parse import quote
+
+        safe = quote(self.normalize_username(username), safe="._-")
+        req = super().build_request(username)
+        headers = dict(req.headers)
+        headers["Accept"] = "application/json"
+        return req.__class__(
+            url=f"https://pub.dev/api/publishers/{safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 400:
+            return self.not_found(reason="Publisher id is not a valid domain name.")
+        if status_code == 404:
+            return self.not_found(reason="Pub.dev API returned 404.")
+        if status_code != 200:
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        if not isinstance(data, dict) or not data:
+            return self.unknown(
+                profile_url=profile_url, reason="Unexpected Pub.dev API response format."
+            )
+        return self.found(
+            profile_url=profile_url,
+            reason="Pub.dev API returned publisher metadata.",
+            evidence=f"publisher={self.normalize_username(username)}",
+        )
+
+
+class OneTwoThreeRFProvider(StatusCodeProvider):
+    """123RF contributor profiles; missing contributors bounce to the homepage."""
+
+    not_found_statuses = (302, 404)
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="123rf",
+            name="123RF",
+            category="creative",
+            site_url="https://www.123rf.com",
+            profile_url_template="https://www.123rf.com/profile_{username}",
+            method=QueryMethod.STATUS_CODE,
+            notes="Missing contributor profiles redirect to the homepage.",
+        )
+
+    def build_request(self, username: str):
+        request = super().build_request(username)
+        headers = dict(request.headers)
+        headers["User-Agent"] = _BROWSER_USER_AGENT
+        return request.__class__(
+            url=request.url,
+            method="GET",
+            headers=headers,
+            allow_redirects=False,
+        )
+
+
 class GitLabProvider(_GitLabInstanceProvider):
     instance_id = "gitlab"
     instance_name = "GitLab"

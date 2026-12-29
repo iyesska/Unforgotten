@@ -27,8 +27,10 @@ from unforgotten.providers.catalog import (
     MisskeyIoProvider,
     MyAnimeListProvider,
     NoteProvider,
+    OneTwoThreeRFProvider,
     OpenAIDevCommunityProvider,
     PatreonProvider,
+    PubDevProvider,
     PythonDiscourseProvider,
     QiitaProvider,
     RoadmapShProvider,
@@ -799,6 +801,65 @@ def test_new_status_providers(provider_cls, profile_url):
     missing = provider.evaluate(username="alice", status_code=404, headers={}, body="", url="")
     assert missing.status == MatchStatus.NOT_FOUND
     ambiguous = provider.evaluate(username="alice", status_code=500, headers={}, body="", url="")
+    assert ambiguous.status == MatchStatus.UNKNOWN
+
+
+def test_123rf_provider_treats_homepage_redirect_as_missing():
+    provider = OneTwoThreeRFProvider()
+    request = provider.build_request("apoev")
+    assert request.url == "https://www.123rf.com/profile_apoev"
+    assert request.allow_redirects is False
+    assert provider.profile_url("apoev") == "https://www.123rf.com/profile_apoev"
+    redirected = provider.evaluate(
+        username="alice",
+        status_code=302,
+        headers={"location": "/"},
+        body="",
+        url="https://www.123rf.com/profile_alice",
+    )
+    assert redirected.status == MatchStatus.NOT_FOUND
+    found = provider.evaluate(
+        username="apoev",
+        status_code=200,
+        headers={},
+        body="<html><title>Apoev # Royalty Free Photos</title></html>",
+        url="https://www.123rf.com/profile_apoev",
+    )
+    assert found.status == MatchStatus.FOUND
+
+
+def test_pubdev_api_provider():
+    provider = PubDevProvider()
+    request = provider.build_request("google.dev")
+    assert request.url == "https://pub.dev/api/publishers/google.dev"
+    assert provider.profile_url("google.dev") == "https://pub.dev/publishers/google.dev/packages"
+    found = provider.evaluate_json(
+        username="google.dev",
+        status_code=200,
+        data={"description": "Google packages"},
+        profile_url="https://pub.dev/publishers/google.dev/packages",
+    )
+    assert found.status == MatchStatus.FOUND
+    missing = provider.evaluate_json(
+        username="example.com",
+        status_code=404,
+        data=None,
+        profile_url="https://pub.dev/publishers/example.com/packages",
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+    invalid = provider.evaluate_json(
+        username="alice",
+        status_code=400,
+        data=None,
+        profile_url="https://pub.dev/publishers/alice/packages",
+    )
+    assert invalid.status == MatchStatus.NOT_FOUND
+    ambiguous = provider.evaluate_json(
+        username="google.dev",
+        status_code=200,
+        data=[],
+        profile_url="https://pub.dev/publishers/google.dev/packages",
+    )
     assert ambiguous.status == MatchStatus.UNKNOWN
 
 
