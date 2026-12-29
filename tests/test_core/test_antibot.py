@@ -139,6 +139,8 @@ def test_not_found_redirect_detection():
         "https://site.test/alice", "https://site.test/page-not-found.html"
     )
     assert find_not_found_redirect_marker("https://site.test/alice", "https://site.test/not_found")
+    assert find_not_found_redirect_marker("https://site.test/alice", "https://site.test/ooops")
+    assert find_not_found_redirect_marker("https://site.test/alice", "https://site.test/oops/")
     assert (
         find_not_found_redirect_marker("https://site.test/alice", "https://other.test/404") is None
     )

@@ -668,7 +668,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 981
+    assert len(providers) == 986
     expected = {
         "aboutme",
         "anilist",

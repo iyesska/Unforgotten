@@ -14,12 +14,12 @@ def test_extra_rows_unique_and_merged_into_registry():
     rows = extra_rows()
     extra_ids = [row.split("|")[0] for row in rows]
     assert len(rows) == len(set(extra_ids))
-    assert len(rows) >= 748
+    assert len(rows) >= 753
 
     providers = builtin_providers()
     ids = [provider.metadata.id for provider in providers]
     assert len(ids) == len(set(ids))
-    assert len(providers) >= 981
+    assert len(providers) >= 986
 
     registry = ProviderRegistry(providers)
     categories = set(registry.categories())

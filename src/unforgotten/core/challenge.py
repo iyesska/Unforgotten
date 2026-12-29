@@ -210,7 +210,7 @@ def find_block_redirect_marker(request_url: str, final_url: str | None) -> str |
 
 _NOT_FOUND_REDIRECT_RE = re.compile(
     r"^/(?:[a-z]{2}(?:-[a-z]{2})?/)?"
-    r"(?:404|not[-_]?found|page[-_]?not[-_]?found)(?:\.(?:html?|php|aspx?))?$",
+    r"(?:404|not[-_]?found|page[-_]?not[-_]?found|ooops|oops)(?:\.(?:html?|php|aspx?))?$",
     re.IGNORECASE,
 )
 

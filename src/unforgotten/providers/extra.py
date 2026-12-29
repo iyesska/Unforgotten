@@ -814,6 +814,11 @@ git-private-coffee|Private.coffee Git|development|https://git.private.coffee|htt
 git-asonix|Asonix Git|development|https://git.asonix.dog|https://git.asonix.dog/{username}|b
 git-joinplu|JoinPlu Git|development|https://git.joinplu.me|https://git.joinplu.me/{username}|b
 git-cyberia|Cyberia Git|development|https://git.cyberia.club|https://git.cyberia.club/{username}|b
+fedia|Fedia.io|social|https://fedia.io|https://fedia.io/u/{username}|
+scoopit|Scoop.it|knowledge|https://www.scoop.it|https://www.scoop.it/u/{username}|b
+hearthis|HearThis.at|creative|https://hearthis.at|https://hearthis.at/{username}/|b
+audiomack|Audiomack|creative|https://audiomack.com|https://audiomack.com/{username}|b!NotFoundPage-title">Page Not Found
+pearltrees|PearlTrees|social|https://www.pearltrees.com|https://www.pearltrees.com/{username}|b
 """
 
 
