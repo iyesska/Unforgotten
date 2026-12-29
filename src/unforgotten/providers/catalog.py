@@ -4800,6 +4800,492 @@ class MisskeyRanranProvider(_MisskeyInstanceProvider):
     instance_host = "misskey.ranranhome.info"
 
 
+class Sukey45Provider(_MisskeyInstanceProvider):
+    instance_id = "45sukey"
+    instance_name = "45sukey"
+    instance_host = "45sukey.com"
+
+
+class AzkeyProvider(_MisskeyInstanceProvider):
+    instance_id = "azkey"
+    instance_name = "Azkey"
+    instance_host = "azkey.azuki.blue"
+
+
+class BlueArchitoughProvider(_MisskeyInstanceProvider):
+    instance_id = "bluearchitough"
+    instance_name = "Blue Architough"
+    instance_host = "bluearchitough.net"
+
+
+class BuichaSocialProvider(_MisskeyInstanceProvider):
+    instance_id = "buicha"
+    instance_name = "Buicha"
+    instance_host = "buicha.social"
+
+
+class ChunchunWorldProvider(_MisskeyInstanceProvider):
+    instance_id = "chunchun"
+    instance_name = "Chunchun World"
+    instance_host = "chunchun.world"
+
+
+class KgMisskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "kg-misskey"
+    instance_name = "KG Misskey"
+    instance_host = "d.kg-misskey.net"
+
+
+class DrdrClubProvider(_MisskeyInstanceProvider):
+    instance_id = "drdr"
+    instance_name = "DRDR Club"
+    instance_host = "drdr.club"
+
+
+class FreaksonlyProvider(_MisskeyInstanceProvider):
+    instance_id = "freaksonly"
+    instance_name = "Freaksonly"
+    instance_host = "freaksonly.space"
+
+
+class FreeskiProvider(_MisskeyInstanceProvider):
+    instance_id = "freeski"
+    instance_name = "Freeski"
+    instance_host = "freeski.msnis.net"
+
+
+class TsukimiClubProvider(_MisskeyInstanceProvider):
+    instance_id = "tsukimi"
+    instance_name = "Tsukimi Club"
+    instance_host = "gp.tsukimi.club"
+
+
+class HiyashiProvider(_MisskeyInstanceProvider):
+    instance_id = "hiyashi"
+    instance_name = "Hiyashi"
+    instance_host = "hiyashi.net"
+
+
+class HoniClubProvider(_MisskeyInstanceProvider):
+    instance_id = "honi"
+    instance_name = "Honi Club"
+    instance_host = "honi.club"
+
+
+class HoushindaiProvider(_MisskeyInstanceProvider):
+    instance_id = "houshindai"
+    instance_name = "Houshindai"
+    instance_host = "houshindai.net"
+
+
+class IkaskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "ikaskey"
+    instance_name = "Ikaskey"
+    instance_host = "ikaskey.bktsk.com"
+
+
+class JaktenProvider(_MisskeyInstanceProvider):
+    instance_id = "jakten"
+    instance_name = "Jakten"
+    instance_host = "jakten.mis.st"
+
+
+class KanikamadaisukiclubProvider(_MisskeyInstanceProvider):
+    instance_id = "kanikamadaisukiclub"
+    instance_name = "Kanikamadaisukiclub"
+    instance_host = "kanikamadaisukiclub.xsns.jp"
+
+
+class WovsProvider(_MisskeyInstanceProvider):
+    instance_id = "wovs"
+    instance_name = "WOVS Lab"
+    instance_host = "labo.wovs.tk"
+
+
+class LokyoskiProvider(_MisskeyInstanceProvider):
+    instance_id = "lokyoski"
+    instance_name = "Lokyoski"
+    instance_host = "lokyoski.casacamelia.xyz"
+
+
+class EskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "eskey"
+    instance_name = "Eskey"
+    instance_host = "m.eskey.click"
+
+
+class ItsukeyProvider(_MisskeyInstanceProvider):
+    instance_id = "itsukey"
+    instance_name = "Itsukey"
+    instance_host = "m.itsukey.jp"
+
+
+class MancProvider(_MisskeyInstanceProvider):
+    instance_id = "manc"
+    instance_name = "Manc"
+    instance_host = "manc.xsns.jp"
+
+
+class ManiakeyProvider(_MisskeyInstanceProvider):
+    instance_id = "maniakey"
+    instance_name = "Maniakey"
+    instance_host = "maniakey.com"
+
+
+class ManiakeyHomesProvider(_MisskeyInstanceProvider):
+    instance_id = "maniakey-homes"
+    instance_name = "Maniakey Homes"
+    instance_host = "maniakey.homes"
+
+
+class MattyaskiProvider(_MisskeyInstanceProvider):
+    instance_id = "mattyaski"
+    instance_name = "Mattyaski"
+    instance_host = "mattyaski.co"
+
+
+class MiAonoProvider(_MisskeyInstanceProvider):
+    instance_id = "mi-aono"
+    instance_name = "mi.aono.space"
+    instance_host = "mi.aono.space"
+
+
+class MiMashiroProvider(_MisskeyInstanceProvider):
+    instance_id = "mi-mashiro"
+    instance_name = "mi.mashiro.site"
+    instance_host = "mi.mashiro.site"
+
+
+class MiTaichanProvider(_MisskeyInstanceProvider):
+    instance_id = "mi-taichan"
+    instance_name = "mi.taichan.site"
+    instance_host = "mi.taichan.site"
+
+
+class Misskey04Provider(_MisskeyInstanceProvider):
+    instance_id = "misskey-04"
+    instance_name = "Misskey 04"
+    instance_host = "misskey.04.si"
+
+
+class Misskey7kaProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-7ka"
+    instance_name = "Misskey 7ka"
+    instance_host = "misskey.7ka.org"
+
+
+class MisskeyAssaultliProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-assaultli"
+    instance_name = "Misskey Assaultli"
+    instance_host = "misskey.assaultli.ly"
+
+
+class MisskeyCloudProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-cloud"
+    instance_name = "Misskey Cloud"
+    instance_host = "misskey.cloud"
+
+
+class MisskeyDogProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-dog"
+    instance_name = "Misskey Dog"
+    instance_host = "misskey.dog"
+
+
+class MisskeyDoujinProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-doujin"
+    instance_name = "Misskey Doujin Games"
+    instance_host = "misskey.doujin.games"
+
+
+class MisskeyGgProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-gg"
+    instance_name = "Misskey GG"
+    instance_host = "misskey.gg"
+
+
+class MisskeyKatasumiProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-katasumi"
+    instance_name = "Misskey Katasumi"
+    instance_host = "misskey.katasumi.net"
+
+
+class MisskeyLifeProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-life"
+    instance_name = "Misskey Life"
+    instance_host = "misskey.life"
+
+
+class MisskeyLimiaProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-limia"
+    instance_name = "Misskey Limia"
+    instance_host = "misskey.limia-branks.jp"
+
+
+class MisskeyMoeskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-moeskey"
+    instance_name = "Misskey Moeskey"
+    instance_host = "misskey.moeskey.com"
+
+
+class MisskeyNukumoriProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-nukumori"
+    instance_name = "Misskey Nukumori"
+    instance_host = "misskey.nukumori-sky.net"
+
+
+class MisskeyPalmieProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-palmie"
+    instance_name = "Misskey Palmie"
+    instance_host = "misskey.palmie.jp"
+
+
+class MisskeyRockcutterProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-rockcutter"
+    instance_name = "Misskey Rockcutter"
+    instance_host = "misskey.rockcutter.jp"
+
+
+class MisskeySocialProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-social"
+    instance_name = "Misskey.social"
+    instance_host = "misskey.social"
+
+
+class MisskeySodaProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-soda"
+    instance_name = "Misskey Soda"
+    instance_host = "misskey.soda-net.com"
+
+
+class MisskeyStreamProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-stream"
+    instance_name = "Misskey Stream"
+    instance_host = "misskey.stream"
+
+
+class MisskeySwesheloProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-sweshelo"
+    instance_name = "Misskey Sweshelo"
+    instance_host = "misskey.sweshelo.jp"
+
+
+class MisskeyTakehiProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-takehi"
+    instance_name = "Misskey Takehi"
+    instance_host = "misskey.takehi.to"
+
+
+class MisskeyVipProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-vip"
+    instance_name = "Misskey VIP"
+    instance_host = "misskey.vip"
+
+
+class MisskeymintProvider(_MisskeyInstanceProvider):
+    instance_id = "misskeymint"
+    instance_name = "Misskeymint"
+    instance_host = "misskeymint.net"
+
+
+class MisskeyTsfProvider(_MisskeyInstanceProvider):
+    instance_id = "misskeytsf"
+    instance_name = "Misskey TSF"
+    instance_host = "misskeytsf.love"
+
+
+class MisskiraraProvider(_MisskeyInstanceProvider):
+    instance_id = "misskirara"
+    instance_name = "Misskirara"
+    instance_host = "misskirara.net"
+
+
+class MkCommojunProvider(_MisskeyInstanceProvider):
+    instance_id = "mk-commojun"
+    instance_name = "MK Commojun"
+    instance_host = "mk.commojun.com"
+
+
+class MkPuzzlesskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "mk-puzzlesskey"
+    instance_name = "MK Puzzlesskey"
+    instance_host = "mk.puzzlesskey.com"
+
+
+class ShrimpiaProvider(_MisskeyInstanceProvider):
+    instance_id = "shrimpia"
+    instance_name = "Shrimpia Network"
+    instance_host = "mk.shrimpia.network"
+
+
+class Mk2BeretskyProvider(_MisskeyInstanceProvider):
+    instance_id = "mk2-beretsky"
+    instance_name = "MK2 Beretsky"
+    instance_host = "mk2.beretsky.net"
+
+
+class MkJuiceProvider(_MisskeyInstanceProvider):
+    instance_id = "mk-juice"
+    instance_name = "MK Juice"
+    instance_host = "mk-juice.dev"
+
+
+class MskIlnkProvider(_MisskeyInstanceProvider):
+    instance_id = "msk-ilnk"
+    instance_name = "MSK ILNK"
+    instance_host = "msk.ilnk.info"
+
+
+class MskKitazawaProvider(_MisskeyInstanceProvider):
+    instance_id = "msk-kitazawa"
+    instance_name = "MSK Kitazawa"
+    instance_host = "msk.kitazawa.me"
+
+
+class MskyHaibalaProvider(_MisskeyInstanceProvider):
+    instance_id = "msky-haibala"
+    instance_name = "MSKY Haibala"
+    instance_host = "msky.haibala.com"
+
+
+class NekoBlueProvider(_MisskeyInstanceProvider):
+    instance_id = "neko-blue"
+    instance_name = "Neko Blue"
+    instance_host = "neko.blue"
+
+
+class NextMisskeyIoProvider(_MisskeyInstanceProvider):
+    instance_id = "next-misskey-io"
+    instance_name = "Next Misskey.io"
+    instance_host = "next.misskey.io"
+
+
+class NicomedkeyProvider(_MisskeyInstanceProvider):
+    instance_id = "nicomedkey"
+    instance_name = "Nicomedkey"
+    instance_host = "nicomedkey.cc"
+
+
+class NKaiwaiProvider(_MisskeyInstanceProvider):
+    instance_id = "n-kaiwai"
+    instance_name = "N-Kaiwai"
+    instance_host = "n-kaiwai.work"
+
+
+class NoyaskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "noyaskey"
+    instance_name = "Noyaskey"
+    instance_host = "open.noyaskey.net"
+
+
+class OtomadProvider(_MisskeyInstanceProvider):
+    instance_id = "otomad"
+    instance_name = "Otomad"
+    instance_host = "otomad.site"
+
+
+class PaneworldProvider(_MisskeyInstanceProvider):
+    instance_id = "paneworld"
+    instance_name = "Paneworld"
+    instance_host = "paneworld.life"
+
+
+class PrismisskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "prismisskey"
+    instance_name = "Prismisskey"
+    instance_host = "prismisskey.space"
+
+
+class RhythmisskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "rhythmisskey"
+    instance_name = "Rhythmisskey"
+    instance_host = "rhythmisskey.games"
+
+
+class ShusukiProvider(_MisskeyInstanceProvider):
+    instance_id = "shusuki"
+    instance_name = "Shusuki"
+    instance_host = "shusuki.fd-sns.com"
+
+
+class SignalskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "signalskey"
+    instance_name = "Signalskey"
+    instance_host = "signalskey.signal-st.com"
+
+
+class OurtAiProvider(_MisskeyInstanceProvider):
+    instance_id = "ourt-ai"
+    instance_name = "OURT-AI SNS"
+    instance_host = "sns.ourt-ai.work"
+
+
+class SoukunProvider(_MisskeyInstanceProvider):
+    instance_id = "soukun"
+    instance_name = "Soukun"
+    instance_host = "soukun.io"
+
+
+class StormskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "stormskey"
+    instance_name = "Stormskey"
+    instance_host = "stormskey.works"
+
+
+class SubmarinProvider(_MisskeyInstanceProvider):
+    instance_id = "submarin"
+    instance_name = "Submarin"
+    instance_host = "submarin.online"
+
+
+class SupernekoProvider(_MisskeyInstanceProvider):
+    instance_id = "superneko"
+    instance_name = "Superneko"
+    instance_host = "superneko.net"
+
+
+class UneuneProvider(_MisskeyInstanceProvider):
+    instance_id = "uneune"
+    instance_name = "Uneune"
+    instance_host = "uneune.one"
+
+
+class UtaskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "utaskey"
+    instance_name = "Utaskey"
+    instance_host = "utaskey.net"
+
+
+class UttaeruyoProvider(_MisskeyInstanceProvider):
+    instance_id = "uttaeruyo"
+    instance_name = "Uttaeruyo"
+    instance_host = "uttaeruyo.com"
+
+
+class WaffSkeyProvider(_MisskeyInstanceProvider):
+    instance_id = "waff-skey"
+    instance_name = "Waff-skey"
+    instance_host = "waff-skey.net"
+
+
+class Wake0amProvider(_MisskeyInstanceProvider):
+    instance_id = "wake-0am"
+    instance_name = "Wake 0am"
+    instance_host = "wake.0am.jp"
+
+
+class WarpdayProvider(_MisskeyInstanceProvider):
+    instance_id = "warpday"
+    instance_name = "Warpday"
+    instance_host = "warpday.net"
+
+
+class YumesukiProvider(_MisskeyInstanceProvider):
+    instance_id = "yumesuki"
+    instance_name = "Yumesuki"
+    instance_host = "yumesuki.net"
+
+
 class _MediaWikiUserProvider(JsonProvider):
     """MediaWiki user lookup via the site's public users API."""
 
