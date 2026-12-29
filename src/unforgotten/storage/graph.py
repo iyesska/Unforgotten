@@ -15,6 +15,7 @@ from unforgotten.core.graph import (
     Entity,
     EntityType,
     Evidence,
+    utc_now_iso,
 )
 
 
@@ -562,6 +563,126 @@ class GraphStore:
             "nodes": nodes,
             "edges": [edge.to_dict() for edge in chain_edges],
             "explored": len(parent),
+        }
+
+    def merge_entities(self, primary_id: str, duplicate_id: str) -> dict[str, Any]:
+        """Fold ``duplicate_id`` into ``primary_id`` and delete the duplicate.
+
+        Edges touching the duplicate are rewritten to the primary (self-loops and
+        colliding edge ids are dropped), evidence is re-pointed, missing primary
+        properties are filled from the duplicate, and ``merged_from`` records the
+        merged duplicate ids for provenance.
+        """
+        if primary_id == duplicate_id:
+            raise ValueError("Cannot merge an entity into itself")
+        primary = self.get_entity(primary_id)
+        if primary is None:
+            raise ValueError(f"Entity not found: {primary_id}")
+        duplicate = self.get_entity(duplicate_id)
+        if duplicate is None:
+            raise ValueError(f"Entity not found: {duplicate_id}")
+
+        edges_moved = 0
+        edges_dropped = 0
+        added_properties: list[str] = []
+        label = primary.label
+        if label == primary.value and duplicate.label and duplicate.label != duplicate.value:
+            label = duplicate.label
+        last_seen = max(primary.last_seen, duplicate.last_seen)
+
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM edges WHERE source_id = ? OR target_id = ?",
+                (duplicate.id, duplicate.id),
+            ).fetchall()
+            conn.execute(
+                "DELETE FROM edges WHERE source_id = ? OR target_id = ?",
+                (duplicate.id, duplicate.id),
+            )
+            seen_ids: set[str] = set()
+            for row in rows:
+                edge = self._row_to_edge(row)
+                source = primary.id if edge.source_id == duplicate.id else edge.source_id
+                target = primary.id if edge.target_id == duplicate.id else edge.target_id
+                if source == target:
+                    edges_dropped += 1
+                    continue
+                rewritten = Edge.create(
+                    source,
+                    target,
+                    edge.type,
+                    label=edge.label or None,
+                    confidence=edge.confidence,
+                    properties=edge.properties,
+                    observed_at=edge.observed_at,
+                    run_id=edge.run_id,
+                )
+                if rewritten.id in seen_ids:
+                    edges_dropped += 1
+                    continue
+                seen_ids.add(rewritten.id)
+                conn.execute(
+                    """
+                    INSERT INTO edges(
+                        id, source_id, target_id, type, label, confidence,
+                        properties_json, observed_at, run_id
+                    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        label=excluded.label,
+                        confidence=excluded.confidence,
+                        properties_json=excluded.properties_json,
+                        observed_at=excluded.observed_at,
+                        run_id=excluded.run_id
+                    """,
+                    (
+                        rewritten.id,
+                        rewritten.source_id,
+                        rewritten.target_id,
+                        rewritten.type.value,
+                        rewritten.label,
+                        rewritten.confidence.value,
+                        json.dumps(rewritten.properties, ensure_ascii=False),
+                        rewritten.observed_at,
+                        rewritten.run_id,
+                    ),
+                )
+                edges_moved += 1
+
+            cur = conn.execute(
+                "UPDATE evidence SET subject_id = ? WHERE subject_id = ?",
+                (primary.id, duplicate.id),
+            )
+            evidence_moved = int(cur.rowcount or 0)
+
+            properties = dict(primary.properties)
+            for key, value in duplicate.properties.items():
+                if key not in properties:
+                    properties[key] = value
+                    added_properties.append(key)
+            merged_from = list(properties.get("merged_from") or [])
+            if duplicate.id not in merged_from:
+                merged_from.append(duplicate.id)
+            properties["merged_from"] = merged_from
+            conn.execute(
+                "UPDATE nodes SET label = ?, properties_json = ?, last_seen = ? WHERE id = ?",
+                (
+                    label,
+                    json.dumps(properties, ensure_ascii=False),
+                    last_seen,
+                    primary.id,
+                ),
+            )
+            conn.execute("DELETE FROM nodes WHERE id = ?", (duplicate.id,))
+
+        refreshed = self.get_entity(primary.id) or primary
+        return {
+            "primary": refreshed.to_dict(),
+            "merged_id": duplicate.id,
+            "edges_moved": edges_moved,
+            "edges_dropped": edges_dropped,
+            "evidence_moved": evidence_moved,
+            "properties_added": added_properties,
+            "merged_at": utc_now_iso(),
         }
 
     @staticmethod

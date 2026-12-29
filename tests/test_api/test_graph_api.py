@@ -4,6 +4,8 @@ import json
 import threading
 from urllib.request import urlopen
 
+import pytest
+
 from unforgotten.api.server import GraphApi, serve_graph_api
 from unforgotten.core.graph import Confidence, Edge, EdgeType, Entity, EntityType
 from unforgotten.storage.graph import GraphStore
@@ -77,8 +79,23 @@ def test_graph_ui_interactive_controls_and_ids():
         'id="pathFrom"',
         'id="pathTo"',
         'id="findPathBtn"',
+        'id="createCaseBtn"',
+        'id="createEntityBtn"',
+        'id="attachCaseBtn"',
+        'id="attachCaseSelect"',
+        'id="mergeBtn"',
+        'id="mergeDuplicate"',
+        'id="editMeta"',
+        'id="newCaseName"',
+        'id="newEntityValue"',
         "async function findPath",
         "function renderPath",
+        "async function postJson",
+        "async function createCase",
+        "async function createEntity",
+        "async function attachSelectedToCase",
+        "async function mergeDuplicate",
+        "function syncEditButtons",
         "onNodePointerDown",
         "onSvgPointerDown",
         "function exportSvg",
@@ -209,6 +226,170 @@ def test_graph_api_path_finding(tmp_path):
     assert payload["error"] == "not_found"
     payload = _get("/api/path?from=alice")
     assert payload["error"] == "bad_request"
+    server.server_close()
+
+
+def test_graph_api_edit_methods_and_post_endpoints(tmp_path):
+    from urllib.error import HTTPError
+    from urllib.request import Request
+
+    store = GraphStore(tmp_path / "graph.db")
+    api = GraphApi(store=store)
+    created = api.create_entity(
+        entity_type="username", value="  Alice ", label="Alice", properties={"k": 1}
+    )
+    assert created["value"] == "alice"
+    assert created["label"] == "Alice"
+    assert created["properties"] == {"k": 1}
+    with pytest.raises(ValueError):
+        api.create_entity(entity_type="username", value="   ")
+    with pytest.raises(ValueError):
+        api.create_entity(entity_type="bogus", value="x")
+    case = api.create_case(name="Case One", description="desc")
+    assert case["label"] == "Case One"
+    assert case["member_count"] == 0
+    attached = api.attach_case_member(case_id=case["id"], entity_id="alice")
+    assert attached["entity_id"] == created["id"]
+    assert attached["edge"]["type"] == "part_of_case"
+    dup = api.create_entity(entity_type="username", value="alice_dup", properties={"extra": True})
+    api.attach_case_member(case_id=case["id"], entity_id=dup["id"])
+    merged = api.merge_entities(primary_id="alice", duplicate_id="alice_dup")
+    assert merged["primary"]["id"] == created["id"]
+    assert merged["merged_id"] == dup["id"]
+    assert merged["edges_moved"] == 1
+    assert merged["primary"]["properties"]["extra"] is True
+    assert api.entity(dup["id"]) is None
+
+    store2 = GraphStore(tmp_path / "graph2.db")
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store2)
+    port = server.server_address[1]
+
+    def _request(method: str, path: str, body=None, content_type: str | None = "application/json"):
+        data = None
+        headers = {}
+        if body is not None:
+            data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+            if content_type is not None:
+                headers["Content-Type"] = content_type
+        req = Request(f"http://127.0.0.1:{port}{path}", data=data, headers=headers, method=method)
+        t = threading.Thread(target=server.handle_request, daemon=True)
+        t.start()
+        try:
+            with urlopen(req, timeout=3) as resp:
+                result = (resp.status, json.loads(resp.read().decode("utf-8")))
+        except HTTPError as exc:
+            result = (exc.code, json.loads(exc.read().decode("utf-8")))
+        t.join(timeout=2)
+        return result
+
+    status, payload = _request("GET", "/")
+    assert status == 200
+    assert any("POST /api/merge" in item for item in payload["mutations"])
+
+    status, payload = _request(
+        "POST",
+        "/api/entities",
+        {"type": "domain", "value": "Example.com", "properties": {"source": "ui"}},
+    )
+    assert status == 201
+    domain = payload["entity"]
+    assert domain["value"] == "example.com"
+    assert domain["properties"] == {"source": "ui"}
+
+    status, payload = _request("POST", "/api/entities", {"type": "domain", "value": "   "})
+    assert status == 400
+    status, payload = _request("POST", "/api/entities", {"type": "bogus", "value": "x"})
+    assert status == 400
+    status, payload = _request(
+        "POST", "/api/entities", {"type": "domain", "value": "x", "properties": [1]}
+    )
+    assert status == 400
+    status, payload = _request(
+        "POST", "/api/entities", {"type": "domain", "value": "x"}, content_type="text/plain"
+    )
+    assert status == 400
+    assert "Content-Type" in payload["detail"]
+    status, payload = _request("POST", "/api/entities", b"{not json")
+    assert status == 400
+    status, payload = _request("POST", "/api/entities", b"[1, 2]")
+    assert status == 400
+    status, payload = _request("POST", "/api/entities", None)
+    assert status == 400
+
+    status, payload = _request(
+        "POST", "/api/cases", {"name": "HTTP Case", "description": "via api"}
+    )
+    assert status == 201
+    case = payload["case"]
+    assert case["label"] == "HTTP Case"
+    assert case["properties"]["description"] == "via api"
+    status, payload = _request("POST", "/api/cases", {"name": "   "})
+    assert status == 400
+
+    status, payload = _request(
+        "POST",
+        "/api/case-members",
+        {"case_id": case["id"], "entity_id": "example.com"},
+    )
+    assert status == 201
+    assert payload["entity_id"] == domain["id"]
+    status, payload = _request("POST", "/api/case-members", {"case_id": case["id"]})
+    assert status == 400
+    status, payload = _request(
+        "POST",
+        "/api/case-members",
+        {"case_id": "case:missing", "entity_id": domain["id"]},
+    )
+    assert status == 400
+    status, payload = _request(
+        "POST",
+        "/api/case-members",
+        {"case_id": case["id"], "entity_id": "domain:missing"},
+    )
+    assert status == 400
+
+    status, payload = _request("GET", f"/api/case-members?case={case['id']}")
+    assert status == 200
+    assert [item["id"] for item in payload["items"]] == [domain["id"]]
+
+    status, payload = _request(
+        "POST",
+        "/api/entities",
+        {"type": "domain", "value": "example.org", "properties": {"alias": True}},
+    )
+    dup_id = payload["entity"]["id"]
+    status, payload = _request(
+        "POST", "/api/case-members", {"case_id": case["id"], "entity_id": dup_id}
+    )
+    assert status == 201
+
+    status, payload = _request(
+        "POST",
+        "/api/merge",
+        {"primary_id": "example.com", "duplicate_id": "example.org"},
+    )
+    assert status == 200
+    assert payload["primary"]["id"] == domain["id"]
+    assert payload["merged_id"] == dup_id
+    assert payload["edges_moved"] == 1
+    assert payload["primary"]["properties"]["alias"] is True
+    assert payload["primary"]["properties"]["merged_from"] == [dup_id]
+
+    status, payload = _request("GET", f"/api/entity?id={dup_id}")
+    assert status == 404
+    status, payload = _request("GET", f"/api/case-members?case={case['id']}")
+    assert [item["id"] for item in payload["items"]] == [domain["id"]]
+
+    status, payload = _request("POST", "/api/merge", {"primary_id": "example.com"})
+    assert status == 400
+    status, payload = _request("POST", "/api/merge", {"primary_id": "a", "duplicate_id": "b"})
+    assert status == 400
+    status, payload = _request(
+        "POST", "/api/merge", {"primary_id": "example.com", "duplicate_id": "example.com"}
+    )
+    assert status == 400
+    status, payload = _request("POST", "/api/unknown", {"x": 1})
+    assert status == 404
     server.server_close()
 
 

@@ -65,13 +65,17 @@ GRAPH_UI_HTML = r"""<!doctype html>
     .pathbar label.check input { width:auto; }
     .pathbar button { width:auto; margin:0; padding:6px 10px; white-space:nowrap; }
     .pathbar strong { flex:0 0 auto; }
+    .editrow { display:flex; gap:6px; align-items:center; margin-top:8px; }
+    .editrow > * { min-width:0; }
+    .editrow input, .editrow select { flex:1 1 auto; margin:0; padding:6px 8px; }
+    .editrow button { width:auto; margin:0; padding:6px 10px; white-space:nowrap; }
     @media (max-width: 980px) { main, .two { grid-template-columns: 1fr; } svg { height:440px; } }
   </style>
 </head>
 <body>
   <header>
     <h1>Unforgotten graph</h1>
-    <span class="muted">local read-only view over graph.db</span>
+    <span class="muted">local view + editor over graph.db</span>
     <span id="status" class="muted"></span>
   </header>
   <main>
@@ -116,9 +120,35 @@ GRAPH_UI_HTML = r"""<!doctype html>
           <tbody id="searchBody"><tr><td colspan="3" class="muted">No search yet.</td></tr></tbody>
         </table>
       </div>
+      <details style="margin-top:14px;">
+        <summary>Create entity</summary>
+        <label>Type</label>
+        <select id="newEntityType">
+          <option value="username">username</option>
+          <option value="profile">profile</option>
+          <option value="domain">domain</option>
+          <option value="url">url</option>
+          <option value="email">email</option>
+          <option value="ip">ip</option>
+          <option value="provider">provider</option>
+          <option value="person">person</option>
+          <option value="source">source</option>
+        </select>
+        <label>Value</label>
+        <input id="newEntityValue" placeholder="alice or https://..." />
+        <label>Label (optional)</label>
+        <input id="newEntityLabel" placeholder="defaults to the value" />
+        <label>Properties JSON (optional)</label>
+        <input id="newEntityProps" placeholder='{"note": "..."}' />
+        <button id="createEntityBtn" type="button">Create entity</button>
+      </details>
       <label style="margin-top:14px;">Cases</label>
       <select id="caseSelect"></select>
       <button id="loadCaseBtn" type="button">Open selected case</button>
+      <label style="margin-top:10px;">New case</label>
+      <input id="newCaseName" placeholder="case name" />
+      <input id="newCaseDesc" placeholder="description (optional)" style="margin-top:6px;" />
+      <button id="createCaseBtn" type="button">Create case</button>
       <details style="margin-top:14px;">
         <summary>Transforms</summary>
         <input id="transformsSearch" placeholder="filter transforms..." />
@@ -183,6 +213,15 @@ GRAPH_UI_HTML = r"""<!doctype html>
           <button id="clearSelBtn" type="button" disabled>Clear selection</button>
         </div>
         <div id="nodeDetail" class="muted" style="margin:8px 0 10px; white-space:pre-wrap;">Click a node to inspect it. Double-click a node to pivot the subgraph there.</div>
+        <div class="editrow">
+          <select id="attachCaseSelect" title="Case to attach the selected node to"></select>
+          <button id="attachCaseBtn" type="button" disabled>Add selected node to case</button>
+        </div>
+        <div class="editrow">
+          <input id="mergeDuplicate" placeholder="duplicate id or value to merge into selected node" />
+          <button id="mergeBtn" type="button" disabled>Merge into selected</button>
+        </div>
+        <div id="editMeta" class="muted" style="margin-top:6px;"></div>
         <strong>Evidence</strong> <span id="evidenceMeta" class="muted"></span>
         <div style="overflow:auto; max-height:240px; margin-top:8px;">
           <table>
@@ -263,6 +302,19 @@ async function api(path){
   return data;
 }
 
+async function postJson(path, body){
+  const r = await fetch(path, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body),
+  });
+  const txt = await r.text();
+  let data = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch { data = {raw: txt}; }
+  if (!r.ok) throw new Error((data && (data.detail || data.error)) || ('HTTP ' + r.status));
+  return data;
+}
+
 async function loadStats(){
   const s = await api('/api/graph/stats');
   $('stats').innerHTML = `
@@ -276,12 +328,124 @@ async function loadStats(){
 async function loadCases(){
   const data = await api('/api/cases?limit=200');
   const items = data.items || [];
-  const opts = ['<option value="">(select a case)</option>']
-    .concat(items.map(c => {
-      const n = (c.member_count ?? 0);
-      return `<option value="${esc(c.id)}">${esc(c.label || c.id)} (${esc(n)})</option>`;
-    }));
-  $('caseSelect').innerHTML = opts.join('');
+  const prevCase = $('caseSelect').value || '';
+  const prevAttach = $('attachCaseSelect').value || '';
+  const labelOf = (c) => `${esc(c.label || c.id)} (${esc(c.member_count ?? 0)})`;
+  $('caseSelect').innerHTML = ['<option value="">(select a case)</option>']
+    .concat(items.map(c => `<option value="${esc(c.id)}">${labelOf(c)}</option>`)).join('');
+  if (prevCase && items.some(c => c.id === prevCase)) $('caseSelect').value = prevCase;
+  $('attachCaseSelect').innerHTML = items.length
+    ? items.map(c => `<option value="${esc(c.id)}">${labelOf(c)}</option>`).join('')
+    : '<option value="">(no cases yet)</option>';
+  if (prevAttach && items.some(c => c.id === prevAttach)) $('attachCaseSelect').value = prevAttach;
+  syncEditButtons();
+  return items;
+}
+
+function syncEditButtons(){
+  const hasSel = !!(state.selected && (state.data.nodes || []).some(n => n.id === state.selected));
+  const hasCase = !!($('attachCaseSelect').value || '');
+  $('attachCaseBtn').disabled = !(hasSel && hasCase);
+  $('mergeBtn').disabled = !hasSel;
+}
+
+async function createCase(){
+  $('err').textContent = '';
+  const name = ($('newCaseName').value || '').trim();
+  if (!name) { $('err').textContent = 'Case name is required.'; return; }
+  try {
+    const data = await postJson('/api/cases', {name, description: ($('newCaseDesc').value || '').trim()});
+    const created = data.case || {};
+    $('newCaseName').value = '';
+    $('newCaseDesc').value = '';
+    $('editMeta').textContent = 'Created case ' + (created.id || '');
+    await loadCases();
+    if (created.id) {
+      $('caseSelect').value = created.id;
+      $('attachCaseSelect').value = created.id;
+    }
+    syncEditButtons();
+    await loadStats();
+  } catch (e) {
+    $('err').textContent = String(e.message || e);
+  }
+}
+
+async function createEntity(){
+  $('err').textContent = '';
+  const type = $('newEntityType').value;
+  const value = ($('newEntityValue').value || '').trim();
+  if (!value) { $('err').textContent = 'Entity value is required.'; return; }
+  let props = {};
+  const rawProps = ($('newEntityProps').value || '').trim();
+  if (rawProps) {
+    try { props = JSON.parse(rawProps); } catch { $('err').textContent = 'Properties must be valid JSON.'; return; }
+    if (!props || Array.isArray(props) || typeof props !== 'object') {
+      $('err').textContent = 'Properties must be a JSON object.';
+      return;
+    }
+  }
+  const payload = {type, value, properties: props};
+  const label = ($('newEntityLabel').value || '').trim();
+  if (label) payload.label = label;
+  try {
+    const data = await postJson('/api/entities', payload);
+    const entity = data.entity || {};
+    $('newEntityValue').value = '';
+    $('newEntityLabel').value = '';
+    $('newEntityProps').value = '';
+    $('editMeta').textContent = 'Created entity ' + (entity.id || '');
+    await loadStats();
+    if (entity.id) {
+      $('entityId').value = entity.id;
+      $('username').value = '';
+      $('caseId').value = '';
+      await loadSubgraph();
+    }
+  } catch (e) {
+    $('err').textContent = String(e.message || e);
+  }
+}
+
+async function attachSelectedToCase(){
+  $('err').textContent = '';
+  const nodeId = state.selected;
+  const caseId = $('attachCaseSelect').value || '';
+  if (!nodeId) { $('err').textContent = 'Select a node first.'; return; }
+  if (!caseId) { $('err').textContent = 'Pick a case first (create one if needed).'; return; }
+  try {
+    await postJson('/api/case-members', {case_id: caseId, entity_id: nodeId});
+    $('editMeta').textContent = `Attached ${nodeId} to ${caseId}.`;
+    await loadCases();
+    $('attachCaseSelect').value = caseId;
+    syncEditButtons();
+    await loadStats();
+    if (($('caseId').value || '').trim() === caseId) await renderMembers(caseId);
+  } catch (e) {
+    $('err').textContent = String(e.message || e);
+  }
+}
+
+async function mergeDuplicate(){
+  $('err').textContent = '';
+  const primary = state.selected;
+  const duplicateRaw = ($('mergeDuplicate').value || '').trim();
+  if (!primary) { $('err').textContent = 'Select the primary node first.'; return; }
+  if (!duplicateRaw) { $('err').textContent = 'Enter the duplicate entity id or value.'; return; }
+  const ok = window.confirm(`Merge "${duplicateRaw}" into selected node ${primary}?\nEdges and evidence move to the primary; the duplicate node is deleted.`);
+  if (!ok) return;
+  try {
+    const data = await postJson('/api/merge', {primary_id: primary, duplicate_id: duplicateRaw});
+    const primaryId = (data.primary && data.primary.id) || primary;
+    $('mergeDuplicate').value = '';
+    $('editMeta').textContent = `Merged ${data.merged_id} into ${primaryId}: ${data.edges_moved} edge(s) moved, ${data.edges_dropped} dropped, ${data.evidence_moved} evidence item(s) moved.`;
+    if (($('entityId').value || '').trim() === data.merged_id) $('entityId').value = primaryId;
+    await loadStats();
+    await loadCases();
+    await loadSubgraph();
+  } catch (e) {
+    $('err').textContent = String(e.message || e);
+  }
 }
 
 async function searchEntities(){
@@ -533,6 +697,7 @@ function applyState(){
   const edges = state.data.edges || [];
   const visible = new Set(nodes.filter(n => !state.hiddenTypes.has(n.type)).map(n => n.id));
   const selected = state.selected && nodes.some(n => n.id === state.selected) ? state.selected : null;
+  state.selected = selected;
   const neighbors = new Set();
   if (selected) {
     for (const e of edges) {
@@ -585,6 +750,7 @@ function applyState(){
 
   $('pivotBtn').disabled = !selected;
   $('clearSelBtn').disabled = !selected;
+  syncEditButtons();
   updateDetail();
   renderEvidence();
 }
@@ -819,6 +985,7 @@ async function renderMembers(caseId){
       $('err').textContent = '';
       try {
         await api(`/api/case-members/remove?case=${encodeURIComponent(caseId)}&entity=${encodeURIComponent(entityId)}`);
+        await loadCases();
         await renderMembers(caseId);
         await loadSubgraph();
         await loadStats();
@@ -921,6 +1088,12 @@ $('zoomReset').addEventListener('click', resetView);
 $('exportSvgBtn').addEventListener('click', exportSvg);
 $('exportJsonBtn').addEventListener('click', ()=>download('unforgotten-subgraph.json', JSON.stringify(state.data, null, 2), 'application/json'));
 $('transformsSearch').addEventListener('input', renderTransforms);
+$('createCaseBtn').addEventListener('click', createCase);
+$('createEntityBtn').addEventListener('click', createEntity);
+$('attachCaseBtn').addEventListener('click', attachSelectedToCase);
+$('attachCaseSelect').addEventListener('change', syncEditButtons);
+$('mergeBtn').addEventListener('click', mergeDuplicate);
+$('mergeDuplicate').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); mergeDuplicate(); } });
 $('findPathBtn').addEventListener('click', findPath);
 $('pathFrom').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
 $('pathTo').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });

@@ -510,6 +510,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     graph_pathfind.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_merge = graph_sub.add_parser(
+        "merge",
+        help="Merge a duplicate entity into a primary entity and delete the duplicate.",
+    )
+    graph_merge.add_argument("primary", help="Primary entity id or value to keep.")
+    graph_merge.add_argument("duplicate", help="Duplicate entity id or value to fold in.")
+    graph_merge.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_enrich = graph_sub.add_parser(
         "enrich", help="Enrich a domain with DNS (DoH), RDAP, and WHOIS records into the graph."
     )
@@ -1725,6 +1733,32 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             f"Path: {source.label or source.value} -> {target.label or target.value} "
             f"({result['hops']} hop(s))",
             markup=False,
+        )
+        return 0
+
+    if args.graph_command == "merge":
+
+        def _resolve_merge(value: str):
+            entity = app.graph.find_entity(value)
+            if entity is None:
+                raise ValidationError(f"Graph entity not found: {value}")
+            return entity
+
+        primary = _resolve_merge(args.primary)
+        duplicate = _resolve_merge(args.duplicate)
+        if primary.id == duplicate.id:
+            raise ValidationError("Primary and duplicate resolve to the same entity.")
+        try:
+            result = app.graph.merge_entities(primary.id, duplicate.id)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if getattr(args, "json", False):
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        console.print(
+            f"Merged {result['merged_id']} into {result['primary']['id']}: "
+            f"{result['edges_moved']} edge(s) moved, {result['edges_dropped']} dropped, "
+            f"{result['evidence_moved']} evidence item(s) moved."
         )
         return 0
 

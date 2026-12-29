@@ -9,9 +9,11 @@ from urllib.parse import parse_qs, urlparse
 
 from unforgotten.api.ui import GRAPH_UI_HTML
 from unforgotten.config.paths import get_paths
-from unforgotten.core.graph import EntityType, entity_id
+from unforgotten.core.graph import Entity, EntityType, entity_id
 from unforgotten.core.transform_registry import TransformRegistry
 from unforgotten.storage.graph import GraphStore
+
+MAX_REQUEST_BODY_BYTES = 1_048_576
 
 
 def _json_default(value: Any) -> Any:
@@ -23,7 +25,7 @@ def _json_default(value: Any) -> Any:
 
 
 class GraphApi:
-    """Read-only API facade over the local graph store."""
+    """Local graph API facade: read queries plus edit actions."""
 
     def __init__(self, store: GraphStore | None = None) -> None:
         self.store = store or GraphStore()
@@ -140,6 +142,48 @@ class GraphApi:
             raise ValueError("from/from_username and to/to_username are required")
         return self.store.shortest_path(source, target, max_depth=max_depth, directed=directed)
 
+    def create_entity(
+        self,
+        *,
+        entity_type: str,
+        value: str,
+        label: str | None = None,
+        properties: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        text = str(value or "").strip()
+        if not text:
+            raise ValueError("value is required")
+        clean_label = str(label).strip() if isinstance(label, str) else ""
+        entity = Entity.create(
+            EntityType(entity_type),
+            text,
+            label=clean_label or None,
+            properties=dict(properties or {}),
+        )
+        if not entity.value:
+            raise ValueError("value is required")
+        self.store.upsert_entity(entity)
+        return self.entity(entity.id) or entity.to_dict()
+
+    def create_case(self, *, name: str, description: str = "") -> dict[str, Any]:
+        case = self.store.create_case(name, description=description)
+        item = case.to_dict()
+        item["member_count"] = 0
+        return item
+
+    def attach_case_member(self, *, case_id: str, entity_id: str) -> dict[str, Any]:
+        found = self.store.find_entity(entity_id)
+        resolved = found.id if found is not None else entity_id
+        edge = self.store.add_entity_to_case(case_id, resolved)
+        return {"case_id": case_id, "entity_id": resolved, "edge": edge.to_dict()}
+
+    def merge_entities(self, *, primary_id: str, duplicate_id: str) -> dict[str, Any]:
+        def _resolve(value: str) -> str:
+            found = self.store.find_entity(value)
+            return found.id if found is not None else value
+
+        return self.store.merge_entities(_resolve(primary_id), _resolve(duplicate_id))
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -171,6 +215,28 @@ def make_handler(api: GraphApi):
             qs = parse_qs(urlparse(self.path).query)
             vals = qs.get(key)
             return vals[0] if vals else default
+
+        def _read_json(self) -> dict[str, Any]:
+            # Requiring application/json forces a CORS preflight cross-origin, which
+            # this local server does not answer, so other sites cannot mutate the graph.
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                raise ValueError("Content-Type must be application/json")
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+            except ValueError as exc:
+                raise ValueError("invalid Content-Length") from exc
+            if length <= 0:
+                raise ValueError("request body is required")
+            if length > MAX_REQUEST_BODY_BYTES:
+                raise ValueError("request body too large")
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("request body must be valid JSON") from exc
+            if not isinstance(payload, dict):
+                raise ValueError("JSON object expected")
+            return payload
 
         def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A003
             return
@@ -328,8 +394,77 @@ def make_handler(api: GraphApi):
                                 "/api/transforms?search=github",
                                 "/api/path?from=<id>&to=<id>&max_depth=5&directed=0",
                             ],
+                            "mutations": [
+                                "POST /api/entities {type, value, label?, properties?}",
+                                "POST /api/cases {name, description?}",
+                                "POST /api/case-members {case_id, entity_id}",
+                                "POST /api/merge {primary_id, duplicate_id}",
+                            ],
                         },
                     )
+                    return
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "path": path})
+            except KeyError as exc:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "id": str(exc)})
+            except ValueError as exc:
+                self._send_json(
+                    HTTPStatus.BAD_REQUEST, {"error": "bad_request", "detail": str(exc)}
+                )
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"error": "internal_error", "detail": str(exc)},
+                )
+
+        def do_POST(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            path = parsed.path.rstrip("/") or "/"
+            try:
+                body = self._read_json()
+                if path == "/api/entities":
+                    entity_type = body.get("type") or body.get("entity_type")
+                    value = body.get("value")
+                    if not entity_type or not value:
+                        raise ValueError("type and value are required")
+                    properties = body.get("properties") or {}
+                    if not isinstance(properties, dict):
+                        raise ValueError("properties must be a JSON object")
+                    item = api.create_entity(
+                        entity_type=str(entity_type),
+                        value=str(value),
+                        label=body.get("label"),
+                        properties=properties,
+                    )
+                    self._send_json(HTTPStatus.CREATED, {"ok": True, "entity": item})
+                    return
+                if path == "/api/cases":
+                    name = body.get("name")
+                    if not name:
+                        raise ValueError("name is required")
+                    item = api.create_case(
+                        name=str(name),
+                        description=str(body.get("description") or ""),
+                    )
+                    self._send_json(HTTPStatus.CREATED, {"ok": True, "case": item})
+                    return
+                if path == "/api/case-members":
+                    case_id = body.get("case_id") or body.get("case")
+                    member = body.get("entity_id") or body.get("entity")
+                    if not case_id or not member:
+                        raise ValueError("case_id and entity_id are required")
+                    result = api.attach_case_member(case_id=str(case_id), entity_id=str(member))
+                    self._send_json(HTTPStatus.CREATED, {"ok": True, **result})
+                    return
+                if path == "/api/merge":
+                    primary = body.get("primary_id") or body.get("primary")
+                    duplicate = body.get("duplicate_id") or body.get("duplicate")
+                    if not primary or not duplicate:
+                        raise ValueError("primary_id and duplicate_id are required")
+                    result = api.merge_entities(
+                        primary_id=str(primary),
+                        duplicate_id=str(duplicate),
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, **result})
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "path": path})
             except KeyError as exc:
