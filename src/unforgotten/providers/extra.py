@@ -159,7 +159,7 @@ infosec-exchange|Infosec.exchange|social|https://infosec.exchange|https://infose
 techhub-social|Techhub.social|social|https://techhub.social|https://techhub.social/@{username}|b
 mas-to|mas.to|social|https://mas.to|https://mas.to/@{username}|b
 mastodon-online|mastodon.online|social|https://mastodon.online|https://mastodon.online/@{username}|b
-mbin|Mbin|social|https://fedia.io|https://fedia.io/u/{username}|b
+tardigram|Tardigram|social|https://tardigram.com|https://tardigram.com/u/{username}|b
 trustcafe|Trust Cafe|social|https://www.trustcafe.io|https://www.trustcafe.io/en/user/{username}|b!that page doesn
 tellonym|Tellonym|social|https://tellonym.me|https://tellonym.me/{username}|b
 ngl|NGL|social|https://ngl.link|https://ngl.link/{username}|b
@@ -452,7 +452,6 @@ leakradar|LeakRadar|security|https://leakradar.io|https://leakradar.io/@{usernam
 CHUNK_TECH = """
 vercel|Vercel|tech|https://vercel.com|https://vercel.com/{username}|b
 kaggle-notebook|Kaggle Notebook|tech|https://www.kaggle.com|https://www.kaggle.com/{username}/notebooks|b
-neptune|Neptune.ai|tech|https://neptune.ai|https://neptune.ai/@{username}|b
 replicate|Replicate|tech|https://replicate.com|https://replicate.com/{username}|b
 modal|Modal|tech|https://modal.com|https://modal.com/{username}|b
 runpod|RunPod|tech|https://www.runpod.io|https://www.runpod.io/@{username}|b
