@@ -180,6 +180,9 @@ GRAPH_UI_HTML = r"""<!doctype html>
         <button id="zoomReset" type="button" title="Reset view (0)">Reset</button>
         <button id="saveLayoutBtn" type="button" title="Save node positions and view for this root in this browser">Save layout</button>
         <button id="clearLayoutBtn" type="button" title="Forget the saved layout and re-run automatic layout">Clear layout</button>
+        <button id="exportLayoutBtn" type="button" title="Download this layout as JSON">Export layout</button>
+        <button id="importLayoutBtn" type="button" title="Load node positions from a layout JSON file">Import layout</button>
+        <input id="layoutFile" type="file" accept="application/json,.json" style="display:none" />
         <span id="layoutStatus" class="muted"></span>
         <button id="exportSvgBtn" type="button" title="Download current view as SVG">Export SVG</button>
         <button id="exportJsonBtn" type="button" title="Download current subgraph as JSON">Export JSON</button>
@@ -663,14 +666,15 @@ function restoreLayout(rootId, pos){
   return true;
 }
 
-function saveLayout(){
-  if (!state.data || !Array.isArray(state.data.nodes) || !state.data.nodes.length) return;
+function layoutPayload(){
+  if (!state.data || !Array.isArray(state.data.nodes) || !state.data.nodes.length) return null;
   const positions = {};
   for (const n of state.data.nodes) {
     const p = state.pos.get(n.id);
     if (p) positions[n.id] = {x: Math.round(p.x*10)/10, y: Math.round(p.y*10)/10};
   }
-  const payload = {
+  return {
+    schema: 'unforgotten.layout/1',
     root_id: state.data.root_id || null,
     positions,
     view: {
@@ -680,11 +684,60 @@ function saveLayout(){
     },
     savedAt: new Date().toISOString(),
   };
+}
+
+function saveLayout(){
+  const payload = layoutPayload();
+  if (!payload) return;
   try {
     localStorage.setItem(layoutKey(state.data.root_id), JSON.stringify(payload));
-    $('layoutStatus').textContent = `layout saved (${Object.keys(positions).length} nodes)`;
+    $('layoutStatus').textContent = `layout saved (${Object.keys(payload.positions).length} nodes)`;
   } catch (e) {
     $('layoutStatus').textContent = 'layout not saved (storage unavailable)';
+  }
+}
+
+function exportLayout(){
+  const payload = layoutPayload();
+  if (!payload) { $('layoutStatus').textContent = 'nothing to export'; return; }
+  const root = String(state.data.root_id || 'graph').replace(/[^A-Za-z0-9._-]+/g, '-');
+  download(`unforgotten-layout-${root}.json`, JSON.stringify(payload, null, 2), 'application/json');
+  $('layoutStatus').textContent = `layout exported (${Object.keys(payload.positions).length} nodes)`;
+}
+
+async function importLayoutFile(file){
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const obj = JSON.parse(text);
+    if (!obj || typeof obj !== 'object' || !obj.positions || typeof obj.positions !== 'object') {
+      throw new Error('layout file has no positions object');
+    }
+    if (!state.data) throw new Error('load a subgraph first');
+    const known = new Set((state.data.nodes || []).map(n => n.id));
+    const positions = {};
+    let matched = 0;
+    for (const [id, p] of Object.entries(obj.positions)) {
+      if (!p) continue;
+      const x = Number(p.x), y = Number(p.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      positions[id] = {x: clamp(x, 20, W - 20), y: clamp(y, 20, H - 20)};
+      if (known.has(id)) matched++;
+    }
+    if (!matched) throw new Error('no node ids in this layout match the current subgraph');
+    const payload = {
+      schema: 'unforgotten.layout/1',
+      root_id: state.data.root_id || null,
+      positions,
+      view: (obj.view && typeof obj.view === 'object') ? obj.view : {},
+      savedAt: new Date().toISOString(),
+    };
+    try { localStorage.setItem(layoutKey(state.data.root_id), JSON.stringify(payload)); } catch (e) {}
+    const data = state.data;
+    renderGraph(data);
+    $('layoutStatus').textContent = `layout imported (${matched}/${known.size} nodes matched)`;
+  } catch (e) {
+    $('layoutStatus').textContent = 'layout import failed: ' + String(e.message || e);
   }
 }
 
@@ -1303,6 +1356,14 @@ $('pathTo').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preven
 $('timelineBtn').addEventListener('click', loadTimeline);
 $('saveLayoutBtn').addEventListener('click', saveLayout);
 $('clearLayoutBtn').addEventListener('click', clearSavedLayout);
+$('exportLayoutBtn').addEventListener('click', exportLayout);
+$('importLayoutBtn').addEventListener('click', ()=>$('layoutFile').click());
+$('layoutFile').addEventListener('change', async ()=>{
+  const input = $('layoutFile');
+  const file = input.files && input.files[0];
+  input.value = '';
+  await importLayoutFile(file);
+});
 $('casePackBtn').addEventListener('click', downloadCasePack);
 ['timelineUser','timelineCase','timelineKind'].forEach(id => {
   $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); loadTimeline(); } });
