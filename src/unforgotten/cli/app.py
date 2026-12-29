@@ -535,6 +535,19 @@ def build_parser() -> argparse.ArgumentParser:
     graph_timeline.add_argument("--limit", type=int, default=50, help="Max rows (1-1000).")
     graph_timeline.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_search = graph_sub.add_parser(
+        "search", help="Search entities, evidence, and edges (optionally scoped to a case)."
+    )
+    graph_search.add_argument("query", help="Text to search for (case-insensitive).")
+    graph_search.add_argument(
+        "--type",
+        dest="search_type",
+        help="Restrict to an entity type (also filters evidence/edge endpoints to it).",
+    )
+    graph_search.add_argument("--case", dest="case_id", help="Scope to a case and its members.")
+    graph_search.add_argument("--limit", type=int, default=50, help="Max hits per section (1-200).")
+    graph_search.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_case_pack = graph_sub.add_parser(
         "case-pack",
         help="Build a shareable case zip (case.html/md, case.json, graph, manifest).",
@@ -1848,6 +1861,85 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 str(item.get("source", "")),
             )
         console.print(table)
+        return 0
+
+    if args.graph_command == "search":
+        entity_type = getattr(args, "search_type", None)
+        if entity_type:
+            try:
+                entity_type = EntityType(entity_type).value
+            except ValueError as exc:
+                raise ValidationError(f"Unknown entity type: {entity_type}") from exc
+        case_id = getattr(args, "case_id", None)
+        resolved_case = None
+        if case_id:
+            case = app.graph.get_case(case_id)
+            if case is None:
+                found = app.graph.find_entity(case_id)
+                if found is not None and found.type == EntityType.CASE:
+                    case = found
+            if case is None:
+                raise ValidationError(f"Graph case not found: {case_id}")
+            resolved_case = case.id
+        try:
+            result = app.graph.search(
+                args.query,
+                entity_type=entity_type,
+                case_id=resolved_case,
+                limit=max(1, int(getattr(args, "limit", 50) or 50)),
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if getattr(args, "json", False):
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        counts = result["counts"]
+        console.print(
+            f"Search '{result['query']}': {counts['entities']} entity(ies), "
+            f"{counts['evidence']} evidence item(s), {counts['edges']} edge(s)."
+        )
+        if result["entities"]:
+            table = Table(title="Entities")
+            table.add_column("type", style="cyan")
+            table.add_column("label")
+            table.add_column("value")
+            table.add_column("id", style="dim")
+            for entity in result["entities"]:
+                table.add_row(entity["type"], entity["label"], entity["value"], entity["id"])
+            console.print(table)
+        if result["evidence"]:
+            table = Table(title="Evidence")
+            table.add_column("when", style="dim")
+            table.add_column("subject")
+            table.add_column("kind")
+            table.add_column("summary")
+            table.add_column("source", style="dim")
+            for item in result["evidence"]:
+                subject = item.get("subject_label") or item.get("subject_id") or ""
+                table.add_row(
+                    str(item.get("observed_at", ""))[:19].replace("T", " "),
+                    subject,
+                    str(item.get("kind", "")),
+                    str(item.get("summary", "")),
+                    str(item.get("source", "")),
+                )
+            console.print(table)
+        if result["edges"]:
+            table = Table(title="Edges")
+            table.add_column("source")
+            table.add_column("type", style="cyan")
+            table.add_column("target")
+            table.add_column("confidence")
+            for edge in result["edges"]:
+                table.add_row(
+                    edge.get("source_label") or edge["source_id"],
+                    edge["type"],
+                    edge.get("target_label") or edge["target_id"],
+                    edge.get("confidence", ""),
+                )
+            console.print(table)
+        if not any(counts.values()):
+            render_notice(console, "No search matches.")
         return 0
 
     if args.graph_command == "case-pack":

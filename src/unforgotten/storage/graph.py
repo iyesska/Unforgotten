@@ -652,6 +652,158 @@ class GraphStore:
             "until": until,
         }
 
+    def search(
+        self,
+        query: str,
+        *,
+        entity_type: EntityType | str | None = None,
+        case_id: str | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Case-insensitive substring search across entities, evidence, and edges.
+
+        ``entity_type`` narrows entity matches to that type and evidence/edge matches
+        to subjects/endpoints of that type. ``case_id`` scopes to the case itself,
+        its ``part_of_case`` members, and edges touching them.
+        """
+        text = " ".join(str(query or "").split())
+        if not text:
+            raise ValueError("query is required")
+        limit = max(1, min(int(limit), 200))
+        like = f"%{text.lower()}%"
+        kind = EntityType(entity_type) if entity_type is not None else None
+
+        def _nodes(conn: sqlite3.Connection, ids: set[str]) -> dict[str, sqlite3.Row]:
+            if not ids:
+                return {}
+            placeholders = ",".join("?" for _ in ids)
+            rows = conn.execute(
+                f"SELECT id, type, label, value FROM nodes WHERE id IN ({placeholders})",
+                list(ids),
+            ).fetchall()
+            return {row["id"]: row for row in rows}
+
+        entity_clauses = [
+            "(lower(id) LIKE ? OR lower(label) LIKE ? OR lower(value) LIKE ?"
+            " OR lower(properties_json) LIKE ?)"
+        ]
+        entity_params: list[Any] = [like, like, like, like]
+        if kind is not None:
+            entity_clauses.append("type = ?")
+            entity_params.append(kind.value)
+        if case_id is not None:
+            entity_clauses.append(
+                "(id = ? OR id IN (SELECT source_id FROM edges WHERE target_id = ? AND type = ?))"
+            )
+            entity_params.extend([case_id, case_id, EdgeType.PART_OF_CASE.value])
+
+        ev_join = ""
+        ev_clauses = [
+            "(lower(ev.summary) LIKE ? OR lower(ev.source) LIKE ? OR lower(ev.kind) LIKE ?"
+            " OR lower(ev.data_json) LIKE ? OR lower(COALESCE(ev.raw_ref, '')) LIKE ?)"
+        ]
+        ev_params: list[Any] = []
+        if case_id is not None:
+            ev_join += (
+                " LEFT JOIN edges ce ON ce.source_id = ev.subject_id"
+                " AND ce.target_id = ? AND ce.type = ?"
+            )
+            ev_params.extend([case_id, EdgeType.PART_OF_CASE.value])
+            ev_clauses.append("(ev.subject_id = ? OR ce.source_id IS NOT NULL)")
+        ev_params.extend([like, like, like, like, like])
+        if case_id is not None:
+            ev_params.append(case_id)
+        if kind is not None:
+            ev_join += " JOIN nodes sn ON sn.id = ev.subject_id"
+            ev_clauses.append("sn.type = ?")
+            ev_params.append(kind.value)
+
+        edge_clauses = ["(lower(e.label) LIKE ? OR lower(e.type) LIKE ?)"]
+        edge_params: list[Any] = [like, like]
+        if case_id is not None:
+            edge_clauses.append(
+                "(e.source_id = ? OR e.target_id = ?"
+                " OR e.source_id IN (SELECT source_id FROM edges WHERE target_id = ? AND type = ?)"
+                " OR e.target_id IN (SELECT source_id FROM edges WHERE target_id = ? AND type = ?))"
+            )
+            edge_params.extend(
+                [
+                    case_id,
+                    case_id,
+                    case_id,
+                    EdgeType.PART_OF_CASE.value,
+                    case_id,
+                    EdgeType.PART_OF_CASE.value,
+                ]
+            )
+        if kind is not None:
+            edge_clauses.append(
+                "(e.source_id IN (SELECT id FROM nodes WHERE type = ?)"
+                " OR e.target_id IN (SELECT id FROM nodes WHERE type = ?))"
+            )
+            edge_params.extend([kind.value, kind.value])
+
+        with self._connection() as conn:
+            entity_rows = conn.execute(
+                "SELECT * FROM nodes WHERE "
+                + " AND ".join(entity_clauses)
+                + " ORDER BY last_seen DESC, id LIMIT ?",
+                [*entity_params, limit],
+            ).fetchall()
+            ev_rows = conn.execute(
+                "SELECT DISTINCT ev.* FROM evidence ev"
+                + ev_join
+                + " WHERE "
+                + " AND ".join(ev_clauses)
+                + " ORDER BY ev.observed_at DESC, ev.id ASC LIMIT ?",
+                [*ev_params, limit],
+            ).fetchall()
+            edge_rows = conn.execute(
+                "SELECT DISTINCT e.* FROM edges e WHERE "
+                + " AND ".join(edge_clauses)
+                + " ORDER BY e.observed_at DESC, e.id LIMIT ?",
+                [*edge_params, limit],
+            ).fetchall()
+            node_ids = {row["subject_id"] for row in ev_rows}
+            node_ids.update(row["source_id"] for row in edge_rows)
+            node_ids.update(row["target_id"] for row in edge_rows)
+            index = _nodes(conn, node_ids)
+
+        entities = [self._row_to_entity(row).to_dict() for row in entity_rows]
+        evidence: list[dict[str, Any]] = []
+        for row in ev_rows:
+            item = self._row_to_evidence(row).to_dict()
+            subject = index.get(item["subject_id"])
+            item["subject_type"] = str(subject["type"]) if subject is not None else ""
+            item["subject_label"] = (
+                str(subject["label"] or subject["value"]) if subject is not None else ""
+            )
+            evidence.append(item)
+        edges: list[dict[str, Any]] = []
+        for row in edge_rows:
+            item = self._row_to_edge(row).to_dict()
+            for side in ("source", "target"):
+                node = index.get(item[f"{side}_id"])
+                item[f"{side}_label"] = (
+                    str(node["label"] or node["value"]) if node is not None else ""
+                )
+                item[f"{side}_type"] = str(node["type"]) if node is not None else ""
+            edges.append(item)
+        return {
+            "query": text,
+            "type": kind.value if kind is not None else None,
+            "case_id": case_id,
+            "limit": limit,
+            "entities": entities,
+            "evidence": evidence,
+            "edges": edges,
+            "counts": {
+                "entities": len(entities),
+                "evidence": len(evidence),
+                "edges": len(edges),
+            },
+        }
+
     def merge_entities(self, primary_id: str, duplicate_id: str) -> dict[str, Any]:
         """Fold ``duplicate_id`` into ``primary_id`` and delete the duplicate.
 

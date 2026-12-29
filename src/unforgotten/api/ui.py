@@ -101,8 +101,8 @@ GRAPH_UI_HTML = r"""<!doctype html>
       <button id="refreshStatsBtn" type="button">Refresh stats</button>
       <div id="err" class="err"></div>
       <div class="stats" id="stats"></div>
-      <label style="margin-top:14px;">Find entity</label>
-      <input id="entitySearch" placeholder="search label/value/id..." />
+      <label style="margin-top:14px;">Search graph (entities, evidence, edges)</label>
+      <input id="entitySearch" placeholder="search text..." />
       <div class="row">
         <select id="searchType">
           <option value="">any type</option>
@@ -111,13 +111,18 @@ GRAPH_UI_HTML = r"""<!doctype html>
           <option value="domain">domain</option>
           <option value="case">case</option>
           <option value="provider">provider</option>
+          <option value="email">email</option>
+          <option value="url">url</option>
+          <option value="ip">ip</option>
+          <option value="person">person</option>
+          <option value="source">source</option>
         </select>
         <button id="searchBtn" type="button" style="margin-top:0">Search</button>
       </div>
-      <div style="overflow:auto; max-height:180px; margin-top:8px; border:1px solid var(--line); border-radius:8px;">
+      <div style="overflow:auto; max-height:220px; margin-top:8px; border:1px solid var(--line); border-radius:8px;">
         <table>
-          <thead><tr><th>type</th><th>label</th><th></th></tr></thead>
-          <tbody id="searchBody"><tr><td colspan="3" class="muted">No search yet.</td></tr></tbody>
+          <thead><tr><th>kind</th><th>match</th><th>detail</th><th></th></tr></thead>
+          <tbody id="searchBody"><tr><td colspan="4" class="muted">No search yet.</td></tr></tbody>
         </table>
       </div>
       <details style="margin-top:14px;">
@@ -475,18 +480,45 @@ async function searchEntities(){
   try {
     const q = $('entitySearch').value.trim();
     const type = $('searchType').value;
+    if (!q) {
+      $('searchBody').innerHTML = '<tr><td colspan="4" class="muted">Type something to search.</td></tr>';
+      return;
+    }
     const p = new URLSearchParams();
-    if (q) p.set('search', q);
+    p.set('q', q);
     if (type) p.set('type', type);
-    p.set('limit', '50');
-    const data = await api('/api/entities?' + p.toString());
-    const items = data.items || [];
-    $('searchBody').innerHTML = items.map(n => `
-      <tr>
+    p.set('limit', '25');
+    const data = await api('/api/search?' + p.toString());
+    const rows = [];
+    const openBtn = (id) => `<button type="button" data-open="${esc(id)}" style="margin:0;padding:4px 6px;width:auto">open</button>`;
+    for (const n of (data.entities || [])) {
+      rows.push(`<tr>
         <td><span class="pill">${esc(n.type)}</span></td>
-        <td title="${esc(n.value || '')}">${esc((n.label || n.value || n.id).slice(0, 28))}</td>
-        <td><button type="button" data-open="${esc(n.id)}" style="margin:0;padding:4px 6px;width:auto">open</button></td>
-      </tr>`).join('') || '<tr><td colspan="3" class="muted">No matches.</td></tr>';
+        <td title="${esc(n.value || '')}">${esc((n.label || n.value || n.id).slice(0, 40))}</td>
+        <td class="muted">${esc((n.value || n.id).slice(0, 48))}</td>
+        <td>${openBtn(n.id)}</td>
+      </tr>`);
+    }
+    for (const ev of (data.evidence || [])) {
+      const target = ev.subject_id || '';
+      rows.push(`<tr>
+        <td><span class="pill">evidence</span></td>
+        <td title="${esc(ev.summary || '')}">${esc((ev.summary || '').slice(0, 60))}</td>
+        <td class="muted">${esc(ev.subject_label || target)} &middot; ${esc(ev.kind || '')}</td>
+        <td>${target ? openBtn(target) : ''}</td>
+      </tr>`);
+    }
+    for (const edge of (data.edges || [])) {
+      const target = edge.source_id || '';
+      const text = `${edge.source_label || edge.source_id} \u2192 ${edge.target_label || edge.target_id}`;
+      rows.push(`<tr>
+        <td><span class="pill">edge</span></td>
+        <td title="${esc(text)}">${esc(text.slice(0, 60))}</td>
+        <td class="muted">${esc(edge.type || '')}</td>
+        <td>${target ? openBtn(target) : ''}</td>
+      </tr>`);
+    }
+    $('searchBody').innerHTML = rows.join('') || '<tr><td colspan="4" class="muted">No matches.</td></tr>';
     $('searchBody').querySelectorAll('button[data-open]').forEach(btn => {
       btn.addEventListener('click', () => {
         $('entityId').value = btn.getAttribute('data-open') || '';

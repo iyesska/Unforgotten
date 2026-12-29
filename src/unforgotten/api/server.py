@@ -215,6 +215,35 @@ class GraphApi:
         result["username"] = username
         return result
 
+    def search(
+        self,
+        *,
+        query: str | None = None,
+        entity_type: str | None = None,
+        case_id: str | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        text = str(query or "").strip()
+        if not text:
+            raise ValueError("q is required")
+        etype = EntityType(entity_type) if entity_type else None
+        resolved_case = None
+        if case_id:
+            case = self.store.get_case(case_id)
+            if case is None:
+                found = self.store.find_entity(case_id)
+                if found is not None and found.type == EntityType.CASE:
+                    case = found
+            if case is None:
+                raise KeyError(case_id)
+            resolved_case = case.id
+        return self.store.search(
+            text,
+            entity_type=etype,
+            case_id=resolved_case,
+            limit=limit,
+        )
+
     def case_pack(
         self,
         *,
@@ -433,6 +462,17 @@ def make_handler(api: GraphApi):
                         ),
                     )
                     return
+                if path == "/api/search":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        api.search(
+                            query=self._q("q") or self._q("query"),
+                            entity_type=self._q("type"),
+                            case_id=self._q("case") or self._q("case_id"),
+                            limit=int(self._q("limit", "50") or "50"),
+                        ),
+                    )
+                    return
                 if path == "/api/case-pack":
                     case_id = self._q("case") or self._q("case_id") or self._q("id")
                     if not case_id:
@@ -485,6 +525,7 @@ def make_handler(api: GraphApi):
                                 "/api/transforms?search=github",
                                 "/api/path?from=<id>&to=<id>&max_depth=5&directed=0",
                                 "/api/timeline?username=alice&limit=100",
+                                "/api/search?q=github&type=&case=&limit=50",
                                 "/api/case-pack?case=<case_id>&formats=html,md",
                             ],
                             "mutations": [

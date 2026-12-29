@@ -92,6 +92,8 @@ def test_graph_ui_interactive_controls_and_ids():
         'id="timelineBtn"',
         'id="timelineBody"',
         'id="casePackBtn"',
+        'id="searchBody"',
+        "async function searchEntities",
         "async function loadTimeline",
         "function renderTimeline",
         "function downloadCasePack",
@@ -489,6 +491,95 @@ def test_graph_api_timeline(tmp_path):
     assert status == 200
     assert payload["returned"] == 1
     assert payload["total"] == 3
+    server.server_close()
+
+
+def test_graph_api_search(tmp_path):
+    from urllib.error import HTTPError
+
+    from unforgotten.core.graph import Evidence
+
+    store = GraphStore(tmp_path / "graph.db")
+    case = store.create_case("Search Case")
+    alice = store.upsert_entity(Entity.create(EntityType.USERNAME, "alice", label="Alice"))
+    profile = store.upsert_entity(
+        Entity.create(EntityType.PROFILE, "https://github.com/alice", label="GitHub/alice")
+    )
+    store.add_entity_to_case(case.id, alice.id)
+    store.upsert_edge(
+        Edge.create(alice.id, profile.id, EdgeType.HAS_PROFILE, label="github profile")
+    )
+    store.add_evidence(
+        Evidence.create(
+            alice.id,
+            kind="username_probe",
+            summary="github: found",
+            source="provider:github",
+        )
+    )
+
+    api = GraphApi(store=store)
+    result = api.search(query="github")
+    assert result["query"] == "github"
+    assert result["counts"] == {"entities": 1, "evidence": 1, "edges": 1}
+    assert result["entities"][0]["id"] == profile.id
+    assert result["evidence"][0]["subject_label"] == "Alice"
+
+    scoped = api.search(query="github", case_id="Search Case")
+    assert scoped["case_id"] == case.id
+    # Only `alice` is a member; the profile entity is outside the case scope.
+    assert scoped["counts"] == {"entities": 0, "evidence": 1, "edges": 1}
+    assert [item["summary"] for item in scoped["evidence"]] == ["github: found"]
+    typed = api.search(query="github", entity_type="username")
+    assert typed["entities"] == []
+    assert typed["counts"] == {"entities": 0, "evidence": 1, "edges": 1}
+
+    with pytest.raises(ValueError, match="q is required"):
+        api.search(query="   ")
+    with pytest.raises(ValueError):
+        api.search(query="x", entity_type="bogus")
+    with pytest.raises(KeyError):
+        api.search(query="x", case_id="case:missing")
+    with pytest.raises(KeyError):
+        api.search(query="x", case_id="alice")
+
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+
+    def _get(path: str):
+        t = threading.Thread(target=server.handle_request, daemon=True)
+        t.start()
+        try:
+            with urlopen(f"http://127.0.0.1:{port}{path}", timeout=3) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    status, payload = _get("/api/search?q=github&limit=10")
+    assert status == 200
+    assert payload["counts"] == {"entities": 1, "evidence": 1, "edges": 1}
+    assert payload["entities"][0]["value"] == "https://github.com/alice"
+
+    status, payload = _get("/api/search?q=github&case=Search+Case")
+    assert status == 200
+    assert payload["case_id"] == case.id
+
+    status, payload = _get("/api/search?q=github&type=profile")
+    assert status == 200
+    assert payload["type"] == "profile"
+    assert payload["entities"][0]["id"] == profile.id
+    assert payload["evidence"] == []
+
+    status, payload = _get("/api/search")
+    assert status == 400
+    status, payload = _get("/api/search?q=github&type=bogus")
+    assert status == 400
+    status, payload = _get("/api/search?q=github&case=case:missing")
+    assert status == 404
+
+    status, payload = _get("/")
+    assert status == 200
+    assert any("/api/search" in item for item in payload["endpoints"])
     server.server_close()
 
 
