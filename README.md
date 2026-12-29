@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **1047** across 13 categories |
-| Tests | **1502** passing (`python -m pytest`) |
+| Tests | **1505** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -40,6 +40,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - **Full-text graph search** (`graph search` / `GET /api/search` / UI search box): one case-insensitive query across entities (id/label/value/properties), evidence (summary/source/kind/data), and edges (label/type), with optional entity-type and case-scope filters and per-section limits.
 - **Case dashboard metrics** (`graph case-summary` / `GET /api/case-summary` / UI Case members panel): member counts by type, edge counts by type, evidence counts by kind, first/last observed window, and the top connected members for any case id or label.
 - **Analyst notes and evidence capture** (`graph add-evidence` / `POST /api/evidence` / UI "Add evidence / note" form): attach typed evidence (kind, summary, source, timestamp, confidence, raw reference, JSON data) to any entity or case; notes immediately join the timeline, search index, case metrics, and case packs. Edit records in place (`graph edit-evidence`, `POST /api/evidence/update`, per-row edit form) and remove them (`graph delete-evidence`, `POST /api/evidence/delete`, per-row delete), with deterministic ids moving to match edited content.
+- **Watchlist JSON API** (`GET /api/watchlist`, `GET /api/watch-history?username=&limit=`, `POST /api/watch/add`, `POST /api/watch/remove`): read watches and run history or manage watched usernames from the same local server/UI instead of the CLI only.
 - **Shared server-side layouts** (`GET/POST /api/layouts`, `GET /api/layout?name=`, `POST /api/layout/delete`, UI "Save shared" / "Load shared" / "Delete shared"): persist named node-position layouts in `graph.db` alongside the local browser copy, so layouts follow a case across browsers and machines. Saves validate the schema, root entity, coordinate bounds, and view; lists filter by root and report node counts. Manage the same store from the CLI: `graph layout save <name> --file layout.json` (or `--file -` from stdin, accepting the UI export format or a `{name, layout}` wrapper), `graph layout list [--root ID]`, `graph layout show <name> [--json]`, and `graph layout delete <name>`.
 - **Anti-bot/challenge handling**: status-aware challenge-page detection (strong Cloudflare/DDoS-Guard/Turnstile/AWS WAF interstitials under any status; generic captcha/bot-script markers only on blocked statuses or challenge-shaped small pages; never on normal pages carrying reCAPTCHA config or bot-management scripts), `cf-mitigated`, same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
 - **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial or blocks the httpx TLS handshake, a solver backend clears it once per host; clearance cookies and the matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly. Backends: FlareSolverr service, curl_cffi browser TLS/HTTP2 impersonation, and local Playwright Chromium with system Chrome/Edge fallback, anti-automation init script, and Turnstile checkbox clicking.
@@ -491,8 +492,10 @@ unforgotten graph serve --host 127.0.0.1 --port 8787
 # /api/timeline?username=alice&case=<case_id>&kind=username_probe&limit=100,
 # /api/search?q=github&type=&case=&limit=50, /api/case-summary?case=<case_id>,
 # /api/case-pack?case=<case_id>&formats=html,md (zip download),
-# /api/layouts?root=<root_id>&limit=200, /api/layout?name=<layout_name>
-# Edit API (POST JSON): /api/entities, /api/cases, /api/case-members, /api/evidence, /api/evidence/update, /api/evidence/delete, /api/merge, /api/layouts, /api/layout/delete
+# /api/layouts?root=<root_id>&limit=200, /api/layout?name=<layout_name>,
+# /api/watchlist?limit=200, /api/watch-history?username=alice&limit=50
+# Edit API (POST JSON): /api/entities, /api/cases, /api/case-members, /api/evidence, /api/evidence/update, /api/evidence/delete, /api/merge, /api/layouts, /api/layout/delete,
+# /api/watch/add {username, platforms?, categories?, exclude_platforms?, exclude_categories?, interval_seconds?}, /api/watch/remove {username}
 # Shared layouts from the CLI: save a UI-exported layout JSON under a name, list/show/delete
 unforgotten graph layout save "Desk" --file layout.json
 unforgotten graph layout list --root <entity_id> --json
@@ -732,7 +735,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1502 tests** (per-platform contract checks across 1047 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1505 tests** (per-platform contract checks across 1047 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

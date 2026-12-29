@@ -14,6 +14,7 @@ from unforgotten.core.graph import Confidence, Entity, EntityType, Evidence, ent
 from unforgotten.core.transform_registry import TransformRegistry
 from unforgotten.export.case_pack import build_case_pack_bytes, case_pack_filename
 from unforgotten.storage.graph import GraphStore
+from unforgotten.storage.watchlist import WatchStore
 
 MAX_REQUEST_BODY_BYTES = 1_048_576
 
@@ -26,11 +27,31 @@ def _json_default(value: Any) -> Any:
     return str(value)
 
 
+def _string_list_field(body: dict[str, Any], key: str) -> list[str] | None:
+    """Read an optional list-of-strings field, rejecting non-list values."""
+    raw = body.get(key)
+    if raw is None:
+        return None
+    if isinstance(raw, str) or not isinstance(raw, (list, tuple)):
+        raise ValueError(f"{key} must be a JSON array of strings")
+    cleaned: list[str] = []
+    for item in raw:
+        if not isinstance(item, (str, int, float)) or isinstance(item, bool):
+            raise ValueError(f"{key} must be a JSON array of strings")
+        text = str(item).strip()
+        if text:
+            cleaned.append(text)
+    return cleaned
+
+
 class GraphApi:
     """Local graph API facade: read queries plus edit actions."""
 
-    def __init__(self, store: GraphStore | None = None) -> None:
+    def __init__(
+        self, store: GraphStore | None = None, watchlist: WatchStore | None = None
+    ) -> None:
         self.store = store or GraphStore()
+        self.watchlist = watchlist or WatchStore()
 
     def stats(self) -> dict[str, Any]:
         entities = self.store.list_entities(limit=100000)
@@ -370,6 +391,36 @@ class GraphApi:
             return False
         return self.store.delete_layout(target)
 
+    def watches(self, *, limit: int = 200) -> list[dict[str, Any]]:
+        return self.watchlist.list(limit=max(1, limit))
+
+    def watch_history(
+        self, *, username: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        return self.watchlist.history(username, limit=max(1, min(limit, 1000)))
+
+    def add_watch(
+        self,
+        *,
+        username: str,
+        platforms: list[Any] | None = None,
+        categories: list[Any] | None = None,
+        exclude_platforms: list[Any] | None = None,
+        exclude_categories: list[Any] | None = None,
+        interval_seconds: int = 21600,
+    ) -> dict[str, Any]:
+        return self.watchlist.add(
+            username,
+            platforms=platforms,
+            categories=categories,
+            exclude_platforms=exclude_platforms,
+            exclude_categories=exclude_categories,
+            interval_seconds=interval_seconds,
+        )
+
+    def remove_watch(self, *, username: str) -> bool:
+        return self.watchlist.remove(username)
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -628,6 +679,27 @@ def make_handler(api: GraphApi):
                         return
                     self._send_json(HTTPStatus.OK, item)
                     return
+                if path == "/api/watchlist":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "items": api.watches(
+                                limit=int(self._q("limit", "200") or "200"),
+                            )
+                        },
+                    )
+                    return
+                if path == "/api/watch-history":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "items": api.watch_history(
+                                username=self._q("username"),
+                                limit=int(self._q("limit", "50") or "50"),
+                            )
+                        },
+                    )
+                    return
                 if path == "/ui":
                     body = GRAPH_UI_HTML.encode("utf-8")
                     self.send_response(HTTPStatus.OK)
@@ -662,6 +734,8 @@ def make_handler(api: GraphApi):
                                 "/api/case-pack?case=<case_id>&formats=html,md",
                                 "/api/layouts?root=<root_id>&limit=200",
                                 "/api/layout?name=<layout_name>",
+                                "/api/watchlist?limit=200",
+                                "/api/watch-history?username=alice&limit=50",
                             ],
                             "mutations": [
                                 "POST /api/entities {type, value, label?, properties?}",
@@ -673,6 +747,8 @@ def make_handler(api: GraphApi):
                                 "POST /api/merge {primary_id, duplicate_id}",
                                 "POST /api/layouts {name, layout}",
                                 "POST /api/layout/delete {name}",
+                                "POST /api/watch/add {username, platforms?, categories?, exclude_platforms?, exclude_categories?, interval_seconds?}",
+                                "POST /api/watch/remove {username}",
                             ],
                         },
                     )
@@ -805,6 +881,33 @@ def make_handler(api: GraphApi):
                         raise KeyError(str(name))
                     self._send_json(HTTPStatus.OK, {"ok": True, "name": str(name), "deleted": True})
                     return
+                if path == "/api/watch/add":
+                    username = body.get("username")
+                    if not username or not str(username).strip():
+                        raise ValueError("username is required")
+                    interval = body.get("interval_seconds", 21600)
+                    if isinstance(interval, bool) or not isinstance(interval, int):
+                        raise ValueError("interval_seconds must be an integer")
+                    item = api.add_watch(
+                        username=str(username),
+                        platforms=_string_list_field(body, "platforms"),
+                        categories=_string_list_field(body, "categories"),
+                        exclude_platforms=_string_list_field(body, "exclude_platforms"),
+                        exclude_categories=_string_list_field(body, "exclude_categories"),
+                        interval_seconds=interval,
+                    )
+                    self._send_json(HTTPStatus.CREATED, {"ok": True, "watch": item})
+                    return
+                if path == "/api/watch/remove":
+                    username = body.get("username")
+                    if not username or not str(username).strip():
+                        raise ValueError("username is required")
+                    if not api.remove_watch(username=str(username)):
+                        raise KeyError(str(username))
+                    self._send_json(
+                        HTTPStatus.OK, {"ok": True, "username": str(username), "deleted": True}
+                    )
+                    return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "path": path})
             except KeyError as exc:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "id": str(exc)})
@@ -822,8 +925,12 @@ def make_handler(api: GraphApi):
 
 
 def serve_graph_api(
-    *, host: str = "127.0.0.1", port: int = 8787, store: GraphStore | None = None
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8787,
+    store: GraphStore | None = None,
+    watchlist: WatchStore | None = None,
 ) -> ThreadingHTTPServer:
-    api = GraphApi(store=store)
+    api = GraphApi(store=store, watchlist=watchlist)
     server = ThreadingHTTPServer((host, port), make_handler(api))
     return server
