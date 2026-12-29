@@ -687,6 +687,31 @@ def build_parser() -> argparse.ArgumentParser:
     graph_case_remove.add_argument("case_id", help="Case entity id.")
     graph_case_remove.add_argument("entity_id", help="Entity id to detach.")
 
+    graph_layout = graph_sub.add_parser(
+        "layout", help="Manage named shared node layouts stored with the graph."
+    )
+    graph_layout_sub = graph_layout.add_subparsers(dest="graph_layout_command", required=True)
+    layout_list = graph_layout_sub.add_parser("list", help="List saved shared layouts.")
+    layout_list.add_argument("--root", help="Only list layouts for this root entity id.")
+    layout_list.add_argument("--limit", type=int, default=200, help="Max layouts to show.")
+    layout_list.add_argument("--json", action="store_true", help="Print JSON result.")
+    layout_show = graph_layout_sub.add_parser("show", help="Show one saved layout.")
+    layout_show.add_argument("name", help="Layout name.")
+    layout_show.add_argument("--json", action="store_true", help="Print full layout JSON.")
+    layout_save = graph_layout_sub.add_parser(
+        "save", help="Save a layout JSON file (UI export format) under a name."
+    )
+    layout_save.add_argument("name", help="Layout name.")
+    layout_save.add_argument(
+        "--file",
+        required=True,
+        help="Layout JSON file path, or '-' to read the layout from stdin.",
+    )
+    layout_save.add_argument("--json", action="store_true", help="Print JSON result.")
+    layout_delete = graph_layout_sub.add_parser("delete", help="Delete a saved layout.")
+    layout_delete.add_argument("name", help="Layout name.")
+    layout_delete.add_argument("--json", action="store_true", help="Print JSON result.")
+
     watch = sub.add_parser(
         "watch",
         help="Watchlist: monitor usernames on an interval and report profile changes.",
@@ -2395,6 +2420,94 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             console.print(f"Detached entity from case: {args.entity_id} -> {args.case_id}")
             return 0
         raise ValidationError("Unknown graph case command.")
+
+    if args.graph_command == "layout":
+        layout_cmd = args.graph_layout_command
+        if layout_cmd == "list":
+            items = app.graph.list_layouts(
+                root_id=getattr(args, "root", None) or None,
+                limit=getattr(args, "limit", 200),
+            )
+            if getattr(args, "json", False):
+                print(json.dumps(items, ensure_ascii=False, indent=2))
+                return 0
+            if not items:
+                render_notice(console, "No saved layouts found.")
+                return 0
+            table = Table(title="Shared layouts", show_lines=False)
+            table.add_column("Name", style="cyan")
+            table.add_column("Root", style="dim")
+            table.add_column("Nodes", justify="right")
+            table.add_column("Saved at", style="dim")
+            for item in items:
+                table.add_row(
+                    item["name"],
+                    item["root_id"],
+                    str(item["node_count"]),
+                    item["savedAt"],
+                )
+            console.print(table)
+            console.print(f"Total: {len(items)}")
+            return 0
+        if layout_cmd == "show":
+            item = app.graph.get_layout(args.name)
+            if item is None:
+                raise ValidationError(f"Layout not found: {args.name}")
+            if getattr(args, "json", False):
+                print(json.dumps(item, ensure_ascii=False, indent=2))
+                return 0
+            console.print(f"Name:     {item['name']}")
+            console.print(f"Root:     {item['root_id']}")
+            console.print(f"Nodes:    {len(item.get('positions') or {})}")
+            console.print(f"Saved at: {item.get('savedAt', '')}")
+            if item.get("view"):
+                console.print(f"View:     {json.dumps(item['view'], ensure_ascii=False)}")
+            return 0
+        if layout_cmd == "save":
+            source = args.file
+            try:
+                raw = (
+                    sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
+                )
+            except OSError as exc:
+                raise ValidationError(f"Could not read layout file '{source}': {exc}") from exc
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise ValidationError(f"Invalid layout JSON: {exc}") from exc
+            if (
+                isinstance(data, dict)
+                and isinstance(data.get("layout"), dict)
+                and not data.get("positions")
+            ):
+                data = data["layout"]
+            try:
+                saved = app.graph.save_layout(args.name, data)
+            except KeyError as exc:
+                raise ValidationError(
+                    f"Graph entity not found for layout root: {exc.args[0]}"
+                ) from exc
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+            if getattr(args, "json", False):
+                print(json.dumps(saved, ensure_ascii=False, indent=2))
+                return 0
+            console.print(
+                f"Layout saved: {saved['name']} ({len(saved['positions'])} nodes, "
+                f"root {saved['root_id']})"
+            )
+            return 0
+        if layout_cmd == "delete":
+            if not app.graph.delete_layout(args.name):
+                raise ValidationError(f"Layout not found: {args.name}")
+            if getattr(args, "json", False):
+                print(
+                    json.dumps({"deleted": True, "name": args.name}, ensure_ascii=False, indent=2)
+                )
+                return 0
+            console.print(f"Layout deleted: {args.name}")
+            return 0
+        raise ValidationError("Unknown graph layout command.")
 
     raise ValidationError("Unknown graph command.")
 
