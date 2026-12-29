@@ -757,6 +757,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     watch_show.add_argument("username", help="Watched username.")
     watch_show.add_argument("--json", action="store_true", help="Print JSON result.")
+    watch_history = watch_sub.add_parser("history", help="Show recorded watch runs, newest first.")
+    watch_history.add_argument(
+        "username", nargs="?", help="Limit history to this watched username."
+    )
+    watch_history.add_argument(
+        "--limit", type=int, default=50, help="Max runs to show (default 50)."
+    )
+    watch_history.add_argument("--json", action="store_true", help="Print JSON result.")
     watch_remove = watch_sub.add_parser("remove", help="Remove a watched username.")
     watch_remove.add_argument("username", help="Watched username.")
     watch_run = watch_sub.add_parser(
@@ -2719,6 +2727,38 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 f"Last change:   +{counts['added']} new, -{counts['removed']} removed, "
                 f"~{counts['changed']} changed"
             )
+        return 0
+
+    if cmd == "history":
+        username = args.username.strip() if args.username else None
+        runs = app.watchlist.history(username, limit=max(1, min(int(args.limit), 1000)))
+        if getattr(args, "json", False):
+            print(json.dumps(runs, ensure_ascii=False, indent=2))
+            return 0
+        if not runs:
+            target = f" for {username}" if username else ""
+            render_notice(console, f"No watch runs recorded{target}.")
+            return 0
+        table = Table(title="Watch history", show_lines=False)
+        table.add_column("When", style="dim")
+        table.add_column("Username", style="cyan")
+        table.add_column("Found", justify="right")
+        table.add_column("Changes")
+        table.add_column("Status")
+        for run in runs:
+            when = (run.get("run_at") or "-")[:19].replace("T", " ")
+            if run.get("error"):
+                changes = "-"
+                status = f"error: {run['error']}"
+            elif run.get("first_run"):
+                changes = "-"
+                status = "baseline"
+            else:
+                changes = f"+{run['added']} -{run['removed']} ~{run['changed']}"
+                status = "changed" if run.get("has_changes") else "clean"
+            table.add_row(when, run["username"], str(run["found"]), changes, status)
+        console.print(table)
+        console.print(f"Total: {len(runs)}")
         return 0
 
     if cmd == "remove":

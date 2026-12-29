@@ -245,6 +245,61 @@ def test_watch_store_crud_and_baseline_preservation(tmp_path):
     assert store.list() == []
 
 
+def test_watch_store_history_and_error_rows(tmp_path):
+    store = WatchStore(tmp_path / "watchlist.db")
+    watch = store.add("alice", platforms=["github"], interval_seconds=3600)
+    store.record_run(
+        watch["id"],
+        investigation_id="inv-1",
+        found_count=2,
+        baseline={"github": {}, "reddit": {}},
+        change=None,
+        run_at="2026-01-01T00:00:00+00:00",
+    )
+    store.record_run(
+        watch["id"],
+        investigation_id="inv-2",
+        found_count=3,
+        baseline={"github": {}, "reddit": {}, "gitlab": {}},
+        change={
+            "added": [{"provider_id": "gitlab"}],
+            "removed": [{"provider_id": "reddit"}],
+            "changed": [
+                {
+                    "provider_id": "github",
+                    "old": {"confidence": "high"},
+                    "new": {"confidence": "low"},
+                }
+            ],
+            "unchanged": 0,
+        },
+        run_at="2026-01-01T01:00:00+00:00",
+    )
+    store.record_error(watch["id"], "boom")
+
+    runs = store.history("alice")
+    assert [run["investigation_id"] for run in runs] == [None, "inv-2", "inv-1"]
+    assert runs[0]["error"] == "boom"
+    assert runs[0]["first_run"] is False
+    assert runs[0]["has_changes"] is False
+    assert runs[1]["added"] == 1
+    assert runs[1]["removed"] == 1
+    assert runs[1]["changed"] == 1
+    assert runs[1]["unchanged"] == 0
+    assert runs[1]["has_changes"] is True
+    assert runs[1]["change"]["added"][0]["provider_id"] == "gitlab"
+    assert runs[2]["first_run"] is True
+    assert runs[2]["found"] == 2
+    assert runs[2]["has_changes"] is False
+    assert store.history("ALICE", limit=1) == runs[:1]
+    assert store.history("bob") == []
+
+    store.add("bob")
+    assert len(store.history()) == 3
+    assert store.clear() == 2
+    assert store.history() == []
+
+
 def test_run_watch_first_run_and_change_detection(tmp_path):
     app = _app(tmp_path)
     calls: list[dict] = []

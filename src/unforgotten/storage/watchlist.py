@@ -29,6 +29,24 @@ CREATE TABLE IF NOT EXISTS watches (
     last_change_json TEXT,
     last_error TEXT
 );
+CREATE TABLE IF NOT EXISTS watch_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    watch_id INTEGER,
+    username TEXT NOT NULL COLLATE NOCASE,
+    run_at TEXT NOT NULL,
+    investigation_id TEXT,
+    found_count INTEGER NOT NULL DEFAULT 0,
+    added_count INTEGER NOT NULL DEFAULT 0,
+    removed_count INTEGER NOT NULL DEFAULT 0,
+    changed_count INTEGER NOT NULL DEFAULT 0,
+    unchanged_count INTEGER NOT NULL DEFAULT 0,
+    first_run INTEGER NOT NULL DEFAULT 0,
+    has_changes INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    change_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_watch_runs_username_id
+    ON watch_runs(username COLLATE NOCASE, id DESC);
 """
 
 
@@ -170,6 +188,10 @@ class WatchStore:
             )
             return cur.rowcount > 0
 
+    def _watch_username(self, conn: sqlite3.Connection, watch_id: int) -> str | None:
+        row = conn.execute("SELECT username FROM watches WHERE id = ?", (int(watch_id),)).fetchone()
+        return str(row["username"]) if row is not None else None
+
     def record_run(
         self,
         watch_id: int,
@@ -180,6 +202,13 @@ class WatchStore:
         change: dict[str, Any] | None,
         run_at: str | None = None,
     ) -> None:
+        timestamp = run_at or utc_now_iso()
+        counts = {
+            key: len((change or {}).get(key) or []) for key in ("added", "removed", "changed")
+        }
+        unchanged = int((change or {}).get("unchanged", 0) or 0)
+        first_run = change is None
+        has_changes = bool(counts["added"] or counts["removed"] or counts["changed"])
         with self._connection() as conn:
             conn.execute(
                 """
@@ -193,7 +222,7 @@ class WatchStore:
                 WHERE id = ?
                 """,
                 (
-                    run_at or utc_now_iso(),
+                    timestamp,
                     investigation_id,
                     int(found_count),
                     json.dumps(baseline, ensure_ascii=False, sort_keys=True),
@@ -201,17 +230,90 @@ class WatchStore:
                     int(watch_id),
                 ),
             )
+            username = self._watch_username(conn, watch_id)
+            if username is not None:
+                conn.execute(
+                    """
+                    INSERT INTO watch_runs(
+                        watch_id, username, run_at, investigation_id, found_count,
+                        added_count, removed_count, changed_count, unchanged_count,
+                        first_run, has_changes, error, change_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                    """,
+                    (
+                        int(watch_id),
+                        username,
+                        timestamp,
+                        investigation_id,
+                        int(found_count),
+                        counts["added"],
+                        counts["removed"],
+                        counts["changed"],
+                        unchanged,
+                        int(first_run),
+                        int(has_changes),
+                        json.dumps(change, ensure_ascii=False) if change is not None else None,
+                    ),
+                )
 
     def record_error(self, watch_id: int, error: str) -> None:
+        message = str(error)
         with self._connection() as conn:
             conn.execute(
                 "UPDATE watches SET last_error = ? WHERE id = ?",
-                (str(error), int(watch_id)),
+                (message, int(watch_id)),
             )
+            username = self._watch_username(conn, watch_id)
+            if username is not None:
+                conn.execute(
+                    """
+                    INSERT INTO watch_runs(
+                        watch_id, username, run_at, investigation_id, found_count,
+                        added_count, removed_count, changed_count, unchanged_count,
+                        first_run, has_changes, error, change_json
+                    ) VALUES (?, ?, ?, NULL, 0, 0, 0, 0, 0, 0, 0, ?, NULL)
+                    """,
+                    (int(watch_id), username, utc_now_iso(), message),
+                )
+
+    def history(self, username: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """Return recent watch runs, newest first, optionally filtered by username."""
+        capped = max(1, min(int(limit), 1000))
+        with self._connection() as conn:
+            if username:
+                rows = conn.execute(
+                    "SELECT * FROM watch_runs WHERE username = ? ORDER BY id DESC LIMIT ?",
+                    ((username or "").strip(), capped),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM watch_runs ORDER BY id DESC LIMIT ?",
+                    (capped,),
+                ).fetchall()
+        return [self._row_to_history(row) for row in rows]
+
+    def _row_to_history(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": int(row["id"]),
+            "watch_id": int(row["watch_id"]) if row["watch_id"] is not None else None,
+            "username": row["username"],
+            "run_at": row["run_at"],
+            "investigation_id": row["investigation_id"],
+            "found": int(row["found_count"]),
+            "added": int(row["added_count"]),
+            "removed": int(row["removed_count"]),
+            "changed": int(row["changed_count"]),
+            "unchanged": int(row["unchanged_count"]),
+            "first_run": bool(row["first_run"]),
+            "has_changes": bool(row["has_changes"]),
+            "error": row["error"],
+            "change": _loads(row["change_json"], None),
+        }
 
     def clear(self) -> int:
         with self._connection() as conn:
             row = conn.execute("SELECT COUNT(*) AS n FROM watches").fetchone()
             count = int(row["n"] if row else 0)
             conn.execute("DELETE FROM watches")
+            conn.execute("DELETE FROM watch_runs")
             return count

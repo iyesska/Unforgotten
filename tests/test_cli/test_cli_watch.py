@@ -304,6 +304,57 @@ def test_cli_watch_run_errors_continue_and_show_in_list(monkeypatch, tmp_path, c
     assert "bad" in listed and "good" in listed
 
 
+def test_cli_watch_history_json_and_table(monkeypatch, tmp_path, capsys):
+    _history, _graph, _cache, _watchlist = _setup_stores(monkeypatch, tmp_path)
+    scans = [
+        _investigation("inv-1", "alice", [_result("alice", "github")]),
+        _investigation(
+            "inv-2",
+            "alice",
+            [_result("alice", "github"), _result("alice", "gitlab")],
+        ),
+    ]
+
+    def fake_scan(self, usernames, **kwargs):
+        return scans.pop(0), {}
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    assert main(["--no-color", "watch", "add", "alice", "-p", "github"]) == 0
+    capsys.readouterr()
+    assert main(["--no-color", "watch", "run", "alice"]) == 0
+    capsys.readouterr()
+    assert main(["--no-color", "watch", "run", "alice"]) == 0
+    capsys.readouterr()
+
+    code = main(["--no-color", "watch", "history", "--json"])
+    assert code == 0
+    runs = json.loads(capsys.readouterr().out)
+    assert [run["investigation_id"] for run in runs] == ["inv-2", "inv-1"]
+    assert runs[0]["username"] == "alice"
+    assert runs[0]["first_run"] is False
+    assert runs[0]["has_changes"] is True
+    assert runs[0]["added"] == 1
+    assert runs[0]["change"]["added"][0]["provider_id"] == "gitlab"
+    assert runs[1]["first_run"] is True
+    assert runs[1]["found"] == 1
+
+    code = main(["--no-color", "watch", "history", "alice"])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Watch history" in out
+    assert "+1 -0 ~0" in out
+    assert "baseline" in out
+    assert "Total: 2" in out
+
+    code = main(["--no-color", "watch", "history", "alice", "--limit", "1", "--json"])
+    assert code == 0
+    assert len(json.loads(capsys.readouterr().out)) == 1
+
+    code = main(["--no-color", "watch", "history", "nobody"])
+    assert code == 0
+    assert "No watch runs recorded for nobody." in capsys.readouterr().out
+
+
 def test_shell_watch_slash_routes_to_cli(tmp_path):
     app = UnforgottenApp(
         AppConfig(),
