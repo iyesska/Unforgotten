@@ -14,12 +14,12 @@ def test_extra_rows_unique_and_merged_into_registry():
     rows = extra_rows()
     extra_ids = [row.split("|")[0] for row in rows]
     assert len(rows) == len(set(extra_ids))
-    assert len(rows) >= 703
+    assert len(rows) >= 823
 
     providers = builtin_providers()
     ids = [provider.metadata.id for provider in providers]
     assert len(ids) == len(set(ids))
-    assert len(providers) >= 880
+    assert len(providers) >= 1000
 
     registry = ProviderRegistry(providers)
     categories = set(registry.categories())
@@ -89,6 +89,14 @@ def test_expansion_catalog_covers_major_platforms_and_communities():
         "privacyguides-forum",
         "docker-forum",
         "suricata-forum",
+        "mastodon-fr",
+        "beehaw",
+        "peer-tube",
+        "pixelfed-de",
+        "shopify-community",
+        "gitlab-forum",
+        "ravelry",
+        "misskey-design",
     }
     for provider_id in expected:
         provider = registry.get(provider_id)

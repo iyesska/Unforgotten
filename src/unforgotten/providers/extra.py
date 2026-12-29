@@ -762,6 +762,129 @@ sparkfun-forum|SparkFun Forum|tech|https://forum.sparkfun.com|https://forum.spar
 pi-top-forum|pi-top Forum|tech|https://forum.pi-top.com|https://forum.pi-top.com/u/{username}|b
 """
 
+CHUNK_WAVE4 = """
+shopify-community|Shopify Community|finance|https://community.shopify.com|https://community.shopify.com/u/{username}|b
+peplink-forum|Peplink Community Forum|tech|https://forum.peplink.com|https://forum.peplink.com/u/{username}|b
+zammad-community|Zammad Community|tech|https://community.zammad.org|https://community.zammad.org/u/{username}|b
+vikunja-community|Vikunja Community|tech|https://community.vikunja.io|https://community.vikunja.io/u/{username}|b
+questdb-community|QuestDB Community|data|https://community.questdb.io|https://community.questdb.io/u/{username}|b
+perplexity-community|Perplexity Community|tech|https://community.perplexity.ai|https://community.perplexity.ai/u/{username}|b
+replit-community|Replit Community|development|https://community.replit.com|https://community.replit.com/u/{username}|b
+posit-community|Posit Community|data|https://forum.posit.co|https://forum.posit.co/u/{username}|b
+prismic-community|Prismic Community|tech|https://community.prismic.io|https://community.prismic.io/u/{username}|b
+datocms-community|DatoCMS Community|tech|https://community.datocms.com|https://community.datocms.com/u/{username}|b
+crewai-community|CrewAI Community|development|https://community.crewai.com|https://community.crewai.com/u/{username}|b
+plone-community|Plone Community|development|https://community.plone.org|https://community.plone.org/u/{username}|b
+netlify-community|Netlify Community|tech|https://community.netlify.com|https://community.netlify.com/u/{username}|b
+vercel-community|Vercel Community|tech|https://community.vercel.com|https://community.vercel.com/u/{username}|b
+weweb-community|WeWeb Community|tech|https://community.weweb.io|https://community.weweb.io/u/{username}|b
+nocodb-community|NocoDB Community|tech|https://community.nocodb.com|https://community.nocodb.com/u/{username}|b
+teable-community|Teable Community|tech|https://community.teable.io|https://community.teable.io/u/{username}|b
+meteor-forum|Meteor Forums|development|https://forums.meteor.com|https://forums.meteor.com/u/{username}|b
+observable-community|Observable Community|data|https://talk.observablehq.com|https://talk.observablehq.com/u/{username}|b
+sonatype-community|Sonatype Community|development|https://community.sonatype.com|https://community.sonatype.com/u/{username}|b
+dynatrace-community|Dynatrace Community|tech|https://community.dynatrace.com|https://community.dynatrace.com/u/{username}|b
+gitlab-forum|GitLab Forum|development|https://forum.gitlab.com|https://forum.gitlab.com/u/{username}|b
+harness-community|Harness Community|development|https://community.harness.io|https://community.harness.io/u/{username}|b
+parrot-community|Parrot OS Community|security|https://community.parrotsec.org|https://community.parrotsec.org/u/{username}|b
+ovh-community|OVHcloud Community|tech|https://community.ovh.com|https://community.ovh.com/u/{username}|b
+brevo-community|Brevo Community|tech|https://community.brevo.com|https://community.brevo.com/u/{username}|b
+coda-community|Coda Community|tech|https://community.coda.io|https://community.coda.io/u/{username}|b
+logseq-forum|Logseq Forum|knowledge|https://discuss.logseq.com|https://discuss.logseq.com/u/{username}|b
+onlyoffice-community|ONLYOFFICE Community|tech|https://community.onlyoffice.com|https://community.onlyoffice.com/u/{username}|b
+owncloud-central|ownCloud Central|tech|https://central.owncloud.org|https://central.owncloud.org/u/{username}|b
+seafile-forum|Seafile Forum|tech|https://forum.seafile.com|https://forum.seafile.com/u/{username}|b
+cyberpanel-community|CyberPanel Community|tech|https://community.cyberpanel.net|https://community.cyberpanel.net/u/{username}|b
+icinga-community|Icinga Community|tech|https://community.icinga.com|https://community.icinga.com/u/{username}|b
+librenms-community|LibreNMS Community|tech|https://community.librenms.org|https://community.librenms.org/u/{username}|b
+hestiacp-forum|HestiaCP Forum|tech|https://forum.hestiacp.com|https://forum.hestiacp.com/u/{username}|b
+kinsta-community|Kinsta Community|tech|https://community.kinsta.com|https://community.kinsta.com/u/{username}|b
+endlessos-community|Endless OS Community|tech|https://community.endlessos.com|https://community.endlessos.com/u/{username}|b
+freecad-forum|FreeCAD Forum|creative|https://forum.freecad.org|https://forum.freecad.org/u/{username}|b
+shotcut-forum|Shotcut Forum|video|https://forum.shotcut.org|https://forum.shotcut.org/u/{username}|b
+mstdn-jp|mstdn.jp|social|https://mstdn.jp|https://mstdn.jp/@{username}|b
+pawoo|Pawoo|social|https://pawoo.net|https://pawoo.net/@{username}|b
+universeodon|Universeodon|social|https://universeodon.com|https://universeodon.com/@{username}|b
+mastodon-nl|Mastodon.nl|social|https://mastodon.nl|https://mastodon.nl/@{username}|b
+mastodon-de|Mastodon.de|social|https://mastodon.de|https://mastodon.de/@{username}|b
+tchncs-social|social.tchncs.de|social|https://social.tchncs.de|https://social.tchncs.de/@{username}|b
+troet-cafe|troet.cafe|social|https://troet.cafe|https://troet.cafe/@{username}|b
+gamedev-place|gamedev.place|social|https://gamedev.place|https://gamedev.place/@{username}|b
+fediscience|FediScience|social|https://fediscience.org|https://fediscience.org/@{username}|b
+mstdn-party|mstdn.party|social|https://mstdn.party|https://mstdn.party/@{username}|b
+mstdn-ca|mstdn.ca|social|https://mstdn.ca|https://mstdn.ca/@{username}|b
+mastodon-green|Mastodon.green|social|https://mastodon.green|https://mastodon.green/@{username}|b
+mastodon-art|Mastodon.ART|creative|https://mastodon.art|https://mastodon.art/@{username}|b
+mastodon-xyz|Mastodon.xyz|social|https://mastodon.xyz|https://mastodon.xyz/@{username}|b
+vivaldi-social|Vivaldi Social|social|https://social.vivaldi.net|https://social.vivaldi.net/@{username}|b
+floss-social|FLOSS.social|social|https://floss.social|https://floss.social/@{username}|b
+osm-town|OpenStreetMap Town|social|https://en.osm.town|https://en.osm.town/@{username}|b
+mastodon-cloud|Mastodon.cloud|social|https://mastodon.cloud|https://mastodon.cloud/@{username}|b
+mastodon-au|Mastodon.au|social|https://mastodon.au|https://mastodon.au/@{username}|b
+mastodon-nz|Mastodon.nz|social|https://mastodon.nz|https://mastodon.nz/@{username}|b
+mastodon-org-uk|Mastodon.org.uk|social|https://mastodon.org.uk|https://mastodon.org.uk/@{username}|b
+mastodon-fr|Mastodon.fr|social|https://mastodon.fr|https://mastodon.fr/@{username}|b
+mastodon-be|Mastodon.be|social|https://mastodon.be|https://mastodon.be/@{username}|b
+mastodon-com-tr|Mastodon.com.tr|social|https://mastodon.com.tr|https://mastodon.com.tr/@{username}|b
+mstdn-plus|MSTDN+|social|https://mstdn.plus|https://mstdn.plus/@{username}|b
+mstdn-games|Mastodon Games|gaming|https://mstdn.games|https://mstdn.games/@{username}|b
+mstdn-fr|mstdn.fr|social|https://mstdn.fr|https://mstdn.fr/@{username}|b
+mamot|Mamot|social|https://mamot.fr|https://mamot.fr/@{username}|b
+pouet-chapril|Pouet! Chapril|social|https://pouet.chapril.org|https://pouet.chapril.org/@{username}|b
+framapiaf|Framapiaf|social|https://framapiaf.org|https://framapiaf.org/@{username}|b
+g3l-social|m.g3l.org|social|https://m.g3l.org|https://m.g3l.org/@{username}|b
+dragon-style|Dragon Style|social|https://dragon.style|https://dragon.style/@{username}|b
+tech-lgbt|tech.lgbt|social|https://tech.lgbt|https://tech.lgbt/@{username}|b
+scholar-social|Scholar Social|education|https://scholar.social|https://scholar.social/@{username}|b
+gamedev-mastodon|Mastodon Gamedev Place|gaming|https://mastodon.gamedev.place|https://mastodon.gamedev.place/@{username}|b
+mastodon-top|Mastodon.top|social|https://mastodon.top|https://mastodon.top/@{username}|b
+mastodon-sk|Mastodon.sk|social|https://mastodon.sk|https://mastodon.sk/@{username}|b
+beehaw|Beehaw|social|https://beehaw.org|https://beehaw.org/u/{username}|b
+midwest-social|Midwest Social|social|https://midwest.social|https://midwest.social/u/{username}|b
+lemmygrad|Lemmygrad|social|https://lemmygrad.ml|https://lemmygrad.ml/u/{username}|b
+lemmy-sdf|SDF Lemmy|social|https://lemmy.sdf.org|https://lemmy.sdf.org/u/{username}|b
+tchncs-lemmy|tchncs Lemmy|tech|https://discuss.tchncs.de|https://discuss.tchncs.de/u/{username}|b
+lemmy-cafe|Lemmy Cafe|social|https://lemmy.cafe|https://lemmy.cafe/u/{username}|b
+lemmy-today|Lemmy Today|social|https://lemmy.today|https://lemmy.today/u/{username}|b
+feddit-it|Feddit.it|social|https://feddit.it|https://feddit.it/u/{username}|b
+feddit-nl|Feddit.nl|social|https://feddit.nl|https://feddit.nl/u/{username}|b
+lemmy-zip|Lemmy.zip|social|https://lemmy.zip|https://lemmy.zip/u/{username}|b
+lemmy-pt|Lemmy.pt|social|https://lemmy.pt|https://lemmy.pt/u/{username}|b
+peer-tube|PeerTube|video|https://peer.tube|https://peer.tube/a/{username}|b
+diode-zone|Diode Zone|video|https://diode.zone|https://diode.zone/a/{username}|b
+peertube-tv|PeerTube.tv|video|https://peertube.tv|https://peertube.tv/a/{username}|b
+peertube-social|PeerTube.social|video|https://peertube.social|https://peertube.social/a/{username}|b
+video-ploud|Ploud Video|video|https://video.ploud.fr|https://video.ploud.fr/a/{username}|b
+tchncs-tube|tchncs tube|video|https://tube.tchncs.de|https://tube.tchncs.de/a/{username}|b
+peertube-wtf|PeerTube.wtf|video|https://peertube.wtf|https://peertube.wtf/a/{username}|b
+peertube-uno|PeerTube.uno|video|https://peertube.uno|https://peertube.uno/a/{username}|b
+peertube-ch|PeerTube.ch|video|https://peertube.ch|https://peertube.ch/a/{username}|b
+peertube-stream|PeerTube.stream|video|https://peertube.stream|https://peertube.stream/a/{username}|b
+peertube-party|PeerTube.party|video|https://peertube.party|https://peertube.party/a/{username}|b
+peertube-cpy|PeerTube.cpy.re|video|https://peertube.cpy.re|https://peertube.cpy.re/a/{username}|b
+peertube-uk|PeerTube.co.uk|video|https://peertube.co.uk|https://peertube.co.uk/a/{username}|b
+pixelfed-de|Pixelfed.de|creative|https://pixelfed.de|https://pixelfed.de/{username}|b
+pixelfed-fr|Pixelfed.fr|creative|https://pixelfed.fr|https://pixelfed.fr/{username}|b
+pixelfed-art|Pixelfed.art|creative|https://pixelfed.art|https://pixelfed.art/{username}|b
+pixelfed-ca|Pixelfed.ca|creative|https://pixelfed.ca|https://pixelfed.ca/{username}|b
+pixelfed-nz|Pixelfed.nz|creative|https://pixelfed.nz|https://pixelfed.nz/{username}|b
+pixelfed-au|Pixelfed.au|creative|https://pixelfed.au|https://pixelfed.au/{username}|b
+pixelfed-ch|Pixelfed.ch|creative|https://pixelfed.ch|https://pixelfed.ch/{username}|b
+pixelfed-es|Pixelfed.es|creative|https://pixelfed.es|https://pixelfed.es/{username}|b
+pixelfed-dk|Pixelfed.dk|creative|https://pixelfed.dk|https://pixelfed.dk/{username}|b
+pixelfed-no|Pixelfed.no|creative|https://pixelfed.no|https://pixelfed.no/{username}|b
+pixelfed-pl|Pixelfed.pl|creative|https://pixelfed.pl|https://pixelfed.pl/{username}|b
+pixelfed-cz|Pixelfed.cz|creative|https://pixelfed.cz|https://pixelfed.cz/{username}|b
+pixelfed-si|Pixelfed.si|creative|https://pixelfed.si|https://pixelfed.si/{username}|b
+ravelry|Ravelry|creative|https://www.ravelry.com|https://www.ravelry.com/people/{username}|b
+myfitnesspal|MyFitnessPal|social|https://www.myfitnesspal.com|https://www.myfitnesspal.com/profile/{username}|b
+cameo|Cameo|creative|https://www.cameo.com|https://www.cameo.com/{username}|b
+spinster|Spinster|social|https://spinster.xyz|https://spinster.xyz/users/{username}|b
+misskey-design|Misskey.design|creative|https://misskey.design|https://misskey.design/@{username}|b
+misskey-art|Misskey.art|creative|https://misskey.art|https://misskey.art/@{username}|b
+misskey-jp|Misskey.jp|social|https://misskey.jp|https://misskey.jp/@{username}|b
+"""
+
 
 class TableProvider(StatusCodeProvider):
     """Status-code provider driven by a catalogue row instead of a bespoke class."""
@@ -857,6 +980,7 @@ def extra_rows() -> list[str]:
         CHUNK_FORUMS,
         CHUNK_EXPANSION,
         CHUNK_WAVE3,
+        CHUNK_WAVE4,
     )
     rows: list[str] = []
     for chunk in chunks:
