@@ -92,7 +92,7 @@ class UnforgottenApp:
         if timeout is not None:
             options.timeout = timeout
         if concurrency is not None:
-            options.concurrency = concurrency
+            options.concurrency = max(1, int(concurrency))
         if retries is not None:
             options.retries = retries
         if include_nsfw is not None:

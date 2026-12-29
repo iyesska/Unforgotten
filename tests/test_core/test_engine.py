@@ -126,6 +126,45 @@ def test_retry_delay_falls_back_on_missing_or_invalid_retry_after():
     assert retry_delay_seconds(missing, 4) == pytest.approx(1.2)
 
 
+def test_retry_backoff_releases_concurrency_slot(monkeypatch):
+    import unforgotten.engine.scanner as scanner_module
+
+    monkeypatch.setattr(scanner_module, "retry_delay_seconds", lambda response, attempt: 0.05)
+    seen: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        if host == "a.test":
+            seen.append("a")
+            if seen.count("a") == 1:
+                return httpx.Response(429, text="slow down")
+            return httpx.Response(200, text="ok")
+        seen.append("b")
+        return httpx.Response(200, text="ok")
+
+    options = ScanOptions(
+        use_cache=False,
+        timeout=5.0,
+        retries=1,
+        concurrency=1,
+        host_concurrency=2,
+        warmup_on_challenge=False,
+        delay_ms=0,
+        jitter_ms=0,
+    )
+    engine = SearchEngine(options=options, transport=httpx.MockTransport(handler))
+    results = asyncio.run(
+        engine.scan(
+            ["alice"],
+            [_NamedProvider("a", "a.test"), _NamedProvider("b", "b.test")],
+        )
+    )
+    assert [r.status for r in results] == [MatchStatus.FOUND, MatchStatus.FOUND]
+    # While the first provider sleeps through its retry backoff, the single
+    # concurrency slot is free for the other provider.
+    assert seen == ["a", "b", "a"]
+
+
 class _NamedProvider(StatusCodeProvider):
     def __init__(
         self, provider_id: str, host: str = "example.test", accept: str | None = None

@@ -131,6 +131,39 @@ def test_app_scan_ghost_preset_sets_evasion_knobs(monkeypatch):
     assert options.jitter_ms == 50
 
 
+def test_scan_options_default_concurrency_and_clamp(monkeypatch):
+    from unforgotten.engine.scanner import ScanOptions
+
+    options = ScanOptions.from_defaults(ScanDefaults())
+    assert options.concurrency == 64
+    assert ScanOptions.from_defaults(ScanDefaults(concurrency=0)).concurrency == 1
+    assert ScanOptions.from_defaults(ScanDefaults(concurrency=-5)).concurrency == 1
+
+    monkeypatch.setattr(app_module, "HistoryStore", _DummyStore)
+    monkeypatch.setattr(app_module, "CacheStore", _DummyStore)
+    monkeypatch.setattr(app_module, "GraphStore", _DummyStore)
+    monkeypatch.setattr(
+        app_module,
+        "GraphProjection",
+        lambda store=None: type("P", (), {"project_investigation": lambda self, inv: {}})(),
+    )
+    captured: dict[str, object] = {}
+
+    class FakeEngine:
+        def __init__(self, *, options, cache):
+            captured["options"] = options
+
+        async def scan(self, usernames, providers, progress_callback=None):
+            return []
+
+    monkeypatch.setattr(app_module, "SearchEngine", FakeEngine)
+    app = UnforgottenApp(config=AppConfig())
+    app.scan(["alice"], platforms=["github"], save_history=False, concurrency=0)
+    assert captured["options"].concurrency == 1
+    app.scan(["alice"], platforms=["github"], save_history=False, concurrency=128)
+    assert captured["options"].concurrency == 128
+
+
 def test_scan_options_from_defaults_reads_new_stealth_fields():
     from unforgotten.engine.scanner import ScanOptions
 

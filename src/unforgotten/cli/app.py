@@ -69,7 +69,12 @@ def build_parser() -> argparse.ArgumentParser:
         "-c", "--category", action="append", default=[], help="Limit scan to category. Repeatable."
     )
     scan.add_argument("--timeout", type=float, default=None, help="Request timeout in seconds.")
-    scan.add_argument("--concurrency", type=int, default=None, help="Max concurrent requests.")
+    scan.add_argument(
+        "--concurrency",
+        type=int,
+        default=None,
+        help="Max in-flight requests (default 64).",
+    )
     scan.add_argument(
         "--retries", type=int, default=None, help="Retry count for transient failures."
     )

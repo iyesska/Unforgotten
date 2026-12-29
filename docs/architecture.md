@@ -42,6 +42,7 @@
 
 - `scan.stealth` / `--stealth`: pinned per-host identity, coherent request-kind headers, shuffled order, default jitter 250 ms.
 - `scan.human_pacing` / `--human-pacing`: log-normal extra delay plus occasional reading pause (bounded by 60 s).
+- `scan.concurrency` / `--concurrency`: global in-flight HTTP request limit (default 64). The slot is acquired only around the actual request (host semaphore first, then the global one), so pacing sleeps, retry backoffs, and cooldown waits never hold a concurrency slot.
 - `scan.host_concurrency` / `--host-concurrency`: semaphore limit per host (default 2).
 - `scan.host_block_limit` / `--host-block-limit`: quarantine host after N real blocks (0 = off).
 - `scan.bypass_challenges` / `--bypass-challenges`: solve interstitials once per host through the configured solver and replay clearance cookies/UA (`--no-bypass-challenges` disables).

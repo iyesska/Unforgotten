@@ -111,7 +111,7 @@ def _platform_from_user_agent(user_agent: str) -> str:
 @dataclass(slots=True)
 class ScanOptions:
     timeout: float = 10.0
-    concurrency: int = 25
+    concurrency: int = 64
     retries: int = 1
     verify_tls: bool = True
     follow_redirects: bool = True
@@ -136,7 +136,7 @@ class ScanOptions:
     def from_defaults(cls, defaults: ScanDefaults) -> ScanOptions:
         return cls(
             timeout=defaults.timeout,
-            concurrency=defaults.concurrency,
+            concurrency=max(1, int(getattr(defaults, "concurrency", 64) or 1)),
             retries=defaults.retries,
             verify_tls=defaults.verify_tls,
             follow_redirects=defaults.follow_redirects,
@@ -213,7 +213,7 @@ class SearchEngine:
     ) -> list[ScanResult]:
         limits = httpx.Limits(
             max_connections=max(1, self.options.concurrency),
-            max_keepalive_connections=max(1, min(self.options.concurrency, 20)),
+            max_keepalive_connections=max(1, min(self.options.concurrency, 64)),
         )
         timeout = httpx.Timeout(self.options.timeout)
         semaphore = asyncio.Semaphore(max(1, self.options.concurrency))
@@ -271,8 +271,9 @@ class SearchEngine:
         provider: Provider,
         username: str,
     ) -> ScanResult:
-        async with context.semaphore:
-            return await self._scan_one_unlocked(context, provider, username)
+        # The concurrency slot is taken per HTTP request inside _scan_one_unlocked,
+        # so pacing sleeps, retry backoffs and cooldown waits do not hog slots.
+        return await self._scan_one_unlocked(context, provider, username)
 
     def _host_semaphore(self, context: _ScanContext, host: str) -> asyncio.Semaphore:
         semaphore = context.host_semaphores.get(host)
@@ -314,12 +315,13 @@ class SearchEngine:
         self._apply_clearance_user_agent(context, host, headers)
         try:
             async with self._host_semaphore(context, host):
-                await context.client.get(
-                    warmup,
-                    headers=headers,
-                    timeout=min(self.options.timeout, 5.0),
-                    follow_redirects=True,
-                )
+                async with context.semaphore:
+                    await context.client.get(
+                        warmup,
+                        headers=headers,
+                        timeout=min(self.options.timeout, 5.0),
+                        follow_redirects=True,
+                    )
             context.warmed_referers[host] = warmup
         except Exception:  # noqa: BLE001 - warmup failure must not abort the probe
             logger.debug("warmup request failed for %s", warmup, exc_info=True)
@@ -647,18 +649,25 @@ class SearchEngine:
                             quarantine_host = host
                             request_blocked = True
                             break
-                        response = await context.client.request(
-                            current_request.method.upper(),
-                            current_request.url,
-                            headers=request_headers,
-                            # Empty dict params would strip a query string already in the URL.
-                            params=dict(current_request.params) or None,
-                            json=current_request.json_body,
-                            data=current_request.data,
-                            follow_redirects=(
-                                current_request.allow_redirects and self.options.follow_redirects
-                            ),
-                        )
+                        async with context.semaphore:
+                            if host in context.quarantined_hosts:
+                                quarantined = True
+                                quarantine_host = host
+                                request_blocked = True
+                                break
+                            response = await context.client.request(
+                                current_request.method.upper(),
+                                current_request.url,
+                                headers=request_headers,
+                                # Empty dict params would strip a query string already in the URL.
+                                params=dict(current_request.params) or None,
+                                json=current_request.json_body,
+                                data=current_request.data,
+                                follow_redirects=(
+                                    current_request.allow_redirects
+                                    and self.options.follow_redirects
+                                ),
+                            )
                     body = response.text or ""
                     last_error = None
                     marker = detect_challenge(response.status_code, dict(response.headers), body)

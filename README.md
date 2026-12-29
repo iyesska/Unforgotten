@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **1047** across 13 categories |
-| Tests | **1505** passing (`python -m pytest`) |
+| Tests | **1507** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -549,7 +549,7 @@ Configuration is stored in an OS-appropriate user config directory via `platform
 ```yaml
 scan:
   timeout: 10.0
-  concurrency: 25
+  concurrency: 64
   retries: 1
   verify_tls: true
   follow_redirects: true
@@ -602,7 +602,7 @@ favorite_platforms: []
 - `--exclude-platform` / `--exclude-category`: exclude filters (repeatable)
 - `--max-platforms`: cap number of platforms after filters
 - `--timeout`: request timeout in seconds
-- `--concurrency`: max concurrent requests
+- `--concurrency`: max in-flight requests (default `64`). Sleeps for pacing, retries, and host cooldowns do not hold a slot.
 - `--retries`: retry count for transient failures
 - `--proxy`: HTTP/HTTPS proxy
 - `--user-agent`: custom User-Agent header
@@ -735,7 +735,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1505 tests** (per-platform contract checks across 1047 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1507 tests** (per-platform contract checks across 1047 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

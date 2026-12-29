@@ -14,7 +14,7 @@ from unforgotten.version import __version__
 @dataclass(slots=True)
 class ScanDefaults:
     timeout: float = 10.0
-    concurrency: int = 25
+    concurrency: int = 64
     retries: int = 1
     verify_tls: bool = True
     follow_redirects: bool = True
