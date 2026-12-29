@@ -535,6 +535,25 @@ def build_parser() -> argparse.ArgumentParser:
     graph_timeline.add_argument("--limit", type=int, default=50, help="Max rows (1-1000).")
     graph_timeline.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_case_pack = graph_sub.add_parser(
+        "case-pack",
+        help="Build a shareable case zip (case.html/md, case.json, graph, manifest).",
+    )
+    graph_case_pack.add_argument("case", help="Case id, label, or value.")
+    graph_case_pack.add_argument("--output", required=True, help="Output .zip path.")
+    graph_case_pack.add_argument(
+        "--formats",
+        default="html,md",
+        help="Comma-separated report formats to include (html, md; json is always included).",
+    )
+    graph_case_pack.add_argument(
+        "--depth", type=int, default=4, help="Subgraph depth for graph files (0-4)."
+    )
+    graph_case_pack.add_argument(
+        "--limit", type=int, default=5000, help="Max nodes/edges for graph files."
+    )
+    graph_case_pack.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_enrich = graph_sub.add_parser(
         "enrich", help="Enrich a domain with DNS (DoH), RDAP, and WHOIS records into the graph."
     )
@@ -1829,6 +1848,39 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 str(item.get("source", "")),
             )
         console.print(table)
+        return 0
+
+    if args.graph_command == "case-pack":
+        from unforgotten.export.case_pack import write_case_pack
+
+        target = args.case
+        case = app.graph.get_case(target)
+        if case is None:
+            found = app.graph.find_entity(target)
+            if found is not None and found.type == EntityType.CASE:
+                case = found
+        if case is None:
+            raise ValidationError(f"Graph case not found: {target}")
+        try:
+            out, manifest = write_case_pack(
+                app.graph,
+                case.id,
+                output=args.output,
+                formats=getattr(args, "formats", "html,md"),
+                depth=getattr(args, "depth", 4),
+                limit=getattr(args, "limit", 5000),
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if getattr(args, "json", False):
+            print(json.dumps({"path": str(out), **manifest}, ensure_ascii=False, indent=2))
+            return 0
+        console.print(
+            f"Case pack created: {out} "
+            f"({manifest['member_count']} member(s), {manifest['edge_count']} edge(s), "
+            f"{manifest['evidence_count']} evidence item(s), "
+            f"{len(manifest['files'])} file(s) + manifest)"
+        )
         return 0
 
     if args.graph_command == "enrich":

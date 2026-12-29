@@ -91,8 +91,10 @@ def test_graph_ui_interactive_controls_and_ids():
         'id="timelineKind"',
         'id="timelineBtn"',
         'id="timelineBody"',
+        'id="casePackBtn"',
         "async function loadTimeline",
         "function renderTimeline",
+        "function downloadCasePack",
         'id="newCaseName"',
         'id="newEntityValue"',
         "async function findPath",
@@ -487,6 +489,91 @@ def test_graph_api_timeline(tmp_path):
     assert status == 200
     assert payload["returned"] == 1
     assert payload["total"] == 3
+    server.server_close()
+
+
+def test_graph_api_case_pack(tmp_path):
+    import io
+    import zipfile
+    from urllib.error import HTTPError
+
+    from unforgotten.core.graph import Evidence
+    from unforgotten.export.report_pack import verify_report_pack
+
+    store = GraphStore(tmp_path / "graph.db")
+    case = store.create_case("Pack Case", description="from api")
+    alice = store.upsert_entity(Entity.create(EntityType.USERNAME, "alice", label="Alice"))
+    store.add_entity_to_case(case.id, alice.id)
+    store.add_evidence(
+        Evidence.create(
+            alice.id,
+            kind="username_probe",
+            summary="github: found",
+            source="provider:github",
+        )
+    )
+    api = GraphApi(store=store)
+    filename, payload = api.case_pack(case_id=case.id)
+    assert filename == "pack-case-case-pack.zip"
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        assert "manifest.json" in archive.namelist()
+        assert "case.html" in archive.namelist()
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["case_id"] == case.id
+        assert manifest["evidence_count"] == 1
+        out = tmp_path / "api-pack.zip"
+        out.write_bytes(payload)
+        assert verify_report_pack(out)["ok"] is True
+
+    # Resolves by case label too.
+    filename, payload = api.case_pack(case_id="Pack Case", formats="md")
+    assert filename == "pack-case-case-pack.zip"
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        assert "case.md" in archive.namelist()
+        assert "case.html" not in archive.namelist()
+    with pytest.raises(KeyError):
+        api.case_pack(case_id="case:missing")
+    with pytest.raises(KeyError):
+        api.case_pack(case_id="alice")
+
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+
+    def _get(path: str):
+        t = threading.Thread(target=server.handle_request, daemon=True)
+        t.start()
+        try:
+            with urlopen(f"http://127.0.0.1:{port}{path}", timeout=3) as resp:
+                return resp.status, dict(resp.headers), resp.read()
+        except HTTPError as exc:
+            return exc.code, dict(exc.headers), exc.read()
+        finally:
+            t.join(timeout=2)
+
+    status, headers, body = _get(f"/api/case-pack?case={case.id}&formats=html,md")
+    assert status == 200
+    assert headers["Content-Type"] == "application/zip"
+    assert "pack-case-case-pack.zip" in headers["Content-Disposition"]
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        assert {"manifest.json", "case.html", "case.md", "case.json"} <= set(archive.namelist())
+
+    status, _headers, body = _get(f"/api/case-pack?case={case.id}&formats=md")
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        assert "case.md" in archive.namelist()
+        assert "case.html" not in archive.namelist()
+
+    status, _headers, _body = _get("/api/case-pack")
+    assert status == 400
+    status, _headers, _body = _get("/api/case-pack?case=case:missing")
+    assert status == 404
+    status, _headers, _body = _get(f"/api/case-pack?case={case.id}&formats=docx")
+    assert status == 400
+
+    status, _headers, body = _get("/")
+    assert status == 200
+    root = json.loads(body)
+    assert any("/api/case-pack" in item for item in root["endpoints"])
     server.server_close()
 
 

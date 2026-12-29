@@ -9,8 +9,10 @@ from urllib.parse import parse_qs, urlparse
 
 from unforgotten.api.ui import GRAPH_UI_HTML
 from unforgotten.config.paths import get_paths
+from unforgotten.core.errors import ValidationError
 from unforgotten.core.graph import Entity, EntityType, entity_id
 from unforgotten.core.transform_registry import TransformRegistry
+from unforgotten.export.case_pack import build_case_pack_bytes, case_pack_filename
 from unforgotten.storage.graph import GraphStore
 
 MAX_REQUEST_BODY_BYTES = 1_048_576
@@ -213,6 +215,26 @@ class GraphApi:
         result["username"] = username
         return result
 
+    def case_pack(
+        self,
+        *,
+        case_id: str,
+        formats: str | None = None,
+        depth: int = 4,
+        limit: int = 5000,
+    ) -> tuple[str, bytes]:
+        case = self.store.get_case(case_id)
+        if case is None:
+            found = self.store.find_entity(case_id)
+            if found is not None and found.type == EntityType.CASE:
+                case = found
+        if case is None:
+            raise KeyError(case_id)
+        payload, _manifest = build_case_pack_bytes(
+            self.store, case.id, formats=formats, depth=depth, limit=limit
+        )
+        return case_pack_filename(case), payload
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -236,6 +258,18 @@ def make_handler(api: GraphApi):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_bytes(
+            self, status: int, body: bytes, content_type: str, filename: str | None = None
+        ) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            if filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(body)
@@ -399,6 +433,18 @@ def make_handler(api: GraphApi):
                         ),
                     )
                     return
+                if path == "/api/case-pack":
+                    case_id = self._q("case") or self._q("case_id") or self._q("id")
+                    if not case_id:
+                        raise ValueError("case is required")
+                    filename, payload = api.case_pack(
+                        case_id=case_id,
+                        formats=self._q("formats"),
+                        depth=int(self._q("depth", "4") or "4"),
+                        limit=int(self._q("limit", "5000") or "5000"),
+                    )
+                    self._send_bytes(HTTPStatus.OK, payload, "application/zip", filename)
+                    return
                 if path == "/api/transforms":
                     self._send_json(
                         HTTPStatus.OK,
@@ -439,6 +485,7 @@ def make_handler(api: GraphApi):
                                 "/api/transforms?search=github",
                                 "/api/path?from=<id>&to=<id>&max_depth=5&directed=0",
                                 "/api/timeline?username=alice&limit=100",
+                                "/api/case-pack?case=<case_id>&formats=html,md",
                             ],
                             "mutations": [
                                 "POST /api/entities {type, value, label?, properties?}",
@@ -452,7 +499,7 @@ def make_handler(api: GraphApi):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "path": path})
             except KeyError as exc:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "id": str(exc)})
-            except ValueError as exc:
+            except (ValueError, ValidationError) as exc:
                 self._send_json(
                     HTTPStatus.BAD_REQUEST, {"error": "bad_request", "detail": str(exc)}
                 )
@@ -515,7 +562,7 @@ def make_handler(api: GraphApi):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "path": path})
             except KeyError as exc:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "id": str(exc)})
-            except ValueError as exc:
+            except (ValueError, ValidationError) as exc:
                 self._send_json(
                     HTTPStatus.BAD_REQUEST, {"error": "bad_request", "detail": str(exc)}
                 )

@@ -250,8 +250,12 @@ GRAPH_UI_HTML = r"""<!doctype html>
     </section>
 
     <section class="panel" style="grid-column:1 / -1;">
-      <strong>Case members</strong> <span id="membersMeta" class="muted"></span>
-      <div style="overflow:auto; max-height:260px; margin-top:8px;">
+      <div class="row" style="align-items:center; margin-bottom:8px;">
+        <strong style="flex:0 0 auto">Case members</strong>
+        <span id="membersMeta" class="muted" style="flex:1 1 auto"></span>
+        <button id="casePackBtn" type="button" style="margin:0;width:auto" disabled>Download case pack (zip)</button>
+      </div>
+      <div style="overflow:auto; max-height:260px;">
         <table>
           <thead><tr><th>type</th><th>label</th><th>value</th><th>id</th><th></th></tr></thead>
           <tbody id="membersBody"></tbody>
@@ -304,6 +308,7 @@ const state = {
   pan: null,
   suppressClick: false,
   transforms: [],
+  memberCase: '',
 };
 
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -1010,6 +1015,8 @@ function onPointerUp(){
 }
 
 async function renderMembers(caseId){
+  state.memberCase = caseId || '';
+  $('casePackBtn').disabled = !caseId;
   if (!caseId) {
     $('membersMeta').textContent = '';
     $('membersBody').innerHTML = '<tr><td colspan="5" class="muted">Select a case to see members.</td></tr>';
@@ -1053,6 +1060,17 @@ async function renderMembers(caseId){
       }
     });
   });
+}
+
+function downloadCasePack(){
+  const caseId = state.memberCase || ($('caseId').value || '').trim();
+  if (!caseId) { $('err').textContent = 'Open a case first.'; return; }
+  const link = document.createElement('a');
+  link.href = '/api/case-pack?case=' + encodeURIComponent(caseId) + '&formats=html,md';
+  link.download = '';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 }
 
 async function loadCorrelation(){
@@ -1161,6 +1179,7 @@ $('findPathBtn').addEventListener('click', findPath);
 $('pathFrom').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
 $('pathTo').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
 $('timelineBtn').addEventListener('click', loadTimeline);
+$('casePackBtn').addEventListener('click', downloadCasePack);
 ['timelineUser','timelineCase','timelineKind'].forEach(id => {
   $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); loadTimeline(); } });
 });
