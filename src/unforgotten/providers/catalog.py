@@ -2113,18 +2113,46 @@ class BlueskyProvider(JsonProvider):
     def build_request(self, username: str):
         from urllib.parse import quote
 
-        safe = quote(self.normalize_username(username), safe="._-")
+        normalized = self.normalize_username(username)
         req = super().build_request(username)
         headers = dict(req.headers)
         headers["Accept"] = "application/json"
+        if "." not in normalized and not normalized.lower().startswith("did:"):
+            # Bare names have no AT handle. Resolve the default
+            # <name>.bsky.social handle through typeahead before giving up.
+            query = quote(f"{normalized}.bsky.social", safe="._-")
+            url = (
+                "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead"
+                f"?q={query}&limit=10"
+            )
+        else:
+            safe = quote(normalized, safe="._-")
+            url = f"https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor={safe}"
         return req.__class__(
-            url=f"https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor={safe}",
+            url=url,
             method="GET",
             headers=headers,
             allow_redirects=True,
         )
 
     def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        normalized = self.normalize_username(username)
+        if (
+            status_code == 200
+            and isinstance(data, dict)
+            and isinstance(data.get("actors"), list)
+            and "." not in normalized
+        ):
+            expected = f"{normalized}.bsky.social".lower()
+            for actor in data["actors"]:
+                if isinstance(actor, dict) and str(actor.get("handle", "")).lower() == expected:
+                    handle = actor["handle"]
+                    return self.found(
+                        profile_url=f"https://bsky.app/profile/{handle}",
+                        reason="Bluesky typeahead resolved the default handle.",
+                        evidence=f"handle={handle}",
+                    )
+            return self.not_found(reason="No Bluesky profile at the default .bsky.social handle.")
         if status_code == 400:
             # Bluesky returns 400 with "Profile not found" for missing handles,
             # and "Invalid AT identifier" when a bare username is not a handle.

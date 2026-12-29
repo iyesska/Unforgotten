@@ -132,6 +132,35 @@ def test_bluesky_handles_found_missing_and_bare_username():
     assert "Invalid AT identifier" in bare.evidence
 
 
+def test_bluesky_bare_username_resolves_default_handle_via_typeahead():
+    provider = BlueskyProvider()
+    request = provider.build_request("alice")
+    assert "searchActorsTypeahead" in request.url
+    assert "q=alice.bsky.social" in request.url
+    found = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        json_body={"actors": [{"handle": "other.bsky.social"}, {"handle": "alice.bsky.social"}]},
+        url=request.url,
+    )
+    assert found.status == MatchStatus.FOUND
+    assert found.profile_url == "https://bsky.app/profile/alice.bsky.social"
+    missing = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        json_body={"actors": [{"handle": "someone-else.bsky.social"}]},
+        url=request.url,
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+    full_handle = provider.build_request("alice.example")
+    assert "getProfile" in full_handle.url
+    assert "actor=alice.example" in full_handle.url
+
+
 def test_roblox_uses_batch_usernames_endpoint():
     provider = RobloxProvider()
     request = provider.build_request("alice")
