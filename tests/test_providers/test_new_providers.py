@@ -35,12 +35,20 @@ from unforgotten.providers.catalog import (
     RustUsersForumProvider,
     SlidesProvider,
     StackOverflowProvider,
+    StravaProvider,
     TapasProvider,
     TikTokProvider,
     TradingViewProvider,
     TryHackMeProvider,
     VimeoProvider,
     WakeletProvider,
+    WikiBooksProvider,
+    WikiNewsProvider,
+    WikiQuoteProvider,
+    WikiSourceProvider,
+    WikiVersityProvider,
+    WikiVoyageProvider,
+    WiktionaryProvider,
     YouTubeProvider,
     ZennProvider,
 )
@@ -388,6 +396,80 @@ def test_misskey_instance_posts_username_and_classifies_response():
     assert mismatched.status == MatchStatus.UNKNOWN
 
 
+def test_strava_profile_status_classification():
+    provider = StravaProvider()
+    assert provider.profile_url("hikaru") == "https://www.strava.com/athletes/hikaru"
+    assert provider.build_request("hikaru").headers["User-Agent"].startswith("Mozilla/5.0")
+
+    found = provider.evaluate(
+        username="hikaru",
+        status_code=200,
+        headers={},
+        body="athlete profile",
+        url="https://www.strava.com/athletes/hikaru",
+    )
+    assert found.status == MatchStatus.FOUND
+    missing = provider.evaluate(
+        username="zzprobe9f3k2xq7",
+        status_code=404,
+        headers={},
+        body="not found",
+        url="https://www.strava.com/athletes/zzprobe9f3k2xq7",
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    ("provider_cls", "host"),
+    [
+        (WikiQuoteProvider, "en.wikiquote.org"),
+        (WikiSourceProvider, "en.wikisource.org"),
+        (WiktionaryProvider, "en.wiktionary.org"),
+        (WikiBooksProvider, "en.wikibooks.org"),
+        (WikiNewsProvider, "en.wikinews.org"),
+        (WikiVersityProvider, "en.wikiversity.org"),
+        (WikiVoyageProvider, "en.wikivoyage.org"),
+    ],
+)
+def test_mediawiki_user_providers_use_users_api(provider_cls, host):
+    provider = provider_cls()
+    request = provider.build_request("alice")
+    assert request.url.startswith(f"https://{host}/w/api.php?action=query&list=users")
+    assert "ususers=alice" in request.url
+    assert request.headers["User-Agent"].startswith("Unforgotten/")
+
+    found = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        url=request.url,
+        json_body={"query": {"users": [{"userid": 42, "name": "Alice"}]}},
+    )
+    assert found.status == MatchStatus.FOUND
+    assert found.profile_url == f"https://{host}/wiki/User:alice"
+
+    missing = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        url=request.url,
+        json_body={"query": {"users": [{"name": "Alice", "missing": True}]}},
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+
+    blocked = provider.evaluate(
+        username="alice",
+        status_code=429,
+        headers={},
+        body="",
+        url=request.url,
+        json_body={},
+    )
+    assert blocked.status == MatchStatus.UNKNOWN
+
+
 def test_codeforces_ok_mismatch_and_missing():
     provider = CodeforcesProvider()
     found = provider.evaluate_json(
@@ -584,7 +666,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 938
+    assert len(providers) == 946
     expected = {
         "aboutme",
         "anilist",

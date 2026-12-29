@@ -4329,6 +4329,145 @@ class MisskeyArtProvider(_MisskeyInstanceProvider):
     instance_category = "creative"
 
 
+class _MediaWikiUserProvider(JsonProvider):
+    """MediaWiki user lookup via the site's public users API."""
+
+    wiki_id: str
+    wiki_name: str
+    wiki_host: str
+    wiki_site_url: str
+    wiki_category: str = "knowledge"
+
+    default_headers = {
+        **JsonProvider.default_headers,
+        "User-Agent": _WIKIPEDIA_USER_AGENT,
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id=self.wiki_id,
+            name=self.wiki_name,
+            category=self.wiki_category,
+            site_url=self.wiki_site_url,
+            profile_url_template=f"{self.wiki_site_url}/wiki/User:{{username}}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the MediaWiki users API with a descriptive User-Agent.",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        headers = dict(self.default_headers)
+        headers["Accept"] = "application/json"
+        return ProbeRequest(
+            url=(
+                f"https://{self.wiki_host}/w/api.php?action=query&list=users"
+                f"&ususers={safe}&format=json&formatversion=2"
+            ),
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="MediaWiki API returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        query = data.get("query")
+        users = query.get("users") if isinstance(query, dict) else None
+        if isinstance(users, list):
+            for user in users:
+                if not isinstance(user, dict):
+                    continue
+                if user.get("missing") is not None or user.get("invalid") is not None:
+                    return self.not_found(
+                        reason=f"{self.wiki_name} API reports no such user.",
+                        evidence=f"name={user.get('name', self.normalize_username(username))}",
+                    )
+                if user.get("userid") or user.get("name"):
+                    return self.found(
+                        profile_url=profile_url,
+                        reason=f"{self.wiki_name} API returned the user.",
+                        evidence=f"name={user.get('name')}",
+                    )
+        return self.unknown(
+            profile_url=profile_url,
+            reason=f"{self.wiki_name} API returned no user records.",
+        )
+
+
+class WikiQuoteProvider(_MediaWikiUserProvider):
+    wiki_id = "wikiquote"
+    wiki_name = "Wikiquote"
+    wiki_host = "en.wikiquote.org"
+    wiki_site_url = "https://en.wikiquote.org"
+
+
+class WikiSourceProvider(_MediaWikiUserProvider):
+    wiki_id = "wikisource"
+    wiki_name = "Wikisource"
+    wiki_host = "en.wikisource.org"
+    wiki_site_url = "https://en.wikisource.org"
+
+
+class WiktionaryProvider(_MediaWikiUserProvider):
+    wiki_id = "wiktionary"
+    wiki_name = "Wiktionary"
+    wiki_host = "en.wiktionary.org"
+    wiki_site_url = "https://en.wiktionary.org"
+
+
+class WikiBooksProvider(_MediaWikiUserProvider):
+    wiki_id = "wikibooks"
+    wiki_name = "Wikibooks"
+    wiki_host = "en.wikibooks.org"
+    wiki_site_url = "https://en.wikibooks.org"
+
+
+class WikiNewsProvider(_MediaWikiUserProvider):
+    wiki_id = "wikinews"
+    wiki_name = "Wikinews"
+    wiki_host = "en.wikinews.org"
+    wiki_site_url = "https://en.wikinews.org"
+    wiki_category = "news"
+
+
+class WikiVersityProvider(_MediaWikiUserProvider):
+    wiki_id = "wikiversity"
+    wiki_name = "Wikiversity"
+    wiki_host = "en.wikiversity.org"
+    wiki_site_url = "https://en.wikiversity.org"
+    wiki_category = "education"
+
+
+class WikiVoyageProvider(_MediaWikiUserProvider):
+    wiki_id = "wikivoyage"
+    wiki_name = "Wikivoyage"
+    wiki_host = "en.wikivoyage.org"
+    wiki_site_url = "https://en.wikivoyage.org"
+
+
+class StravaProvider(StatusCodeProvider):
+    default_headers = {
+        **StatusCodeProvider.default_headers,
+        "User-Agent": _BROWSER_USER_AGENT,
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="strava",
+            name="Strava",
+            category="social",
+            site_url="https://www.strava.com",
+            profile_url_template="https://www.strava.com/athletes/{username}",
+            method=QueryMethod.STATUS_CODE,
+        )
+
+
 # Public web client id used by imgur.com itself; the API requires it even for
 # anonymous account lookups.
 _IMGUR_CLIENT_ID = "546c25a59c58ad7"
