@@ -358,7 +358,7 @@ def test_discourse_instances(provider_cls, host):
 def test_catalog_expanded_provider_set():
     providers = builtin_providers()
     ids = {p.metadata.id for p in providers}
-    assert len(providers) == len(ids) == 1000
+    assert len(providers) == len(ids) == 1047
     expected = {
         "alpine-gitlab",
         "arduino-forum",

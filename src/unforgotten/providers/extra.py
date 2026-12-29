@@ -181,7 +181,6 @@ fosstodon|Fosstodon|social|https://fosstodon.org|https://fosstodon.org/@{usernam
 hachyderm|Hachyderm|social|https://hachyderm.io|https://hachyderm.io/@{username}|b
 infosec-exchange|Infosec.exchange|social|https://infosec.exchange|https://infosec.exchange/@{username}|b
 techhub-social|Techhub.social|social|https://techhub.social|https://techhub.social/@{username}|b
-mstdn-social|mstdn.social|social|https://mstdn.social|https://mstdn.social/@{username}|b
 mas-to|mas.to|social|https://mas.to|https://mas.to/@{username}|b
 mastodon-online|mastodon.online|social|https://mastodon.online|https://mastodon.online/@{username}|b
 lemmy-ee|Lemmy.ee|social|https://lemmy.ee|https://lemmy.ee/u/{username}|b
@@ -886,6 +885,58 @@ misskey-jp|Misskey.jp|social|https://misskey.jp|https://misskey.jp/@{username}|b
 """
 
 
+CHUNK_WAVE5 = """
+kolektiva-social|Kolektiva.social|social|https://kolektiva.social|https://kolektiva.social/@{username}|b
+social-coop|Social.coop|social|https://social.coop|https://social.coop/@{username}|b
+mstdn-science|mstdn.science|social|https://mstdn.science|https://mstdn.science/@{username}|b
+scicomm-xyz|SciComm.xyz|social|https://scicomm.xyz|https://scicomm.xyz/@{username}|b
+botsin-space|botsin.space|social|https://botsin.space|https://botsin.space/@{username}|b
+det-social|det.social|social|https://det.social|https://det.social/@{username}|b
+norden-social|norden.social|social|https://norden.social|https://norden.social/@{username}|b
+ruhr-social|ruhr.social|social|https://ruhr.social|https://ruhr.social/@{username}|b
+masto-es|masto.es|social|https://masto.es|https://masto.es/@{username}|b
+mstdn-mx|mstdn.mx|social|https://mstdn.mx|https://mstdn.mx/@{username}|b
+mastodon-cl|Mastodon.cl|social|https://mastodon.cl|https://mastodon.cl/@{username}|b
+mastodon-com-br|Mastodon.com.br|social|https://mastodon.com.br|https://mastodon.com.br/@{username}|b
+mastodon-ee|Mastodon.ee|social|https://mastodon.ee|https://mastodon.ee/@{username}|b
+mastodon-jp|Mastodon.jp|social|https://mastodon.jp|https://mastodon.jp/@{username}|b
+mastodon-pt|Mastodon.pt|social|https://mastodon.pt|https://mastodon.pt/@{username}|b
+mstdn-io|mstdn.io|social|https://mstdn.io|https://mstdn.io/@{username}|b
+mastodon-sdf|Mastodon SDF|social|https://mastodon.sdf.org|https://mastodon.sdf.org/@{username}|b
+mstdn-social|mstdn.social|social|https://mstdn.social|https://mstdn.social/@{username}|b
+snapcraft-forum|Snapcraft Forum|tech|https://forum.snapcraft.io|https://forum.snapcraft.io/u/{username}|b
+grapheneos-discuss|GrapheneOS Discussion|security|https://discuss.grapheneos.org|https://discuss.grapheneos.org/u/{username}|b
+anki-forum|Anki Forums|education|https://forums.ankiweb.net|https://forums.ankiweb.net/u/{username}|b
+zotero-forum|Zotero Forums|education|https://forums.zotero.org|https://forums.zotero.org/u/{username}|b
+pinecone-community|Pinecone Community|data|https://community.pinecone.io|https://community.pinecone.io/u/{username}|b
+weaviate-forum|Weaviate Forum|data|https://forum.weaviate.io|https://forum.weaviate.io/u/{username}|b
+monday-community|monday.com Community|tech|https://community.monday.com|https://community.monday.com/u/{username}|b
+gamemaker-community|GameMaker Community|gaming|https://forum.gamemaker.io|https://forum.gamemaker.io/u/{username}|b
+affinity-forum|Affinity Forum|creative|https://forum.affinity.serif.com|https://forum.affinity.serif.com/u/{username}|b
+intfiction-forum|Interactive Fiction Community|creative|https://intfiction.org|https://intfiction.org/u/{username}|b
+choice-of-games|Choice of Games Forum|creative|https://forum.choiceofgames.com|https://forum.choiceofgames.com/u/{username}|b
+ageofempires-forum|Age of Empires Forum|gaming|https://forums.ageofempires.com|https://forums.ageofempires.com/u/{username}|b
+homey-community|Homey Community|tech|https://community.homey.app|https://community.homey.app/u/{username}|b
+roon-community|Roon Labs Community|tech|https://community.roonlabs.com|https://community.roonlabs.com/u/{username}|b
+sonarr-forum|Sonarr Forum|video|https://forums.sonarr.tv|https://forums.sonarr.tv/u/{username}|b
+cryptomator-community|Cryptomator Community|security|https://community.cryptomator.org|https://community.cryptomator.org/u/{username}|b
+brave-community|Brave Community|tech|https://community.brave.app|https://community.brave.app/u/{username}|b
+prusa-forum|Prusa Forum|creative|https://community.prusa3d.com|https://community.prusa3d.com/u/{username}|b
+matomo-forum|Matomo Forum|data|https://forum.matomo.org|https://forum.matomo.org/u/{username}|b
+cratedb-community|CrateDB Community|data|https://community.cratedb.com|https://community.cratedb.com/u/{username}|b
+knime-forum|KNIME Community Forum|data|https://forum.knime.com|https://forum.knime.com/u/{username}|b
+nginx-forum|NGINX Forum|tech|https://community.nginx.org|https://community.nginx.org/u/{username}|b
+zerodha-community|TradingQnA|finance|https://tradingqna.com|https://tradingqna.com/u/{username}|b
+wled-forum|WLED Forum|tech|https://wled.discourse.group|https://wled.discourse.group/u/{username}|b
+lemmy-fr|Lemmy.fr|social|https://lemmy.fr|https://lemmy.fr/u/{username}|b
+makertube|MakerTube|video|https://makertube.net|https://makertube.net/a/{username}|b
+spectra-video|Spectra Video|video|https://spectra.video|https://spectra.video/a/{username}|b
+pixelfed-it|Pixelfed.it|creative|https://pixelfed.it|https://pixelfed.it/{username}|b
+pagure|Pagure|development|https://pagure.io|https://pagure.io/user/{username}|b
+gitlab-pleroma|Pleroma GitLab|development|https://git.pleroma.social|https://git.pleroma.social/{username}|b
+"""
+
+
 class TableProvider(StatusCodeProvider):
     """Status-code provider driven by a catalogue row instead of a bespoke class."""
 
@@ -981,6 +1032,7 @@ def extra_rows() -> list[str]:
         CHUNK_EXPANSION,
         CHUNK_WAVE3,
         CHUNK_WAVE4,
+        CHUNK_WAVE5,
     )
     rows: list[str] = []
     for chunk in chunks:

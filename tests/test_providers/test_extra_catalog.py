@@ -14,12 +14,12 @@ def test_extra_rows_unique_and_merged_into_registry():
     rows = extra_rows()
     extra_ids = [row.split("|")[0] for row in rows]
     assert len(rows) == len(set(extra_ids))
-    assert len(rows) >= 823
+    assert len(rows) >= 870
 
     providers = builtin_providers()
     ids = [provider.metadata.id for provider in providers]
     assert len(ids) == len(set(ids))
-    assert len(providers) >= 1000
+    assert len(providers) >= 1047
 
     registry = ProviderRegistry(providers)
     categories = set(registry.categories())
@@ -97,6 +97,26 @@ def test_expansion_catalog_covers_major_platforms_and_communities():
         "gitlab-forum",
         "ravelry",
         "misskey-design",
+        "kolektiva-social",
+        "hachyderm",
+        "mastodon-sdf",
+        "signal-community",
+        "grapheneos-discuss",
+        "obsidian-forum",
+        "letsencrypt-community",
+        "krita-artists",
+        "unity-discussions",
+        "tailscale-forum",
+        "wappler-community",
+        "discourse-meta",
+        "monday-community",
+        "brave-community",
+        "prusa-forum",
+        "makertube",
+        "spectra-video",
+        "pixelfed-it",
+        "pagure",
+        "gitlab-pleroma",
     }
     for provider_id in expected:
         provider = registry.get(provider_id)
