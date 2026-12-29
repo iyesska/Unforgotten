@@ -28,12 +28,12 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 
 | | |
 | --- | --- |
-| Platforms | **731** across 13 categories |
-| Tests | **1107** passing (`python -m pytest`) |
+| Platforms | **807** across 13 categories |
+| Tests | **1232** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
-- **731 built-in platforms** across development, social, tech, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news. The expanded catalog adds Discourse/forum communities, GitLab/Gitea instances, package registries, CTF and security platforms, writing/art/music/video networks, finance and crypto trackers, education platforms, and 554 data-driven rows defined in `providers/extra.py`.
+- **807 built-in platforms** across development, social, tech, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news. The expanded catalog adds mainstream social networks, marketplaces and creator storefronts, regional developer communities (Habr, CSDN, CNBlogs, V2EX, SegmentFault, Velog, Zhihu, Douban), photo/design/music platforms, Discourse forums, Mastodon instances, GitLab/Gitea instances, package registries, CTF and security platforms, and 630 data-driven rows defined in `providers/extra.py`.
 - **Interactive graph web UI** (`graph serve` → `/ui`): pan/zoom SVG canvas, draggable nodes, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, transform browser, live correlation table, and editing actions — create cases/entities, attach selected nodes to a case, detach members, and merge duplicate entities (`graph merge`, `POST /api/merge`).
 - **Evidence timeline** (`graph timeline`, `/api/timeline`, UI panel): reverse-chronological evidence with subject labels, scoped to a username, a case (its members plus the case itself), an evidence kind, and `--since`/`--until` windows.
 - **Case evidence packs** (`graph case-pack`, `GET /api/case-pack`, UI "Download case pack"): zip per case containing printable `case.html`/`case.md` reports, `case.json`, `graph.json`/`graph.graphml`, and a SHA-256 manifest you can check with `report verify`.
@@ -633,20 +633,20 @@ This makes it clear why a result was classified as `found`, `not_found`, `unknow
 
 ## Built-in platforms
 
-Unforgotten ships with **731 built-in platforms** across 13 categories:
+Unforgotten ships with **807 built-in platforms** across 13 categories:
 
 | Category | Providers |
 | --- | ---: |
-| development | 166 |
-| social | 105 |
-| tech | 101 |
-| creative | 77 |
-| gaming | 61 |
+| development | 180 |
+| social | 127 |
+| tech | 111 |
+| creative | 90 |
+| gaming | 63 |
 | education | 48 |
-| video | 39 |
+| video | 40 |
+| finance | 39 |
 | security | 34 |
-| finance | 30 |
-| knowledge | 27 |
+| knowledge | 32 |
 | blogging | 24 |
 | news | 13 |
 | data | 6 |
@@ -708,7 +708,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1155 tests** (per-platform contract checks across 731 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1232 tests** (per-platform contract checks across 807 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

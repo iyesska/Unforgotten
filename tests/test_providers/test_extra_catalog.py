@@ -14,12 +14,12 @@ def test_extra_rows_unique_and_merged_into_registry():
     rows = extra_rows()
     extra_ids = [row.split("|")[0] for row in rows]
     assert len(rows) == len(set(extra_ids))
-    assert len(rows) >= 550
+    assert len(rows) >= 630
 
     providers = builtin_providers()
     ids = [provider.metadata.id for provider in providers]
     assert len(ids) == len(set(ids))
-    assert len(providers) >= 700
+    assert len(providers) >= 800
 
     registry = ProviderRegistry(providers)
     categories = set(registry.categories())
@@ -40,6 +40,50 @@ def test_extra_rows_unique_and_merged_into_registry():
     }.issubset(categories)
     for extra in build_extra_providers():
         assert registry.get(extra.metadata.id).metadata == extra.metadata
+
+
+def test_expansion_catalog_covers_major_platforms_and_communities():
+    registry = ProviderRegistry(builtin_providers())
+    expected = {
+        "instagram",
+        "facebook",
+        "linkedin",
+        "tiktok",
+        "twitter",
+        "snapchat",
+        "spotify",
+        "quora",
+        "etsy",
+        "ebay",
+        "fiverr",
+        "untappd",
+        "pixabay",
+        "shadertoy",
+        "nuget",
+        "hackadayio",
+        "habr",
+        "zhihu",
+        "douban",
+        "v2ex",
+        "velog",
+        "envato",
+        "shutterstock",
+        "anime-planet",
+        "inaturalist",
+        "postcrossing",
+        "misskey-io",
+        "truthsocial",
+        "hugo-discuss",
+        "babylonjs-forum",
+        "level1techs",
+        "truenas-forum",
+        "ansible-forum",
+        "nextcloud-forum",
+    }
+    for provider_id in expected:
+        provider = registry.get(provider_id)
+        assert provider.metadata.profile_url_template.startswith("https://")
+        assert "{username}" in provider.metadata.profile_url_template
 
 
 def test_table_provider_status_and_browser_ua():

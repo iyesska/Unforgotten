@@ -604,6 +604,88 @@ community-openwebui|Open WebUI Community|tech|https://community.openwebui.com|ht
 discuss-vllm|vLLM Forum|tech|https://discuss.vllm.ai|https://discuss.vllm.ai/u/{username}|b
 """
 
+# Second expansion wave: mainstream social networks, marketplaces, music and
+# photo platforms, regional developer communities, and more Discourse and
+# Mastodon instances. Same row format as the chunks above.
+CHUNK_EXPANSION = """
+instagram|Instagram|social|https://www.instagram.com|https://www.instagram.com/{username}/|b
+facebook|Facebook|social|https://www.facebook.com|https://www.facebook.com/{username}|b
+linkedin|LinkedIn|social|https://www.linkedin.com|https://www.linkedin.com/in/{username}|b
+snapchat|Snapchat|social|https://www.snapchat.com|https://www.snapchat.com/add/{username}|b
+tiktok|TikTok|social|https://www.tiktok.com|https://www.tiktok.com/@{username}|b
+twitter|Twitter|social|https://x.com|https://x.com/{username}|b
+quora|Quora|knowledge|https://www.quora.com|https://www.quora.com/profile/{username}|b
+spotify|Spotify|creative|https://open.spotify.com|https://open.spotify.com/user/{username}|b
+untappd|Untappd|social|https://untappd.com|https://untappd.com/user/{username}|b
+ebay|eBay|finance|https://www.ebay.com|https://www.ebay.com/usr/{username}|b
+etsy|Etsy|finance|https://www.etsy.com|https://www.etsy.com/shop/{username}|b
+poshmark|Poshmark|finance|https://poshmark.com|https://poshmark.com/closet/{username}|b
+depop|Depop|finance|https://www.depop.com|https://www.depop.com/{username}/|b
+fiverr|Fiverr|finance|https://www.fiverr.com|https://www.fiverr.com/{username}|b
+wellfound|Wellfound|finance|https://wellfound.com|https://wellfound.com/u/{username}|b
+contra|Contra|finance|https://contra.com|https://contra.com/{username}|b
+99designs|99designs|creative|https://99designs.com|https://99designs.com/profiles/{username}|b
+minds|Minds|social|https://www.minds.com|https://www.minds.com/{username}|b
+gettr|GETTR|social|https://gettr.com|https://gettr.com/user/{username}|b
+truthsocial|Truth Social|social|https://truthsocial.com|https://truthsocial.com/@{username}|b
+misskey-io|Misskey.io|social|https://misskey.io|https://misskey.io/@{username}|b
+douban|Douban|social|https://www.douban.com|https://www.douban.com/people/{username}/|b
+zhihu|Zhihu|knowledge|https://www.zhihu.com|https://www.zhihu.com/people/{username}|b
+habr|Habr|development|https://habr.com|https://habr.com/ru/users/{username}/|b
+v2ex|V2EX|tech|https://v2ex.com|https://v2ex.com/member/{username}|b
+csdn|CSDN|development|https://blog.csdn.net|https://blog.csdn.net/{username}|b
+cnblogs|Cnblogs|development|https://www.cnblogs.com|https://www.cnblogs.com/{username}/|b
+segmentfault|SegmentFault|development|https://segmentfault.com|https://segmentfault.com/u/{username}|b
+velog|Velog|development|https://velog.io|https://velog.io/@{username}|b
+geeksforgeeks|GeeksforGeeks|development|https://www.geeksforgeeks.org|https://www.geeksforgeeks.org/user/{username}/|b
+nuget|NuGet|development|https://www.nuget.org|https://www.nuget.org/profiles/{username}|b
+shadertoy|Shadertoy|creative|https://www.shadertoy.com|https://www.shadertoy.com/user/{username}|b
+hackadayio|Hackaday.io|tech|https://hackaday.io|https://hackaday.io/{username}|b
+videolan-gitlab|VideoLAN GitLab|development|https://code.videolan.org|https://code.videolan.org/{username}|b
+pixabay|Pixabay|creative|https://pixabay.com|https://pixabay.com/users/{username}/|b
+vsco|VSCO|creative|https://vsco.co|https://vsco.co/{username}/gallery|b
+freepik|Freepik|creative|https://www.freepik.com|https://www.freepik.com/author/{username}|b
+creativemarket|Creative Market|creative|https://creativemarket.com|https://creativemarket.com/{username}|b
+shutterstock|Shutterstock|creative|https://www.shutterstock.com|https://www.shutterstock.com/g/{username}|b
+envato|Envato Market|creative|https://themeforest.net|https://themeforest.net/user/{username}|b
+lomography|Lomography|creative|https://www.lomography.com|https://www.lomography.com/homes/{username}|b
+myfigurecollection|MyFigureCollection|creative|https://myfigurecollection.net|https://myfigurecollection.net/profile/{username}|b
+anime-planet|Anime-Planet|video|https://www.anime-planet.com|https://www.anime-planet.com/users/{username}|b
+comicvine|Comic Vine|creative|https://comicvine.gamespot.com|https://comicvine.gamespot.com/profile/{username}/|b
+inaturalist|iNaturalist|knowledge|https://www.inaturalist.org|https://www.inaturalist.org/people/{username}|b
+pinkbike|Pinkbike|social|https://www.pinkbike.com|https://www.pinkbike.com/u/{username}/|b
+postcrossing|Postcrossing|social|https://www.postcrossing.com|https://www.postcrossing.com/user/{username}|b
+bio-link|Bio.link|social|https://bio.link|https://bio.link/{username}|b
+solo-to|Solo.to|social|https://solo.to|https://solo.to/{username}|b
+stan-store|Stan Store|finance|https://stan.store|https://stan.store/{username}|b
+reverb|Reverb|finance|https://reverb.com|https://reverb.com/shop/{username}|b
+tripadvisor|Tripadvisor|social|https://www.tripadvisor.com|https://www.tripadvisor.com/Profile/{username}|b
+wikidata|Wikidata|knowledge|https://www.wikidata.org|https://www.wikidata.org/wiki/User:{username}|b
+wikimedia-commons|Wikimedia Commons|knowledge|https://commons.wikimedia.org|https://commons.wikimedia.org/wiki/User:{username}|b
+mastodon-world|Mastodon.world|social|https://mastodon.world|https://mastodon.world/@{username}|b
+mastodon-scot|Mastodon.scot|social|https://mastodon.scot|https://mastodon.scot/@{username}|b
+mastodon-ie|Mastodon.ie|social|https://mastodon.ie|https://mastodon.ie/@{username}|b
+aus-social|Aus.Social|social|https://aus.social|https://aus.social/@{username}|b
+mastodonapp-uk|MastodonApp.uk|social|https://mastodonapp.uk|https://mastodonapp.uk/@{username}|b
+hugo-discuss|Hugo Discourse|tech|https://discourse.gohugo.io|https://discourse.gohugo.io/u/{username}|b
+jekyll-talk|Jekyll Talk|tech|https://talk.jekyllrb.com|https://talk.jekyllrb.com/u/{username}|b
+gradle-forum|Gradle Forum|development|https://discuss.gradle.org|https://discuss.gradle.org/u/{username}|b
+defold-forum|Defold Forum|development|https://forum.defold.com|https://forum.defold.com/u/{username}|b
+babylonjs-forum|Babylon.js Forum|development|https://forum.babylonjs.com|https://forum.babylonjs.com/u/{username}|b
+threejs-forum|three.js Forum|development|https://discourse.threejs.org|https://discourse.threejs.org/u/{username}|b
+playcanvas-forum|PlayCanvas Forum|development|https://forum.playcanvas.com|https://forum.playcanvas.com/u/{username}|b
+phaser-forum|Phaser Forum|gaming|https://phaser.discourse.group|https://phaser.discourse.group/u/{username}|b
+gdevelop-forum|GDevelop Forum|gaming|https://forum.gdevelop.io|https://forum.gdevelop.io/u/{username}|b
+processing-discourse|Processing Discourse|creative|https://discourse.processing.org|https://discourse.processing.org/u/{username}|b
+level1techs|Level1Techs Forum|tech|https://forum.level1techs.com|https://forum.level1techs.com/u/{username}|b
+truenas-forum|TrueNAS Community|tech|https://forums.truenas.com|https://forums.truenas.com/u/{username}|b
+jellyfin-forum|Jellyfin Forum|tech|https://forum.jellyfin.org|https://forum.jellyfin.org/u/{username}|b
+ansible-forum|Ansible Forum|tech|https://forum.ansible.com|https://forum.ansible.com/u/{username}|b
+golangbridge|Go Forum|development|https://forum.golangbridge.org|https://forum.golangbridge.org/u/{username}|b
+linuxcontainers|Linux Containers Forum|tech|https://discuss.linuxcontainers.org|https://discuss.linuxcontainers.org/u/{username}|b
+nextcloud-forum|Nextcloud Community|tech|https://help.nextcloud.com|https://help.nextcloud.com/u/{username}|b
+"""
+
 
 class TableProvider(StatusCodeProvider):
     """Status-code provider driven by a catalogue row instead of a bespoke class."""
@@ -697,6 +779,7 @@ def extra_rows() -> list[str]:
         CHUNK_SECURITY,
         CHUNK_TECH,
         CHUNK_FORUMS,
+        CHUNK_EXPANSION,
     )
     rows: list[str] = []
     for chunk in chunks:
