@@ -828,6 +828,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="HMAC-SHA256 secret for X-Unforgotten-Signature (default: UNFORGOTTEN_WEBHOOK_SECRET).",
     )
+    watch_run.add_argument(
+        "--webhook-retries",
+        type=int,
+        default=0,
+        help="Retry failed webhook deliveries (network/429/5xx) up to N times, max 5 (default 0).",
+    )
     watch_run.add_argument("--json", action="store_true", help="Print JSON result.")
     watch_schedule = watch_sub.add_parser(
         "schedule",
@@ -2882,6 +2888,7 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
 
         from unforgotten.core.webhooks import (
             build_webhook_payload,
+            clamp_webhook_retries,
             clamp_webhook_timeout,
             deliver_webhooks,
             normalize_webhook_secret,
@@ -2892,6 +2899,7 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         webhook_urls = normalize_webhook_urls(getattr(args, "webhook", None))
         webhook_timeout = clamp_webhook_timeout(getattr(args, "webhook_timeout", 5.0))
         webhook_event = getattr(args, "webhook_event", "change")
+        webhook_retries = clamp_webhook_retries(getattr(args, "webhook_retries", 0))
         webhook_secret = normalize_webhook_secret(
             getattr(args, "webhook_secret", None) or os.environ.get("UNFORGOTTEN_WEBHOOK_SECRET")
         )
@@ -2976,11 +2984,17 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                     pack_summary = {"path": str(out), **manifest}
         webhook_deliveries: list[dict] = []
         if webhook_urls and should_notify(results, webhook_event):
+            payload_extra = (
+                {"case": case_summary, "case_pack": pack_summary}
+                if watch_case is not None
+                else None
+            )
             webhook_deliveries = deliver_webhooks(
                 webhook_urls,
-                build_webhook_payload(results),
+                build_webhook_payload(results, extra=payload_extra),
                 timeout=webhook_timeout,
                 secret=webhook_secret,
+                retries=webhook_retries,
             )
         if getattr(args, "json", False):
             if watch_case is not None or webhook_urls:

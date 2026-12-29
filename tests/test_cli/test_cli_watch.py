@@ -415,6 +415,11 @@ def test_cli_watch_run_webhooks(monkeypatch, tmp_path, capsys):
             "alice",
             [_result("alice", "github"), _result("alice", "gitlab")],
         ),
+        _investigation(
+            "inv-6",
+            "alice",
+            [_result("alice", "github"), _result("alice", "gitlab")],
+        ),
     ]
 
     def fake_scan(self, usernames, **kwargs):
@@ -423,9 +428,15 @@ def test_cli_watch_run_webhooks(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
     deliveries: list[dict] = []
 
-    def fake_deliver(urls, payload, *, timeout=5.0, secret=None):
+    def fake_deliver(urls, payload, *, timeout=5.0, secret=None, retries=0):
         deliveries.append(
-            {"urls": list(urls), "payload": payload, "timeout": timeout, "secret": secret}
+            {
+                "urls": list(urls),
+                "payload": payload,
+                "timeout": timeout,
+                "secret": secret,
+                "retries": retries,
+            }
         )
         return [{"url": url, "ok": True, "status": 200, "error": None} for url in urls]
 
@@ -517,6 +528,27 @@ def test_cli_watch_run_webhooks(monkeypatch, tmp_path, capsys):
     assert len(deliveries) == 2
     assert deliveries[1]["payload"]["changed"] is False
     assert deliveries[1]["secret"] is None
+    assert deliveries[1]["retries"] == 0
+
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "run",
+            "alice",
+            "--webhook",
+            "https://hooks.example.test/one",
+            "--webhook-event",
+            "always",
+            "--webhook-retries",
+            "9",
+            "--json",
+        ]
+    )
+    assert code == 0
+    capsys.readouterr()
+    assert len(deliveries) == 3
+    assert deliveries[2]["retries"] == 5
 
     monkeypatch.setenv("UNFORGOTTEN_WEBHOOK_SECRET", "envsecret")
     code = main(
@@ -535,7 +567,7 @@ def test_cli_watch_run_webhooks(monkeypatch, tmp_path, capsys):
     assert code == 0
     payload = json.loads(capsys.readouterr().out)
     assert len(payload["webhooks"]) == 1
-    assert deliveries[2]["secret"] == "envsecret"
+    assert deliveries[3]["secret"] == "envsecret"
 
     code = main(
         [
@@ -566,4 +598,20 @@ def test_cli_watch_run_webhooks(monkeypatch, tmp_path, capsys):
     assert code == 2
     captured = capsys.readouterr()
     assert "Invalid webhook timeout" in captured.out + captured.err
+
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "run",
+            "alice",
+            "--webhook",
+            "https://hooks.example.test/one",
+            "--webhook-retries",
+            "-1",
+        ]
+    )
+    assert code == 2
+    captured = capsys.readouterr()
+    assert "Webhook retries must be zero or positive." in captured.out + captured.err
     assert scans == []
