@@ -2756,6 +2756,1521 @@ class WxwMoeProvider(_MastodonInstanceProvider):
     mast_host = "wxw.moe"
 
 
+class _PixelfedInstanceProvider(JsonProvider):
+    """Pixelfed instance lookup via the public `/api/v1/accounts/lookup` endpoint."""
+
+    pix_id: str
+    pix_name: str
+    pix_host: str
+    pix_category: str = "creative"
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id=self.pix_id,
+            name=self.pix_name,
+            category=self.pix_category,
+            site_url=f"https://{self.pix_host}",
+            profile_url_template=f"https://{self.pix_host}/{{username}}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Checks this Pixelfed instance's public account lookup API only.",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        headers = dict(self.default_headers)
+        headers["Accept"] = "application/json"
+        return ProbeRequest(
+            url=f"https://{self.pix_host}/api/v1/accounts/lookup?acct={safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code in (400, 404):
+            return self.not_found(reason="Pixelfed API reported no matching account.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        handle = str(data.get("username") or "")
+        acct = str(data.get("acct") or handle)
+        if handle.lower() == self.normalize_username(username).lower() and "." not in acct:
+            return self.found(
+                profile_url=profile_url,
+                reason="Pixelfed API returned a matching account.",
+                evidence=f"username={handle}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Pixelfed API returned a different account."
+        )
+
+
+class PixelfedArtProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-art"
+    pix_name = "Pixelfed.art"
+    pix_host = "pixelfed.art"
+
+
+class PixelfedCaProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-ca"
+    pix_name = "Pixelfed.ca"
+    pix_host = "pixelfed.ca"
+
+
+class PixelfedCzProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-cz"
+    pix_name = "Pixelfed.cz"
+    pix_host = "pixelfed.cz"
+
+
+class PixelfedDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-de"
+    pix_name = "Pixelfed.de"
+    pix_host = "pixelfed.de"
+
+
+class PixelfedFrProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-fr"
+    pix_name = "Pixelfed.fr"
+    pix_host = "pixelfed.fr"
+
+
+class AlreadybeenchewedgumComProvider(_PixelfedInstanceProvider):
+    pix_id = "alreadybeenchewedgum-com"
+    pix_name = "alreadybeenchewedgum.com (Pixelfed)"
+    pix_host = "alreadybeenchewedgum.com"
+
+
+class AmbergSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "amberg-social"
+    pix_name = "amberg.social (Pixelfed)"
+    pix_host = "amberg.social"
+
+
+class AntisocialsocialnetworkItProvider(_PixelfedInstanceProvider):
+    pix_id = "antisocialsocialnetwork-it"
+    pix_name = "antisocialsocialnetwork.it (Pixelfed)"
+    pix_host = "antisocialsocialnetwork.it"
+
+
+class AriadnePhotosProvider(_PixelfedInstanceProvider):
+    pix_id = "ariadne-photos"
+    pix_name = "ariadne.photos (Pixelfed)"
+    pix_host = "ariadne.photos"
+
+
+class ArtGlitchMonsterProvider(_PixelfedInstanceProvider):
+    pix_id = "art-glitch-monster"
+    pix_name = "art.glitch.monster (Pixelfed)"
+    pix_host = "art.glitch.monster"
+
+
+class ArtiSticEarthProvider(_PixelfedInstanceProvider):
+    pix_id = "arti-stic-earth"
+    pix_name = "arti.stic.earth (Pixelfed)"
+    pix_host = "arti.stic.earth"
+
+
+class BildMaechlerCloudProvider(_PixelfedInstanceProvider):
+    pix_id = "bild-maechler-cloud"
+    pix_name = "bild.maechler.cloud (Pixelfed)"
+    pix_host = "bild.maechler.cloud"
+
+
+class BitflippPhotosProvider(_PixelfedInstanceProvider):
+    pix_id = "bitflipp-photos"
+    pix_name = "bitflipp.photos (Pixelfed)"
+    pix_host = "bitflipp.photos"
+
+
+class BlikopVerwegComProvider(_PixelfedInstanceProvider):
+    pix_id = "blikop-verweg-com"
+    pix_name = "blikop.verweg.com (Pixelfed)"
+    pix_host = "blikop.verweg.com"
+
+
+class BrienHostedSpacebearEeProvider(_PixelfedInstanceProvider):
+    pix_id = "brien-hosted-spacebear-ee"
+    pix_name = "brien.hosted.spacebear.ee (Pixelfed)"
+    pix_host = "brien.hosted.spacebear.ee"
+
+
+class ChimpGestreiftNetProvider(_PixelfedInstanceProvider):
+    pix_id = "chimp-gestreift-net"
+    pix_name = "chimp.gestreift.net (Pixelfed)"
+    pix_host = "chimp.gestreift.net"
+
+
+class CinekiePhotosProvider(_PixelfedInstanceProvider):
+    pix_id = "cinekie-photos"
+    pix_name = "cinekie.photos (Pixelfed)"
+    pix_host = "cinekie.photos"
+
+
+class CordelSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "cordel-social"
+    pix_name = "cordel.social (Pixelfed)"
+    pix_host = "cordel.social"
+
+
+class DavidclarkePhotosProvider(_PixelfedInstanceProvider):
+    pix_id = "davidclarke-photos"
+    pix_name = "davidclarke.photos (Pixelfed)"
+    pix_host = "davidclarke.photos"
+
+
+class DekadensMbhSeProvider(_PixelfedInstanceProvider):
+    pix_id = "dekadens-mbh-se"
+    pix_name = "dekadens.mbh.se (Pixelfed)"
+    pix_host = "dekadens.mbh.se"
+
+
+class DevPixelfedNetProvider(_PixelfedInstanceProvider):
+    pix_id = "dev-pixelfed-net"
+    pix_name = "dev.pixelfed.net (Pixelfed)"
+    pix_host = "dev.pixelfed.net"
+
+
+class EchobeachNlProvider(_PixelfedInstanceProvider):
+    pix_id = "echobeach-nl"
+    pix_name = "echobeach.nl (Pixelfed)"
+    pix_host = "echobeach.nl"
+
+
+class FakieQsdfOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "fakie-qsdf-org"
+    pix_name = "fakie.qsdf.org (Pixelfed)"
+    pix_host = "fakie.qsdf.org"
+
+
+class FederatedPhotosProvider(_PixelfedInstanceProvider):
+    pix_id = "federated-photos"
+    pix_name = "federated.photos (Pixelfed)"
+    pix_host = "federated.photos"
+
+
+class FedigraphComProvider(_PixelfedInstanceProvider):
+    pix_id = "fedigraph-com"
+    pix_name = "fedigraph.com (Pixelfed)"
+    pix_host = "fedigraph.com"
+
+
+class FeedCollectivemediaSpaceProvider(_PixelfedInstanceProvider):
+    pix_id = "feed-collectivemedia-space"
+    pix_name = "feed.collectivemedia.space (Pixelfed)"
+    pix_host = "feed.collectivemedia.space"
+
+
+class FischmarktSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "fischmarkt-social"
+    pix_name = "fischmarkt.social (Pixelfed)"
+    pix_host = "fischmarkt.social"
+
+
+class ForestsonDuckdnsOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "forestson-duckdns-org"
+    pix_name = "forestson.duckdns.org (Pixelfed)"
+    pix_host = "forestson.duckdns.org"
+
+
+class FotoLibreBzhProvider(_PixelfedInstanceProvider):
+    pix_id = "foto-libre-bzh"
+    pix_name = "foto.libre.bzh (Pixelfed)"
+    pix_host = "foto.libre.bzh"
+
+
+class FotofedNlProvider(_PixelfedInstanceProvider):
+    pix_id = "fotofed-nl"
+    pix_name = "fotofed.nl (Pixelfed)"
+    pix_host = "fotofed.nl"
+
+
+class FotopubNetProvider(_PixelfedInstanceProvider):
+    pix_id = "fotopub-net"
+    pix_name = "fotopub.net (Pixelfed)"
+    pix_host = "fotopub.net"
+
+
+class FotosCuatesNetProvider(_PixelfedInstanceProvider):
+    pix_id = "fotos-cuates-net"
+    pix_name = "fotos.cuates.net (Pixelfed)"
+    pix_host = "fotos.cuates.net"
+
+
+class FotosLukasSchierenDeProvider(_PixelfedInstanceProvider):
+    pix_id = "fotos-lukas-schieren-de"
+    pix_name = "fotos.lukas-schieren.de (Pixelfed)"
+    pix_host = "fotos.lukas-schieren.de"
+
+
+class GiftmeLoveProvider(_PixelfedInstanceProvider):
+    pix_id = "giftme-love"
+    pix_name = "giftme.love (Pixelfed)"
+    pix_host = "giftme.love"
+
+
+class GogDjsat2CoUkProvider(_PixelfedInstanceProvider):
+    pix_id = "gog-djsat2-co-uk"
+    pix_name = "gog.djsat2.co.uk (Pixelfed)"
+    pix_host = "gog.djsat2.co.uk"
+
+
+class Gr8PicsProvider(_PixelfedInstanceProvider):
+    pix_id = "gr8-pics"
+    pix_name = "gr8.pics (Pixelfed)"
+    pix_host = "gr8.pics"
+
+
+class GramSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "gram-social"
+    pix_name = "gram.social (Pixelfed)"
+    pix_host = "gram.social"
+
+
+class HibipixComProvider(_PixelfedInstanceProvider):
+    pix_id = "hibipix-com"
+    pix_name = "hibipix.com (Pixelfed)"
+    pix_host = "hibipix.com"
+
+
+class HitsujiCloudProvider(_PixelfedInstanceProvider):
+    pix_id = "hitsuji-cloud"
+    pix_name = "hitsuji.cloud (Pixelfed)"
+    pix_host = "hitsuji.cloud"
+
+
+class HofundBerzerkPlProvider(_PixelfedInstanceProvider):
+    pix_id = "hofund-berzerk-pl"
+    pix_name = "hofund.berzerk.pl (Pixelfed)"
+    pix_host = "hofund.berzerk.pl"
+
+
+class IgTeledynComProvider(_PixelfedInstanceProvider):
+    pix_id = "ig-teledyn-com"
+    pix_name = "ig.teledyn.com (Pixelfed)"
+    pix_host = "ig.teledyn.com"
+
+
+class ImageLincSystemsProvider(_PixelfedInstanceProvider):
+    pix_id = "image-linc-systems"
+    pix_name = "image.linc.systems (Pixelfed)"
+    pix_host = "image.linc.systems"
+
+
+class ImgPicsProvider(_PixelfedInstanceProvider):
+    pix_id = "img-pics"
+    pix_name = "img.pics (Pixelfed)"
+    pix_host = "img.pics"
+
+
+class InstaAaronlrobertsComProvider(_PixelfedInstanceProvider):
+    pix_id = "insta-aaronlroberts-com"
+    pix_name = "insta.aaronlroberts.com (Pixelfed)"
+    pix_host = "insta.aaronlroberts.com"
+
+
+class InstaJameszengWorkProvider(_PixelfedInstanceProvider):
+    pix_id = "insta-jameszeng-work"
+    pix_name = "insta.jameszeng.work (Pixelfed)"
+    pix_host = "insta.jameszeng.work"
+
+
+class InstafopsNetProvider(_PixelfedInstanceProvider):
+    pix_id = "instafops-net"
+    pix_name = "instafops.net (Pixelfed)"
+    pix_host = "instafops.net"
+
+
+class InstapixOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "instapix-org"
+    pix_name = "instapix.org (Pixelfed)"
+    pix_host = "instapix.org"
+
+
+class InstaschnackDeProvider(_PixelfedInstanceProvider):
+    pix_id = "instaschnack-de"
+    pix_name = "instaschnack.de (Pixelfed)"
+    pix_host = "instaschnack.de"
+
+
+class KevinimbrechtsPhotosXalVaelarisOvhProvider(_PixelfedInstanceProvider):
+    pix_id = "kevinimbrechts-photos-xal-vaelaris-ovh"
+    pix_name = "kevinimbrechts-photos.xal-vaelaris.ovh (Pixelfed)"
+    pix_host = "kevinimbrechts-photos.xal-vaelaris.ovh"
+
+
+class KiekOpensoosNlProvider(_PixelfedInstanceProvider):
+    pix_id = "kiek-opensoos-nl"
+    pix_name = "kiek.opensoos.nl (Pixelfed)"
+    pix_host = "kiek.opensoos.nl"
+
+
+class KinkpicSiteProvider(_PixelfedInstanceProvider):
+    pix_id = "kinkpic-site"
+    pix_name = "kinkpic.site (Pixelfed)"
+    pix_host = "kinkpic.site"
+
+
+class KleinSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "klein-social"
+    pix_name = "klein.social (Pixelfed)"
+    pix_host = "klein.social"
+
+
+class KrautPicsProvider(_PixelfedInstanceProvider):
+    pix_id = "kraut-pics"
+    pix_name = "kraut.pics (Pixelfed)"
+    pix_host = "kraut.pics"
+
+
+class LibertynodeCamProvider(_PixelfedInstanceProvider):
+    pix_id = "libertynode-cam"
+    pix_name = "libertynode.cam (Pixelfed)"
+    pix_host = "libertynode.cam"
+
+
+class LifeofAhabitualDevProvider(_PixelfedInstanceProvider):
+    pix_id = "lifeof-ahabitual-dev"
+    pix_name = "lifeof.ahabitual.dev (Pixelfed)"
+    pix_host = "lifeof.ahabitual.dev"
+
+
+class LiviOncreteUkProvider(_PixelfedInstanceProvider):
+    pix_id = "livi-oncrete-uk"
+    pix_name = "livi.oncrete.uk (Pixelfed)"
+    pix_host = "livi.oncrete.uk"
+
+
+class LoveinfocusPhotosProvider(_PixelfedInstanceProvider):
+    pix_id = "loveinfocus-photos"
+    pix_name = "loveinfocus.photos (Pixelfed)"
+    pix_host = "loveinfocus.photos"
+
+
+class LuzeedOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "luzeed-org"
+    pix_name = "luzeed.org (Pixelfed)"
+    pix_host = "luzeed.org"
+
+
+class MellogramMellOsOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "mellogram-mell-os-org"
+    pix_name = "mellogram.mell-os.org (Pixelfed)"
+    pix_host = "mellogram.mell-os.org"
+
+
+class MetapixlComProvider(_PixelfedInstanceProvider):
+    pix_id = "metapixl-com"
+    pix_name = "metapixl.com (Pixelfed)"
+    pix_host = "metapixl.com"
+
+
+class MiscellaneousClickProvider(_PixelfedInstanceProvider):
+    pix_id = "miscellaneous-click"
+    pix_name = "miscellaneous.click (Pixelfed)"
+    pix_host = "miscellaneous.click"
+
+
+class MosaicAngoziComProvider(_PixelfedInstanceProvider):
+    pix_id = "mosaic-angozi-com"
+    pix_name = "mosaic.angozi.com (Pixelfed)"
+    pix_host = "mosaic.angozi.com"
+
+
+class MutiraoSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "mutirao-social"
+    pix_name = "mutirao.social (Pixelfed)"
+    pix_host = "mutirao.social"
+
+
+class MystoryDeHaanCcProvider(_PixelfedInstanceProvider):
+    pix_id = "mystory-de-haan-cc"
+    pix_name = "mystory.de-haan.cc (Pixelfed)"
+    pix_host = "mystory.de-haan.cc"
+
+
+class NegapixelSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "negapixel-social"
+    pix_name = "negapixel.social (Pixelfed)"
+    pix_host = "negapixel.social"
+
+
+class NetworkThehoustoncollectiveComProvider(_PixelfedInstanceProvider):
+    pix_id = "network-thehoustoncollective-com"
+    pix_name = "network.thehoustoncollective.com (Pixelfed)"
+    pix_host = "network.thehoustoncollective.com"
+
+
+class NochudsnomastersComProvider(_PixelfedInstanceProvider):
+    pix_id = "nochudsnomasters-com"
+    pix_name = "nochudsnomasters.com (Pixelfed)"
+    pix_host = "nochudsnomasters.com"
+
+
+class OvercomplicatedSystemsProvider(_PixelfedInstanceProvider):
+    pix_id = "overcomplicated-systems"
+    pix_name = "overcomplicated.systems (Pixelfed)"
+    pix_host = "overcomplicated.systems"
+
+
+class P1xPicsProvider(_PixelfedInstanceProvider):
+    pix_id = "p1x-pics"
+    pix_name = "p1x.pics (Pixelfed)"
+    pix_host = "p1x.pics"
+
+
+class PawPhotoProvider(_PixelfedInstanceProvider):
+    pix_id = "paw-photo"
+    pix_name = "paw.photo (Pixelfed)"
+    pix_host = "paw.photo"
+
+
+class PenstagramBubblecAtProvider(_PixelfedInstanceProvider):
+    pix_id = "penstagram-bubblec-at"
+    pix_name = "penstagram.bubblec.at (Pixelfed)"
+    pix_host = "penstagram.bubblec.at"
+
+
+class PetTaxProvider(_PixelfedInstanceProvider):
+    pix_id = "pet-tax"
+    pix_name = "pet.tax (Pixelfed)"
+    pix_host = "pet.tax"
+
+
+class PfGogreenitNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pf-gogreenit-net"
+    pix_name = "pf.gogreenit.net (Pixelfed)"
+    pix_host = "pf.gogreenit.net"
+
+
+class PfId10tItProvider(_PixelfedInstanceProvider):
+    pix_id = "pf-id10t-it"
+    pix_name = "pf.id10t.it (Pixelfed)"
+    pix_host = "pf.id10t.it"
+
+
+class PffOHinaDevProvider(_PixelfedInstanceProvider):
+    pix_id = "pff-o-hina-dev"
+    pix_name = "pff.o.hina.dev (Pixelfed)"
+    pix_host = "pff.o.hina.dev"
+
+
+class PhotoDeadpixelFunProvider(_PixelfedInstanceProvider):
+    pix_id = "photo-deadpixel-fun"
+    pix_name = "photo.deadpixel.fun (Pixelfed)"
+    pix_host = "photo.deadpixel.fun"
+
+
+class PhotoDresdenNetworkProvider(_PixelfedInstanceProvider):
+    pix_id = "photo-dresden-network"
+    pix_name = "photo.dresden.network (Pixelfed)"
+    pix_host = "photo.dresden.network"
+
+
+class PhotoLapineigeFrProvider(_PixelfedInstanceProvider):
+    pix_id = "photo-lapineige-fr"
+    pix_name = "photo.lapineige.fr (Pixelfed)"
+    pix_host = "photo.lapineige.fr"
+
+
+class PhotocaveNetProvider(_PixelfedInstanceProvider):
+    pix_id = "photocave-net"
+    pix_name = "photocave.net (Pixelfed)"
+    pix_host = "photocave.net"
+
+
+class PhotosDeathbycomputersCoUkProvider(_PixelfedInstanceProvider):
+    pix_id = "photos-deathbycomputers-co-uk"
+    pix_name = "photos.deathbycomputers.co.uk (Pixelfed)"
+    pix_host = "photos.deathbycomputers.co.uk"
+
+
+class PhotosDevoeMeProvider(_PixelfedInstanceProvider):
+    pix_id = "photos-devoe-me"
+    pix_name = "photos.devoe.me (Pixelfed)"
+    pix_host = "photos.devoe.me"
+
+
+class PhotosGrossermenschEuProvider(_PixelfedInstanceProvider):
+    pix_id = "photos-grossermensch-eu"
+    pix_name = "photos.grossermensch.eu (Pixelfed)"
+    pix_host = "photos.grossermensch.eu"
+
+
+class PhotosHeathSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "photos-heath-social"
+    pix_name = "photos.heath.social (Pixelfed)"
+    pix_host = "photos.heath.social"
+
+
+class PhotosInabditoEuProvider(_PixelfedInstanceProvider):
+    pix_id = "photos-inabdito-eu"
+    pix_name = "photos.inabdito.eu (Pixelfed)"
+    pix_host = "photos.inabdito.eu"
+
+
+class PhotosKamloopsSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "photos-kamloops-social"
+    pix_name = "photos.kamloops.social (Pixelfed)"
+    pix_host = "photos.kamloops.social"
+
+
+class PhotosXavsCaProvider(_PixelfedInstanceProvider):
+    pix_id = "photos-xavs-ca"
+    pix_name = "photos.xavs.ca (Pixelfed)"
+    pix_host = "photos.xavs.ca"
+
+
+class Pics86hateComProvider(_PixelfedInstanceProvider):
+    pix_id = "pics-86hate-com"
+    pix_name = "pics.86hate.com (Pixelfed)"
+    pix_host = "pics.86hate.com"
+
+
+class PicsAgroNaturaInfoProvider(_PixelfedInstanceProvider):
+    pix_id = "pics-agro-natura-info"
+    pix_name = "pics.agro-natura.info (Pixelfed)"
+    pix_host = "pics.agro-natura.info"
+
+
+class PicsBixelCloudProvider(_PixelfedInstanceProvider):
+    pix_id = "pics-bixel-cloud"
+    pix_name = "pics.bixel.cloud (Pixelfed)"
+    pix_host = "pics.bixel.cloud"
+
+
+class PicsBrocolisPartyProvider(_PixelfedInstanceProvider):
+    pix_id = "pics-brocolis-party"
+    pix_name = "pics.brocolis.party (Pixelfed)"
+    pix_host = "pics.brocolis.party"
+
+
+class PicsRysIoProvider(_PixelfedInstanceProvider):
+    pix_id = "pics-rys-io"
+    pix_name = "pics.rys.io (Pixelfed)"
+    pix_host = "pics.rys.io"
+
+
+class PicsYidhraFarmProvider(_PixelfedInstanceProvider):
+    pix_id = "pics-yidhra-farm"
+    pix_name = "pics.yidhra.farm (Pixelfed)"
+    pix_host = "pics.yidhra.farm"
+
+
+class PictoAnartistOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "picto-anartist-org"
+    pix_name = "picto.anartist.org (Pixelfed)"
+    pix_host = "picto.anartist.org"
+
+
+class PixAmassaroEuProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-amassaro-eu"
+    pix_name = "pix.amassaro.eu (Pixelfed)"
+    pix_host = "pix.amassaro.eu"
+
+
+class PixAmethystNameProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-amethyst-name"
+    pix_name = "pix.amethyst.name (Pixelfed)"
+    pix_host = "pix.amethyst.name"
+
+
+class PixDarfwebYnhFrProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-darfweb-ynh-fr"
+    pix_name = "pix.darfweb.ynh.fr (Pixelfed)"
+    pix_host = "pix.darfweb.ynh.fr"
+
+
+class PixDiaspodonFrProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-diaspodon-fr"
+    pix_name = "pix.diaspodon.fr (Pixelfed)"
+    pix_host = "pix.diaspodon.fr"
+
+
+class PixDouxchampsNunesOvhProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-douxchamps-nunes-ovh"
+    pix_name = "pix.douxchamps-nunes.ovh (Pixelfed)"
+    pix_host = "pix.douxchamps-nunes.ovh"
+
+
+class PixGemnocCaProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-gemnoc-ca"
+    pix_name = "pix.gemnoc.ca (Pixelfed)"
+    pix_host = "pix.gemnoc.ca"
+
+
+class PixHeidlerEarthProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-heidler-earth"
+    pix_name = "pix.heidler.earth (Pixelfed)"
+    pix_host = "pix.heidler.earth"
+
+
+class PixHillesSpaceProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-hilles-space"
+    pix_name = "pix.hilles.space (Pixelfed)"
+    pix_host = "pix.hilles.space"
+
+
+class PixInternetiseviyorumTrProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-internetiseviyorum-tr"
+    pix_name = "pix.internetiseviyorum.tr (Pixelfed)"
+    pix_host = "pix.internetiseviyorum.tr"
+
+
+class PixKassiopeiaCatProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-kassiopeia-cat"
+    pix_name = "pix.kassiopeia.cat (Pixelfed)"
+    pix_host = "pix.kassiopeia.cat"
+
+
+class PixKocourClubProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-kocour-club"
+    pix_name = "pix.kocour.club (Pixelfed)"
+    pix_host = "pix.kocour.club"
+
+
+class PixLalafellOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-lalafell-org"
+    pix_name = "pix.lalafell.org (Pixelfed)"
+    pix_host = "pix.lalafell.org"
+
+
+class PixMatheorComProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-matheor-com"
+    pix_name = "pix.matheor.com (Pixelfed)"
+    pix_host = "pix.matheor.com"
+
+
+class PixMygaiaOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-mygaia-org"
+    pix_name = "pix.mygaia.org (Pixelfed)"
+    pix_host = "pix.mygaia.org"
+
+
+class PixOkunahDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-okunah-de"
+    pix_name = "pix.okunah.de (Pixelfed)"
+    pix_host = "pix.okunah.de"
+
+
+class PixOpenriverNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-openriver-net"
+    pix_name = "pix.openriver.net (Pixelfed)"
+    pix_host = "pix.openriver.net"
+
+
+class PixPenzbergMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-penzberg-me"
+    pix_name = "pix.penzberg.me (Pixelfed)"
+    pix_host = "pix.penzberg.me"
+
+
+class PixPhotoblogsFyiProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-photoblogs-fyi"
+    pix_name = "pix.photoblogs.fyi (Pixelfed)"
+    pix_host = "pix.photoblogs.fyi"
+
+
+class PixPlopoyopMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-plopoyop-me"
+    pix_name = "pix.plopoyop.me (Pixelfed)"
+    pix_host = "pix.plopoyop.me"
+
+
+class PixRheallMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-rheall-me"
+    pix_name = "pix.rheall.me (Pixelfed)"
+    pix_host = "pix.rheall.me"
+
+
+class PixSecurelabEuProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-securelab-eu"
+    pix_name = "pix.securelab.eu (Pixelfed)"
+    pix_host = "pix.securelab.eu"
+
+
+class PixShirtlessGayProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-shirtless-gay"
+    pix_name = "pix.shirtless.gay (Pixelfed)"
+    pix_host = "pix.shirtless.gay"
+
+
+class PixTstollMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-tstoll-me"
+    pix_name = "pix.tstoll.me (Pixelfed)"
+    pix_host = "pix.tstoll.me"
+
+
+class PixWocsComNgProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-wocs-com-ng"
+    pix_name = "pix.wocs.com.ng (Pixelfed)"
+    pix_host = "pix.wocs.com.ng"
+
+
+class PixX66DevProvider(_PixelfedInstanceProvider):
+    pix_id = "pix-x66-dev"
+    pix_name = "pix.x66.dev (Pixelfed)"
+    pix_host = "pix.x66.dev"
+
+
+class PixaroidDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixaroid-de"
+    pix_name = "pixaroid.de (Pixelfed)"
+    pix_host = "pixaroid.de"
+
+
+class PixelBaschtSpaceProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-bascht-space"
+    pix_name = "pixel.bascht.space (Pixelfed)"
+    pix_host = "pixel.bascht.space"
+
+
+class PixelCyanoAtProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-cyano-at"
+    pix_name = "pixel.cyano.at (Pixelfed)"
+    pix_host = "pixel.cyano.at"
+
+
+class PixelDesordReProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-desord-re"
+    pix_name = "pixel.desord.re (Pixelfed)"
+    pix_host = "pixel.desord.re"
+
+
+class PixelGebenslebenEuProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-gebensleben-eu"
+    pix_name = "pixel.gebensleben.eu (Pixelfed)"
+    pix_host = "pixel.gebensleben.eu"
+
+
+class PixelInternationalotakuComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-internationalotaku-com"
+    pix_name = "pixel.internationalotaku.com (Pixelfed)"
+    pix_host = "pixel.internationalotaku.com"
+
+
+class PixelJakewhiteCloudProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-jakewhite-cloud"
+    pix_name = "pixel.jakewhite.cloud (Pixelfed)"
+    pix_host = "pixel.jakewhite.cloud"
+
+
+class PixelKapteinisLvProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-kapteinis-lv"
+    pix_name = "pixel.kapteinis.lv (Pixelfed)"
+    pix_host = "pixel.kapteinis.lv"
+
+
+class PixelKjzCaProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-kjz-ca"
+    pix_name = "pixel.kjz.ca (Pixelfed)"
+    pix_host = "pixel.kjz.ca"
+
+
+class PixelMoahrDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-moahr-de"
+    pix_name = "pixel.moahr.de (Pixelfed)"
+    pix_host = "pixel.moahr.de"
+
+
+class PixelOrgdupNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-orgdup-net"
+    pix_name = "pixel.orgdup.net (Pixelfed)"
+    pix_host = "pixel.orgdup.net"
+
+
+class PixelRedsnakeIoProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-redsnake-io"
+    pix_name = "pixel.redsnake.io (Pixelfed)"
+    pix_host = "pixel.redsnake.io"
+
+
+class PixelTodonEuProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-todon-eu"
+    pix_name = "pixel.todon.eu (Pixelfed)"
+    pix_host = "pixel.todon.eu"
+
+
+class PixelTromdiensteDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-tromdienste-de"
+    pix_name = "pixel.tromdienste.de (Pixelfed)"
+    pix_host = "pixel.tromdienste.de"
+
+
+class PixelWinklerfamilieEuProvider(_PixelfedInstanceProvider):
+    pix_id = "pixel-winklerfamilie-eu"
+    pix_name = "pixel.winklerfamilie.eu (Pixelfed)"
+    pix_host = "pixel.winklerfamilie.eu"
+
+
+class PixelfassaDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfassa-de"
+    pix_name = "pixelfassa.de (Pixelfed)"
+    pix_host = "pixelfassa.de"
+
+
+class Pixelfed21314DeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-21314-de"
+    pix_name = "pixelfed.21314.de (Pixelfed)"
+    pix_host = "pixelfed.21314.de"
+
+
+class PixelfedAargaunetChProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-aargaunet-ch"
+    pix_name = "pixelfed.aargaunet.ch (Pixelfed)"
+    pix_host = "pixelfed.aargaunet.ch"
+
+
+class PixelfedAreckiSiteProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-arecki-site"
+    pix_name = "pixelfed.arecki.site (Pixelfed)"
+    pix_host = "pixelfed.arecki.site"
+
+
+class PixelfedAshevillainsOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-ashevillains-org"
+    pix_name = "pixelfed.ashevillains.org (Pixelfed)"
+    pix_host = "pixelfed.ashevillains.org"
+
+
+class PixelfedBachgauSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-bachgau-social"
+    pix_name = "pixelfed.bachgau.social (Pixelfed)"
+    pix_host = "pixelfed.bachgau.social"
+
+
+class PixelfedBirnerCloudProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-birner-cloud"
+    pix_name = "pixelfed.birner.cloud (Pixelfed)"
+    pix_host = "pixelfed.birner.cloud"
+
+
+class PixelfedBlablalinuxBeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-blablalinux-be"
+    pix_name = "pixelfed.blablalinux.be (Pixelfed)"
+    pix_host = "pixelfed.blablalinux.be"
+
+
+class PixelfedBrainstormesOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-brainstormes-org"
+    pix_name = "pixelfed.brainstormes.org (Pixelfed)"
+    pix_host = "pixelfed.brainstormes.org"
+
+
+class PixelfedChledowskiComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-chledowski-com"
+    pix_name = "pixelfed.chledowski.com (Pixelfed)"
+    pix_host = "pixelfed.chledowski.com"
+
+
+class PixelfedClymerNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-clymer-net"
+    pix_name = "pixelfed.clymer.net (Pixelfed)"
+    pix_host = "pixelfed.clymer.net"
+
+
+class PixelfedComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-com"
+    pix_name = "pixelfed.com (Pixelfed)"
+    pix_host = "pixelfed.com"
+
+
+class PixelfedCoupouFrProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-coupou-fr"
+    pix_name = "pixelfed.coupou.fr (Pixelfed)"
+    pix_host = "pixelfed.coupou.fr"
+
+
+class PixelfedDamuttenChProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-damutten-ch"
+    pix_name = "pixelfed.damutten.ch (Pixelfed)"
+    pix_host = "pixelfed.damutten.ch"
+
+
+class PixelfedDatenwallSynologyMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-datenwall-synology-me"
+    pix_name = "pixelfed.datenwall.synology.me (Pixelfed)"
+    pix_host = "pixelfed.datenwall.synology.me"
+
+
+class PixelfedDelaylamaDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-delaylama-de"
+    pix_name = "pixelfed.delaylama.de (Pixelfed)"
+    pix_host = "pixelfed.delaylama.de"
+
+
+class PixelfedDesmuFrProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-desmu-fr"
+    pix_name = "pixelfed.desmu.fr (Pixelfed)"
+    pix_host = "pixelfed.desmu.fr"
+
+
+class PixelfedDinnCaProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-dinn-ca"
+    pix_name = "pixelfed.dinn.ca (Pixelfed)"
+    pix_host = "pixelfed.dinn.ca"
+
+
+class PixelfedDisconnMediaProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-disconn-media"
+    pix_name = "pixelfed.disconn.media (Pixelfed)"
+    pix_host = "pixelfed.disconn.media"
+
+
+class PixelfedDwakiComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-dwaki-com"
+    pix_name = "pixelfed.dwaki.com (Pixelfed)"
+    pix_host = "pixelfed.dwaki.com"
+
+
+class PixelfedErneuerungDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-erneuerung-de"
+    pix_name = "pixelfed.erneuerung.de (Pixelfed)"
+    pix_host = "pixelfed.erneuerung.de"
+
+
+class PixelfedFamiliarMediaProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-familiar-media"
+    pix_name = "pixelfed.familiar.media (Pixelfed)"
+    pix_host = "pixelfed.familiar.media"
+
+
+class PixelfedFamilieBernerDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-familie-berner-de"
+    pix_name = "pixelfed.familie-berner.de (Pixelfed)"
+    pix_host = "pixelfed.familie-berner.de"
+
+
+class PixelfedFediversityEuProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-fediversity-eu"
+    pix_name = "pixelfed.fediversity.eu (Pixelfed)"
+    pix_host = "pixelfed.fediversity.eu"
+
+
+class PixelfedFlawbeeNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-flawbee-net"
+    pix_name = "pixelfed.flawbee.net (Pixelfed)"
+    pix_host = "pixelfed.flawbee.net"
+
+
+class PixelfedFotoslebenArtProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-fotosleben-art"
+    pix_name = "pixelfed.fotosleben.art (Pixelfed)"
+    pix_host = "pixelfed.fotosleben.art"
+
+
+class PixelfedFrancescomurgoloItProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-francescomurgolo-it"
+    pix_name = "pixelfed.francescomurgolo.it (Pixelfed)"
+    pix_host = "pixelfed.francescomurgolo.it"
+
+
+class PixelfedGostopFyiProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-gostop-fyi"
+    pix_name = "pixelfed.gostop.fyi (Pixelfed)"
+    pix_host = "pixelfed.gostop.fyi"
+
+
+class PixelfedGrazSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-graz-social"
+    pix_name = "pixelfed.graz.social (Pixelfed)"
+    pix_host = "pixelfed.graz.social"
+
+
+class PixelfedHoagDevProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-hoag-dev"
+    pix_name = "pixelfed.hoag.dev (Pixelfed)"
+    pix_host = "pixelfed.hoag.dev"
+
+
+class PixelfedHylobatidaeOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-hylobatidae-org"
+    pix_name = "pixelfed.hylobatidae.org (Pixelfed)"
+    pix_host = "pixelfed.hylobatidae.org"
+
+
+class PixelfedHysjOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-hysj-org"
+    pix_name = "pixelfed.hysj.org (Pixelfed)"
+    pix_host = "pixelfed.hysj.org"
+
+
+class PixelfedIeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-ie"
+    pix_name = "pixelfed.ie (Pixelfed)"
+    pix_host = "pixelfed.ie"
+
+
+class PixelfedJonakOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-jonak-org"
+    pix_name = "pixelfed.jonak.org (Pixelfed)"
+    pix_host = "pixelfed.jonak.org"
+
+
+class PixelfedJudesignVisionProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-judesign-vision"
+    pix_name = "pixelfed.judesign.vision (Pixelfed)"
+    pix_host = "pixelfed.judesign.vision"
+
+
+class PixelfedKeyboardvagabondComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-keyboardvagabond-com"
+    pix_name = "pixelfed.keyboardvagabond.com (Pixelfed)"
+    pix_host = "pixelfed.keyboardvagabond.com"
+
+
+class PixelfedKollektiviertNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-kollektiviert-net"
+    pix_name = "pixelfed.kollektiviert.net (Pixelfed)"
+    pix_host = "pixelfed.kollektiviert.net"
+
+
+class PixelfedLarafernandesComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-larafernandes-com"
+    pix_name = "pixelfed.larafernandes.com (Pixelfed)"
+    pix_host = "pixelfed.larafernandes.com"
+
+
+class PixelfedLightnodeRuProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-lightnode-ru"
+    pix_name = "pixelfed.lightnode.ru (Pixelfed)"
+    pix_host = "pixelfed.lightnode.ru"
+
+
+class PixelfedLouySocialProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-louy-social"
+    pix_name = "pixelfed.louy.social (Pixelfed)"
+    pix_host = "pixelfed.louy.social"
+
+
+class PixelfedLqxNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-lqx-net"
+    pix_name = "pixelfed.lqx.net (Pixelfed)"
+    pix_host = "pixelfed.lqx.net"
+
+
+class PixelfedLtProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-lt"
+    pix_name = "pixelfed.lt (Pixelfed)"
+    pix_host = "pixelfed.lt"
+
+
+class PixelfedMayerRocksProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-mayer-rocks"
+    pix_name = "pixelfed.mayer.rocks (Pixelfed)"
+    pix_host = "pixelfed.mayer.rocks"
+
+
+class PixelfedMcodevNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-mcodev-net"
+    pix_name = "pixelfed.mcodev.net (Pixelfed)"
+    pix_host = "pixelfed.mcodev.net"
+
+
+class PixelfedMrakAtProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-mrak-at"
+    pix_name = "pixelfed.mrak.at (Pixelfed)"
+    pix_host = "pixelfed.mrak.at"
+
+
+class PixelfedMywireOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-mywire-org"
+    pix_name = "pixelfed.mywire.org (Pixelfed)"
+    pix_host = "pixelfed.mywire.org"
+
+
+class PixelfedNetsiXyzProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-netsi-xyz"
+    pix_name = "pixelfed.netsi.xyz (Pixelfed)"
+    pix_host = "pixelfed.netsi.xyz"
+
+
+class PixelfedNetzKnotenDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-netz-knoten-de"
+    pix_name = "pixelfed.netz-knoten.de (Pixelfed)"
+    pix_host = "pixelfed.netz-knoten.de"
+
+
+class PixelfedNudecriUnicampBrProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-nudecri-unicamp-br"
+    pix_name = "pixelfed.nudecri.unicamp.br (Pixelfed)"
+    pix_host = "pixelfed.nudecri.unicamp.br"
+
+
+class PixelfedNycProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-nyc"
+    pix_name = "pixelfed.nyc (Pixelfed)"
+    pix_host = "pixelfed.nyc"
+
+
+class PixelfedOmnibeansXyzProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-omnibeans-xyz"
+    pix_name = "pixelfed.omnibeans.xyz (Pixelfed)"
+    pix_host = "pixelfed.omnibeans.xyz"
+
+
+class PixelfedOneProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-one"
+    pix_name = "pixelfed.one (Pixelfed)"
+    pix_host = "pixelfed.one"
+
+
+class PixelfedOpenvutureComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-openvuture-com"
+    pix_name = "pixelfed.openvuture.com (Pixelfed)"
+    pix_host = "pixelfed.openvuture.com"
+
+
+class PixelfedOurheroandyClubProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-ourheroandy-club"
+    pix_name = "pixelfed.ourheroandy.club (Pixelfed)"
+    pix_host = "pixelfed.ourheroandy.club"
+
+
+class PixelfedPabstMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-pabst-me"
+    pix_name = "pixelfed.pabst.me (Pixelfed)"
+    pix_host = "pixelfed.pabst.me"
+
+
+class PixelfedPixNChillFrProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-pix-n-chill-fr"
+    pix_name = "pixelfed.pix-n-chill.fr (Pixelfed)"
+    pix_host = "pixelfed.pix-n-chill.fr"
+
+
+class PixelfedPzncOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-pznc-org"
+    pix_name = "pixelfed.pznc.org (Pixelfed)"
+    pix_host = "pixelfed.pznc.org"
+
+
+class PixelfedRohlfshausDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-rohlfshaus-de"
+    pix_name = "pixelfed.rohlfshaus.de (Pixelfed)"
+    pix_host = "pixelfed.rohlfshaus.de"
+
+
+class PixelfedRuProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-ru"
+    pix_name = "pixelfed.ru (Pixelfed)"
+    pix_host = "pixelfed.ru"
+
+
+class PixelfedSdmtubeFrProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-sdmtube-fr"
+    pix_name = "pixelfed.sdmtube.fr (Pixelfed)"
+    pix_host = "pixelfed.sdmtube.fr"
+
+
+class PixelfedSlothlifeXyzProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-slothlife-xyz"
+    pix_name = "pixelfed.slothlife.xyz (Pixelfed)"
+    pix_host = "pixelfed.slothlife.xyz"
+
+
+class PixelfedSpukwegNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-spukweg-net"
+    pix_name = "pixelfed.spukweg.net (Pixelfed)"
+    pix_host = "pixelfed.spukweg.net"
+
+
+class PixelfedStevexOnlineProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-stevex-online"
+    pix_name = "pixelfed.stevex.online (Pixelfed)"
+    pix_host = "pixelfed.stevex.online"
+
+
+class PixelfedTechhangoutSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-techhangout-social"
+    pix_name = "pixelfed.techhangout.social (Pixelfed)"
+    pix_host = "pixelfed.techhangout.social"
+
+
+class PixelfedTommydavidsSynologyMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-tommydavids-synology-me"
+    pix_name = "pixelfed.tommydavids.synology.me (Pixelfed)"
+    pix_host = "pixelfed.tommydavids.synology.me"
+
+
+class PixelfedTyb0FrProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-tyb0-fr"
+    pix_name = "pixelfed.tyb0.fr (Pixelfed)"
+    pix_host = "pixelfed.tyb0.fr"
+
+
+class PixelfedUnlugArProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-unlug-ar"
+    pix_name = "pixelfed.unlug.ar (Pixelfed)"
+    pix_host = "pixelfed.unlug.ar"
+
+
+class PixelfedVerysocialNlProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-verysocial-nl"
+    pix_name = "pixelfed.verysocial.nl (Pixelfed)"
+    pix_host = "pixelfed.verysocial.nl"
+
+
+class PixelfedWizreyComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-wizrey-com"
+    pix_name = "pixelfed.wizrey.com (Pixelfed)"
+    pix_host = "pixelfed.wizrey.com"
+
+
+class PixelfedYveesOvhProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfed-yvees-ovh"
+    pix_name = "pixelfed.yvees.ovh (Pixelfed)"
+    pix_host = "pixelfed.yvees.ovh"
+
+
+class PixelfeedHoptoMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelfeed-hopto-me"
+    pix_name = "pixelfeed.hopto.me (Pixelfed)"
+    pix_host = "pixelfeed.hopto.me"
+
+
+class PixelisLuisaIsProvider(_PixelfedInstanceProvider):
+    pix_id = "pixelis-luisa-is"
+    pix_name = "pixelis.luisa.is (Pixelfed)"
+    pix_host = "pixelis.luisa.is"
+
+
+class PixelsBrunnerNinjaProvider(_PixelfedInstanceProvider):
+    pix_id = "pixels-brunner-ninja"
+    pix_name = "pixels.brunner.ninja (Pixelfed)"
+    pix_host = "pixels.brunner.ninja"
+
+
+class PixelsGsiLiProvider(_PixelfedInstanceProvider):
+    pix_id = "pixels-gsi-li"
+    pix_name = "pixels.gsi.li (Pixelfed)"
+    pix_host = "pixels.gsi.li"
+
+
+class PixelsMoeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixels-moe"
+    pix_name = "pixels.moe (Pixelfed)"
+    pix_host = "pixels.moe"
+
+
+class PixelsNotfeelingSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "pixels-notfeeling-social"
+    pix_name = "pixels.notfeeling.social (Pixelfed)"
+    pix_host = "pixels.notfeeling.social"
+
+
+class PixelsStormgrassComProvider(_PixelfedInstanceProvider):
+    pix_id = "pixels-stormgrass-com"
+    pix_name = "pixels.stormgrass.com (Pixelfed)"
+    pix_host = "pixels.stormgrass.com"
+
+
+class PixeyOrgProvider(_PixelfedInstanceProvider):
+    pix_id = "pixey-org"
+    pix_name = "pixey.org (Pixelfed)"
+    pix_host = "pixey.org"
+
+
+class PixfedDeadBrainFrProvider(_PixelfedInstanceProvider):
+    pix_id = "pixfed-dead-brain-fr"
+    pix_name = "pixfed.dead-brain.fr (Pixelfed)"
+    pix_host = "pixfed.dead-brain.fr"
+
+
+class PixlFiProvider(_PixelfedInstanceProvider):
+    pix_id = "pixl-fi"
+    pix_name = "pixl.fi (Pixelfed)"
+    pix_host = "pixl.fi"
+
+
+class PixtagramMeProvider(_PixelfedInstanceProvider):
+    pix_id = "pixtagram-me"
+    pix_name = "pixtagram.me (Pixelfed)"
+    pix_host = "pixtagram.me"
+
+
+class PostsSmalloaksClubProvider(_PixelfedInstanceProvider):
+    pix_id = "posts-smalloaks-club"
+    pix_name = "posts.smalloaks.club (Pixelfed)"
+    pix_host = "posts.smalloaks.club"
+
+
+class PxFilmfreedomNetProvider(_PixelfedInstanceProvider):
+    pix_id = "px-filmfreedom-net"
+    pix_name = "px.filmfreedom.net (Pixelfed)"
+    pix_host = "px.filmfreedom.net"
+
+
+class PxSignboardFunProvider(_PixelfedInstanceProvider):
+    pix_id = "px-signboard-fun"
+    pix_name = "px.signboard.fun (Pixelfed)"
+    pix_host = "px.signboard.fun"
+
+
+class PxToskInProvider(_PixelfedInstanceProvider):
+    pix_id = "px-tosk-in"
+    pix_name = "px.tosk.in (Pixelfed)"
+    pix_host = "px.tosk.in"
+
+
+class PxfdTRgWsProvider(_PixelfedInstanceProvider):
+    pix_id = "pxfd-t-rg-ws"
+    pix_name = "pxfd.t-rg.ws (Pixelfed)"
+    pix_host = "pxfd.t-rg.ws"
+
+
+class PxlAzrakIoProvider(_PixelfedInstanceProvider):
+    pix_id = "pxl-azrak-io"
+    pix_name = "pxl.azrak.io (Pixelfed)"
+    pix_host = "pxl.azrak.io"
+
+
+class PxlMxhdrNetProvider(_PixelfedInstanceProvider):
+    pix_id = "pxl-mxhdr-net"
+    pix_name = "pxl.mxhdr.net (Pixelfed)"
+    pix_host = "pxl.mxhdr.net"
+
+
+class PxlNochiiverseEuProvider(_PixelfedInstanceProvider):
+    pix_id = "pxl-nochiiverse-eu"
+    pix_name = "pxl.nochiiverse.eu (Pixelfed)"
+    pix_host = "pxl.nochiiverse.eu"
+
+
+class PxlT3ou4ComProvider(_PixelfedInstanceProvider):
+    pix_id = "pxl-t3ou4-com"
+    pix_name = "pxl.t3ou4.com (Pixelfed)"
+    pix_host = "pxl.t3ou4.com"
+
+
+class PxlfedDeProvider(_PixelfedInstanceProvider):
+    pix_id = "pxlfed-de"
+    pix_name = "pxlfed.de (Pixelfed)"
+    pix_host = "pxlfed.de"
+
+
+class PxlmoComProvider(_PixelfedInstanceProvider):
+    pix_id = "pxlmo-com"
+    pix_name = "pxlmo.com (Pixelfed)"
+    pix_host = "pxlmo.com"
+
+
+class ScattoSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "scatto-social"
+    pix_name = "scatto.social (Pixelfed)"
+    pix_host = "scatto.social"
+
+
+class ScrimSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "scrim-social"
+    pix_name = "scrim.social (Pixelfed)"
+    pix_host = "scrim.social"
+
+
+class ShootingfilmRocksProvider(_PixelfedInstanceProvider):
+    pix_id = "shootingfilm-rocks"
+    pix_name = "shootingfilm.rocks (Pixelfed)"
+    pix_host = "shootingfilm.rocks"
+
+
+class SmNfProvider(_PixelfedInstanceProvider):
+    pix_id = "sm-nf"
+    pix_name = "sm.nf (Pixelfed)"
+    pix_host = "sm.nf"
+
+
+class SocialBeaumondephotographyComProvider(_PixelfedInstanceProvider):
+    pix_id = "social-beaumondephotography-com"
+    pix_name = "social.beaumondephotography.com (Pixelfed)"
+    pix_host = "social.beaumondephotography.com"
+
+
+class SocialGabisonntagArtProvider(_PixelfedInstanceProvider):
+    pix_id = "social-gabisonntag-art"
+    pix_name = "social.gabisonntag.art (Pixelfed)"
+    pix_host = "social.gabisonntag.art"
+
+
+class SocialMingaSingersDeProvider(_PixelfedInstanceProvider):
+    pix_id = "social-minga-singers-de"
+    pix_name = "social.minga-singers.de (Pixelfed)"
+    pix_host = "social.minga-singers.de"
+
+
+class SocialPhotographyProvider(_PixelfedInstanceProvider):
+    pix_id = "social-photography"
+    pix_name = "social.photography (Pixelfed)"
+    pix_host = "social.photography"
+
+
+class SocialStreetcollectiveLeipzigDeProvider(_PixelfedInstanceProvider):
+    pix_id = "social-streetcollective-leipzig-de"
+    pix_name = "social.streetcollective-leipzig.de (Pixelfed)"
+    pix_host = "social.streetcollective-leipzig.de"
+
+
+class SocialVacikAtProvider(_PixelfedInstanceProvider):
+    pix_id = "social-vacik-at"
+    pix_name = "social.vacik.at (Pixelfed)"
+    pix_host = "social.vacik.at"
+
+
+class SocialVistDevProvider(_PixelfedInstanceProvider):
+    pix_id = "social-vist-dev"
+    pix_name = "social.vist.dev (Pixelfed)"
+    pix_host = "social.vist.dev"
+
+
+class SociallSeProvider(_PixelfedInstanceProvider):
+    pix_id = "sociall-se"
+    pix_name = "sociall.se (Pixelfed)"
+    pix_host = "sociall.se"
+
+
+class Staging1PixelfedAuProvider(_PixelfedInstanceProvider):
+    pix_id = "staging1-pixelfed-au"
+    pix_name = "staging1.pixelfed.au (Pixelfed)"
+    pix_host = "staging1.pixelfed.au"
+
+
+class StreetphotographySocialProvider(_PixelfedInstanceProvider):
+    pix_id = "streetphotography-social"
+    pix_name = "streetphotography.social (Pixelfed)"
+    pix_host = "streetphotography.social"
+
+
+class TestFreelensSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "test-freelens-social"
+    pix_name = "test.freelens.social (Pixelfed)"
+    pix_host = "test.freelens.social"
+
+
+class VisualThedarphComProvider(_PixelfedInstanceProvider):
+    pix_id = "visual-thedarph-com"
+    pix_name = "visual.thedarph.com (Pixelfed)"
+    pix_host = "visual.thedarph.com"
+
+
+class WeitwegfreunDeProvider(_PixelfedInstanceProvider):
+    pix_id = "weitwegfreun-de"
+    pix_name = "weitwegfreun.de (Pixelfed)"
+    pix_host = "weitwegfreun.de"
+
+
+class WoodwidewebSocialProvider(_PixelfedInstanceProvider):
+    pix_id = "woodwideweb-social"
+    pix_name = "woodwideweb.social (Pixelfed)"
+    pix_host = "woodwideweb.social"
+
+
+class ZanqaNetProvider(_PixelfedInstanceProvider):
+    pix_id = "zanqa-net"
+    pix_name = "zanqa.net (Pixelfed)"
+    pix_host = "zanqa.net"
+
+
 class PinterestProvider(StatusCodeProvider):
     not_found_markers = ("page not found", "we couldn't find", "user not found.")
 

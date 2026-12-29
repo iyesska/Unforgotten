@@ -714,10 +714,6 @@ peertube-wtf|PeerTube.wtf|video|https://peertube.wtf|https://peertube.wtf/a/{use
 peertube-ch|PeerTube.ch|video|https://peertube.ch|https://peertube.ch/a/{username}|b
 peertube-stream|PeerTube.stream|video|https://peertube.stream|https://peertube.stream/a/{username}|b
 peertube-uk|PeerTube.co.uk|video|https://peertube.co.uk|https://peertube.co.uk/a/{username}|b
-pixelfed-de|Pixelfed.de|creative|https://pixelfed.de|https://pixelfed.de/{username}|b
-pixelfed-fr|Pixelfed.fr|creative|https://pixelfed.fr|https://pixelfed.fr/{username}|b
-pixelfed-art|Pixelfed.art|creative|https://pixelfed.art|https://pixelfed.art/{username}|b
-pixelfed-ca|Pixelfed.ca|creative|https://pixelfed.ca|https://pixelfed.ca/{username}|b
 pixelfed-nz|Pixelfed.nz|creative|https://pixelfed.nz|https://pixelfed.nz/{username}|b
 pixelfed-au|Pixelfed.au|creative|https://pixelfed.au|https://pixelfed.au/{username}|b
 pixelfed-ch|Pixelfed.ch|creative|https://pixelfed.ch|https://pixelfed.ch/{username}|b
@@ -725,7 +721,6 @@ pixelfed-es|Pixelfed.es|creative|https://pixelfed.es|https://pixelfed.es/{userna
 pixelfed-dk|Pixelfed.dk|creative|https://pixelfed.dk|https://pixelfed.dk/{username}|b
 pixelfed-no|Pixelfed.no|creative|https://pixelfed.no|https://pixelfed.no/{username}|b
 pixelfed-pl|Pixelfed.pl|creative|https://pixelfed.pl|https://pixelfed.pl/{username}|b
-pixelfed-cz|Pixelfed.cz|creative|https://pixelfed.cz|https://pixelfed.cz/{username}|b
 pixelfed-si|Pixelfed.si|creative|https://pixelfed.si|https://pixelfed.si/{username}|b
 ravelry|Ravelry|creative|https://www.ravelry.com|https://www.ravelry.com/people/{username}|b
 myfitnesspal|MyFitnessPal|social|https://www.myfitnesspal.com|https://www.myfitnesspal.com/profile/{username}|b
