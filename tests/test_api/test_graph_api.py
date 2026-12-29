@@ -99,6 +99,16 @@ def test_graph_ui_interactive_controls_and_ids():
         'id="evSource"',
         'id="addEvidenceBtn"',
         "async function addEvidence",
+        'id="editEvidenceBox"',
+        'id="editEvId"',
+        'id="editEvKind"',
+        'id="editEvSource"',
+        'id="editEvSummary"',
+        'id="saveEvidenceBtn"',
+        'id="cancelEvidenceBtn"',
+        "function beginEditEvidence",
+        "async function saveEvidenceEdit",
+        "async function deleteEvidence",
         'id="saveLayoutBtn"',
         'id="clearLayoutBtn"',
         'id="exportLayoutBtn"',
@@ -505,6 +515,130 @@ def test_graph_api_edit_methods_and_post_endpoints(tmp_path):
 
     status, payload = _request("POST", "/api/unknown", {"x": 1})
     assert status == 404
+    server.server_close()
+
+
+def test_graph_api_evidence_update_and_delete(tmp_path):
+    from urllib.error import HTTPError
+    from urllib.request import Request
+
+    from unforgotten.core.graph import Evidence
+
+    store = GraphStore(tmp_path / "graph.db")
+    alice = store.upsert_entity(Entity.create(EntityType.USERNAME, "alice", label="Alice"))
+    record = store.add_evidence(
+        Evidence.create(
+            alice.id,
+            kind="note",
+            summary="first look",
+            source="analyst",
+            observed_at="2026-05-01T00:00:00+00:00",
+            data={"n": 1},
+        )
+    )
+    api = GraphApi(store=store)
+    edited = api.update_evidence(
+        evidence_id=record.id,
+        summary="  second   look ",
+        confidence="high",
+        raw_ref="notes.md",
+    )
+    assert edited["id"] != record.id
+    assert edited["summary"] == "second look"
+    assert edited["confidence"] == "high"
+    assert edited["raw_ref"] == "notes.md"
+    assert edited["kind"] == "note"
+    assert edited["data"] == {"n": 1}
+    assert store.get_evidence(record.id) is None
+    with pytest.raises(ValueError, match="required"):
+        api.update_evidence(evidence_id="")
+    with pytest.raises(KeyError):
+        api.update_evidence(evidence_id="ev:missing", summary="x")
+    with pytest.raises(ValueError, match="data"):
+        api.update_evidence(evidence_id=edited["id"], data=[1])
+    with pytest.raises(ValueError):
+        api.update_evidence(evidence_id=edited["id"], confidence="bogus")
+    assert api.delete_evidence(evidence_id=edited["id"]) is True
+    assert store.list_evidence() == []
+    with pytest.raises(ValueError, match="required"):
+        api.delete_evidence(evidence_id="")
+    with pytest.raises(KeyError):
+        api.delete_evidence(evidence_id="ev:missing")
+
+    store2 = GraphStore(tmp_path / "graph2.db")
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store2)
+    port = server.server_address[1]
+
+    def _request(method: str, path: str, body=None):
+        data = None
+        headers = {}
+        if body is not None:
+            data = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        req = Request(f"http://127.0.0.1:{port}{path}", data=data, headers=headers, method=method)
+        t = threading.Thread(target=server.handle_request, daemon=True)
+        t.start()
+        try:
+            with urlopen(req, timeout=3) as resp:
+                result = (resp.status, json.loads(resp.read().decode("utf-8")))
+        except HTTPError as exc:
+            result = (exc.code, json.loads(exc.read().decode("utf-8")))
+        t.join(timeout=2)
+        return result
+
+    status, payload = _request("POST", "/api/entities", {"type": "username", "value": "bob"})
+    assert status == 201
+    bob = payload["entity"]["id"]
+    status, payload = _request("POST", "/api/evidence", {"subject_id": bob, "summary": "start"})
+    assert status == 201
+    first_id = payload["evidence"]["id"]
+
+    status, payload = _request(
+        "POST",
+        "/api/evidence/update",
+        {"id": first_id, "summary": "revised", "source": "reviewer", "confidence": "high"},
+    )
+    assert status == 200
+    assert payload["ok"] is True
+    second = payload["evidence"]
+    assert second["id"] != first_id
+    assert second["summary"] == "revised"
+    assert second["source"] == "reviewer"
+    assert second["confidence"] == "high"
+    assert second["kind"] == "note"
+
+    status, payload = _request("POST", "/api/evidence/update", {"evidence_id": second["id"]})
+    assert status == 200
+    assert payload["evidence"]["summary"] == "revised"
+
+    status, payload = _request("POST", "/api/evidence/update", {"summary": "no id"})
+    assert status == 400
+    status, payload = _request("POST", "/api/evidence/update", {"id": "ev:missing"})
+    assert status == 404
+    status, payload = _request(
+        "POST", "/api/evidence/update", {"id": second["id"], "summary": "   "}
+    )
+    assert status == 400
+    status, payload = _request("POST", "/api/evidence/update", {"id": second["id"], "data": [1]})
+    assert status == 400
+    status, payload = _request(
+        "POST", "/api/evidence/update", {"id": second["id"], "confidence": "nope"}
+    )
+    assert status == 400
+
+    status, payload = _request("POST", "/api/evidence/delete", {"id": "ev:missing"})
+    assert status == 404
+    status, payload = _request("POST", "/api/evidence/delete", {})
+    assert status == 400
+    status, payload = _request("POST", "/api/evidence/delete", {"id": second["id"]})
+    assert status == 200
+    assert payload == {"ok": True, "id": second["id"], "deleted": True}
+    status, payload = _request("POST", "/api/evidence/delete", {"evidence_id": second["id"]})
+    assert status == 404
+
+    status, payload = _request("GET", "/")
+    assert any("POST /api/evidence/update" in item for item in payload["mutations"])
+    assert any("POST /api/evidence/delete" in item for item in payload["mutations"])
     server.server_close()
 
 

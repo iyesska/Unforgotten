@@ -564,6 +564,26 @@ def build_parser() -> argparse.ArgumentParser:
     graph_add_evidence.add_argument("--raw-ref", help="Optional raw artifact reference.")
     graph_add_evidence.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_edit_evidence = graph_sub.add_parser(
+        "edit-evidence", help="Edit an existing evidence record in place."
+    )
+    graph_edit_evidence.add_argument("evidence_id", help="Evidence id (ev:...).")
+    graph_edit_evidence.add_argument("--kind", help="New kind.")
+    graph_edit_evidence.add_argument("--summary", help="New summary.")
+    graph_edit_evidence.add_argument("--source", help="New source.")
+    graph_edit_evidence.add_argument("--observed-at", help="New ISO timestamp.")
+    graph_edit_evidence.add_argument(
+        "--confidence", choices=["low", "medium", "high"], help="New confidence level."
+    )
+    graph_edit_evidence.add_argument("--raw-ref", help="New raw artifact reference.")
+    graph_edit_evidence.add_argument("--json", action="store_true", help="Print JSON result.")
+
+    graph_delete_evidence = graph_sub.add_parser(
+        "delete-evidence", help="Delete an evidence record by id."
+    )
+    graph_delete_evidence.add_argument("evidence_id", help="Evidence id (ev:...).")
+    graph_delete_evidence.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_case_summary = graph_sub.add_parser(
         "case-summary", help="Show dashboard metrics for a case (members, edges, evidence)."
     )
@@ -1996,6 +2016,50 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             f"Evidence added to {subject.label} ({subject.id}): "
             f"{saved['kind']} - {saved['summary']}"
         )
+        return 0
+
+    if args.graph_command in {"edit-evidence", "delete-evidence"}:
+        from unforgotten.core.graph import Confidence
+
+        target_id = str(args.evidence_id or "").strip()
+        existing = app.graph.get_evidence(target_id) if target_id else None
+        if existing is None:
+            raise ValidationError(f"Evidence not found: {args.evidence_id}")
+        if args.graph_command == "delete-evidence":
+            deleted = app.graph.delete_evidence(target_id)
+            if getattr(args, "json", False):
+                print(
+                    json.dumps(
+                        {"ok": True, "id": target_id, "deleted": deleted},
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+                return 0
+            console.print(f"Evidence deleted: {target_id} ({existing.kind} - {existing.summary})")
+            return 0
+        try:
+            confidence = Confidence(str(args.confidence).lower()) if args.confidence else None
+        except ValueError as exc:
+            raise ValidationError(f"Unknown confidence: {args.confidence}") from exc
+        try:
+            updated = app.graph.update_evidence(
+                target_id,
+                kind=args.kind,
+                summary=args.summary,
+                source=args.source,
+                observed_at=args.observed_at,
+                confidence=confidence,
+                raw_ref=args.raw_ref,
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        payload = updated.to_dict()
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        note = f" (id changed from {target_id})" if updated.id != target_id else ""
+        console.print(f"Evidence updated: {updated.id}{note} - {updated.kind}: {updated.summary}")
         return 0
 
     if args.graph_command == "case-summary":

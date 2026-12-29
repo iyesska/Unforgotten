@@ -188,6 +188,59 @@ class GraphStore:
             )
         return evidence
 
+    def get_evidence(self, evidence_id: str) -> Evidence | None:
+        with self._connection() as conn:
+            row = conn.execute("SELECT * FROM evidence WHERE id = ?", (evidence_id,)).fetchone()
+        return self._row_to_evidence(row) if row is not None else None
+
+    def delete_evidence(self, evidence_id: str) -> bool:
+        with self._connection() as conn:
+            cur = conn.execute("DELETE FROM evidence WHERE id = ?", (evidence_id,))
+        return bool(cur.rowcount)
+
+    def update_evidence(
+        self,
+        evidence_id: str,
+        *,
+        kind: str | None = None,
+        summary: str | None = None,
+        source: str | None = None,
+        observed_at: str | None = None,
+        confidence: Confidence | None = None,
+        raw_ref: str | None = None,
+        data: dict[str, Any] | None = None,
+    ) -> Evidence:
+        """Edit an evidence record in place, preserving unspecified fields.
+
+        Evidence ids are content hashes, so changed kind/summary/source/raw_ref/time
+        moves the row to its new deterministic id and removes the old one.
+        """
+        existing = self.get_evidence(evidence_id)
+        if existing is None:
+            raise ValueError(f"Evidence not found: {evidence_id}")
+        kind_value = existing.kind if kind is None else str(kind).strip()
+        if not kind_value:
+            raise ValueError("kind cannot be empty")
+        summary_value = existing.summary if summary is None else " ".join(str(summary).split())
+        if not summary_value:
+            raise ValueError("summary is required")
+        source_value = existing.source if source is None else str(source).strip()
+        if not source_value:
+            raise ValueError("source cannot be empty")
+        updated = Evidence.create(
+            existing.subject_id,
+            kind=kind_value,
+            summary=summary_value,
+            source=source_value,
+            observed_at=observed_at or existing.observed_at,
+            confidence=confidence if confidence is not None else existing.confidence,
+            raw_ref=raw_ref if raw_ref is not None else existing.raw_ref,
+            data=data if data is not None else existing.data,
+        )
+        if updated.id != existing.id:
+            self.delete_evidence(existing.id)
+        return self.add_evidence(updated)
+
     def get_entity(self, entity_id: str) -> Entity | None:
         with self._connection() as conn:
             row = conn.execute("SELECT * FROM nodes WHERE id = ?", (entity_id,)).fetchone()

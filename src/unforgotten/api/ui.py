@@ -253,7 +253,7 @@ GRAPH_UI_HTML = r"""<!doctype html>
         <strong>Evidence</strong> <span id="evidenceMeta" class="muted"></span>
         <div style="overflow:auto; max-height:240px; margin-top:8px;">
           <table>
-            <thead><tr><th>when</th><th>kind</th><th>summary</th></tr></thead>
+            <thead><tr><th>when</th><th>kind</th><th>summary</th><th>actions</th></tr></thead>
             <tbody id="evidenceBody"></tbody>
           </table>
         </div>
@@ -274,6 +274,23 @@ GRAPH_UI_HTML = r"""<!doctype html>
           <label>Summary</label>
           <input id="evSummary" placeholder="what was observed..." />
           <button id="addEvidenceBtn" type="button">Add evidence</button>
+        </details>
+        <details id="editEvidenceBox" style="margin-top:10px; display:none;">
+          <summary>Edit evidence <span id="editEvId" class="muted"></span></summary>
+          <div class="row">
+            <div>
+              <label>Kind</label>
+              <input id="editEvKind" />
+            </div>
+            <div>
+              <label>Source</label>
+              <input id="editEvSource" />
+            </div>
+          </div>
+          <label>Summary</label>
+          <input id="editEvSummary" />
+          <button id="saveEvidenceBtn" type="button">Save evidence</button>
+          <button id="cancelEvidenceBtn" type="button">Cancel</button>
         </details>
       </div>
     </section>
@@ -1123,7 +1140,82 @@ function renderEvidence(){
       <td class="muted">${esc((e.observed_at||'').slice(0,19).replace('T',' '))}</td>
       <td><span class="pill">${esc(e.kind||'')}</span></td>
       <td>${esc(e.summary||'')}</td>
-    </tr>`).join('') || '<tr><td colspan="3" class="muted">No evidence.</td></tr>';
+      <td><button type="button" data-ev-edit="${esc(e.id||'')}">edit</button> <button type="button" data-ev-del="${esc(e.id||'')}">delete</button></td>
+    </tr>`).join('') || '<tr><td colspan="4" class="muted">No evidence.</td></tr>';
+  $('evidenceBody').querySelectorAll('[data-ev-edit]').forEach(btn => btn.addEventListener('click', ()=>beginEditEvidence(btn.getAttribute('data-ev-edit'))));
+  $('evidenceBody').querySelectorAll('[data-ev-del]').forEach(btn => btn.addEventListener('click', ()=>deleteEvidence(btn.getAttribute('data-ev-del'))));
+}
+
+function findEvidence(id){
+  return ((state.data && state.data.evidence) || []).find(e => e.id === id) || null;
+}
+
+function beginEditEvidence(id){
+  const item = findEvidence(id);
+  if (!item) { $('err').textContent = 'Evidence record not loaded.'; return; }
+  $('editEvId').textContent = id;
+  $('editEvKind').value = item.kind || 'note';
+  $('editEvSource').value = item.source || 'analyst';
+  $('editEvSummary').value = item.summary || '';
+  const box = $('editEvidenceBox');
+  box.style.display = '';
+  box.open = true;
+}
+
+function closeEditEvidence(){
+  $('editEvidenceBox').open = false;
+  $('editEvidenceBox').style.display = 'none';
+  $('editEvId').textContent = '';
+}
+
+async function saveEvidenceEdit(){
+  $('err').textContent = '';
+  const id = $('editEvId').textContent.trim();
+  if (!id) { $('err').textContent = 'Pick an evidence record to edit.'; return; }
+  const payload = {
+    id,
+    kind: $('editEvKind').value.trim(),
+    source: $('editEvSource').value.trim(),
+    summary: $('editEvSummary').value.trim(),
+  };
+  if (!payload.summary) { $('err').textContent = 'Summary is required.'; return; }
+  try {
+    const r = await fetch('/api/evidence/update', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || data.error || ('HTTP ' + r.status));
+    state.data.evidence = (state.data.evidence || []).map(e => e.id === id ? data.evidence : e);
+    closeEditEvidence();
+    renderEvidence();
+    await loadTimeline();
+  } catch (e) {
+    $('err').textContent = String(e.message || e);
+  }
+}
+
+async function deleteEvidence(id){
+  $('err').textContent = '';
+  const item = findEvidence(id);
+  if (!item) { $('err').textContent = 'Evidence record not loaded.'; return; }
+  if (typeof window.confirm === 'function' && !window.confirm('Delete evidence: ' + (item.summary || id) + '?')) return;
+  try {
+    const r = await fetch('/api/evidence/delete', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id}),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || data.error || ('HTTP ' + r.status));
+    state.data.evidence = (state.data.evidence || []).filter(e => e.id !== id);
+    if ($('editEvId').textContent.trim() === id) closeEditEvidence();
+    renderEvidence();
+    await loadTimeline();
+  } catch (e) {
+    $('err').textContent = String(e.message || e);
+  }
 }
 
 function onNodePointerDown(ev){
@@ -1370,6 +1462,11 @@ $('entitySearch').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.
 $('addEvidenceBtn').addEventListener('click', addEvidence);
 ['evSubject','evSummary','evKind','evSource'].forEach(id => {
   $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); addEvidence(); } });
+});
+$('saveEvidenceBtn').addEventListener('click', saveEvidenceEdit);
+$('cancelEvidenceBtn').addEventListener('click', closeEditEvidence);
+['editEvKind','editEvSource','editEvSummary'].forEach(id => {
+  $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); saveEvidenceEdit(); } });
 });
 $('refreshStatsBtn').addEventListener('click', ()=>Promise.all([loadStats(), loadCases()]).catch(e=>$('err').textContent=String(e.message||e)));
 $('loadCaseBtn').addEventListener('click', ()=>{

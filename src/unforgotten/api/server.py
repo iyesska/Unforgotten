@@ -282,6 +282,46 @@ class GraphApi:
         )
         return self.store.add_evidence(evidence).to_dict()
 
+    def update_evidence(
+        self,
+        *,
+        evidence_id: str,
+        kind: str | None = None,
+        summary: str | None = None,
+        source: str | None = None,
+        observed_at: str | None = None,
+        confidence: str | None = None,
+        raw_ref: str | None = None,
+        data: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        target = str(evidence_id or "").strip()
+        if not target:
+            raise ValueError("id is required")
+        if self.store.get_evidence(target) is None:
+            raise KeyError(target)
+        if data is not None and not isinstance(data, dict):
+            raise ValueError("data must be a JSON object")
+        conf = Confidence(str(confidence).strip().lower()) if confidence is not None else None
+        updated = self.store.update_evidence(
+            target,
+            kind=kind,
+            summary=summary,
+            source=source,
+            observed_at=observed_at,
+            confidence=conf,
+            raw_ref=raw_ref,
+            data=data,
+        )
+        return updated.to_dict()
+
+    def delete_evidence(self, *, evidence_id: str) -> bool:
+        target = str(evidence_id or "").strip()
+        if not target:
+            raise ValueError("id is required")
+        if self.store.get_evidence(target) is None:
+            raise KeyError(target)
+        return self.store.delete_evidence(target)
+
     def case_summary(self, *, case_id: str | None = None) -> dict[str, Any]:
         target = str(case_id or "").strip()
         if not target:
@@ -591,6 +631,8 @@ def make_handler(api: GraphApi):
                                 "POST /api/cases {name, description?}",
                                 "POST /api/case-members {case_id, entity_id}",
                                 "POST /api/evidence {subject_id, kind?, summary, source?, observed_at?, confidence?, data?}",
+                                "POST /api/evidence/update {id, kind?, summary?, source?, ...}",
+                                "POST /api/evidence/delete {id}",
                                 "POST /api/merge {primary_id, duplicate_id}",
                             ],
                         },
@@ -663,6 +705,31 @@ def make_handler(api: GraphApi):
                         data=body.get("data"),
                     )
                     self._send_json(HTTPStatus.CREATED, {"ok": True, "evidence": item})
+                    return
+                if path == "/api/evidence/update":
+                    evidence_id = body.get("id") or body.get("evidence_id")
+                    if not evidence_id:
+                        raise ValueError("id is required")
+                    item = api.update_evidence(
+                        evidence_id=str(evidence_id),
+                        kind=body.get("kind"),
+                        summary=body.get("summary"),
+                        source=body.get("source"),
+                        observed_at=body.get("observed_at"),
+                        confidence=body.get("confidence"),
+                        raw_ref=body.get("raw_ref"),
+                        data=body.get("data"),
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, "evidence": item})
+                    return
+                if path == "/api/evidence/delete":
+                    evidence_id = body.get("id") or body.get("evidence_id")
+                    if not evidence_id:
+                        raise ValueError("id is required")
+                    deleted = api.delete_evidence(evidence_id=str(evidence_id))
+                    self._send_json(
+                        HTTPStatus.OK, {"ok": True, "id": str(evidence_id), "deleted": deleted}
+                    )
                     return
                 if path == "/api/merge":
                     primary = body.get("primary_id") or body.get("primary")
