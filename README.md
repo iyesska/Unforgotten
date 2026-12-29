@@ -450,9 +450,10 @@ unforgotten graph serve --host 127.0.0.1 --port 8787
 # then open http://127.0.0.1:8787/ui
 # UI: pan/zoom SVG graph, node dragging, type/edge/search filters, click to focus a
 # neighborhood, double-click or "Pivot" to re-root the subgraph, shortest-path finder,
-# evidence timeline, SVG/JSON export, transform catalog browser, live correlation table,
-# case pack download, full-text graph search, plus editing: create cases/entities,
-# attach selected nodes to a case, detach members, merge duplicates.
+# evidence timeline, SVG/JSON export, saved layouts (localStorage, auto-saved on drag),
+# transform catalog browser, live correlation table, case pack download, full-text graph
+# search, plus editing: create cases/entities, attach selected nodes to a case, detach
+# members, merge duplicates.
 # Read API: /api/cases, /api/case-members?case=<case_id>, /api/entities?search=...,
 # /api/correlate?limit=50&min_score=0, /api/path?from=<id>&to=<id>&max_depth=5&directed=0,
 # /api/timeline?username=alice&case=<case_id>&kind=username_probe&limit=100,
@@ -762,11 +763,11 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a local graph JSON API + interactive SVG UI with editing (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, transforms browser, live correlation table, create cases/entities, attach selected nodes to cases, detach members, merge duplicates, case pack download, full-text graph search), shortest-path routing between entities (`graph pathfind`, `/api/path`), duplicate entity merging (`graph merge`, `POST /api/merge`), evidence timeline (`graph timeline`, `/api/timeline`), one-click case evidence packs (`graph case-pack`, `/api/case-pack`), full-text graph search across entities/evidence/edges (`graph search`, `/api/search`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates).
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a local graph JSON API + interactive SVG UI with editing (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, saved per-root layouts in localStorage, transforms browser, live correlation table, create cases/entities, attach selected nodes to cases, detach members, merge duplicates, case pack download, full-text graph search), shortest-path routing between entities (`graph pathfind`, `/api/path`), duplicate entity merging (`graph merge`, `POST /api/merge`), evidence timeline (`graph timeline`, `/api/timeline`), one-click case evidence packs (`graph case-pack`, `/api/case-pack`), full-text graph search across entities/evidence/edges (`graph search`, `/api/search`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates).
 
 Next up:
 
-- Saved graph layouts, watchlist-triggered case packs, and per-case dashboard metrics
+- Watchlist-triggered case packs, per-case dashboard metrics, and graph layout import/export
 
 ## License
 

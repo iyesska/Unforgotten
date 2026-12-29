@@ -94,6 +94,7 @@
 - Evidence timeline panel with username/case/kind filters; reloads with the subgraph scope and focuses or opens the subject entity when a row is clicked.
 - Case members panel with a "Download case pack (zip)" button (enabled while a case is open) that downloads `/api/case-pack?case=<case_id>&formats=html,md` without leaving the page.
 - Unified search box: one query hits `/api/search` and lists entity, evidence, and edge matches together; "open" jumps the subgraph to the matched entity or evidence subject.
+- Saved layouts: node positions plus pan/zoom view are persisted per subgraph root in `localStorage` (`unforgotten.layout.v1.<root_id>`), auto-saved on node drag, restored on render (new nodes fall back to the automatic layout), with "Save layout" and "Clear layout" buttons.
 - Edit controls: create case (name/description), create entity (type/value/label/properties JSON), attach the selected node to a case picked from the dropdown, and merge a duplicate (id or value) into the selected primary after a confirmation prompt; all refresh stats/cases and reload the subgraph.
 - Transform catalog browser fed by `/api/transforms`, plus the live cross-platform correlation table.
 

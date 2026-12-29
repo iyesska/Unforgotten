@@ -178,6 +178,9 @@ GRAPH_UI_HTML = r"""<!doctype html>
         <button id="zoomOut" type="button" title="Zoom out (-)">-</button>
         <button id="zoomIn" type="button" title="Zoom in (+)">+</button>
         <button id="zoomReset" type="button" title="Reset view (0)">Reset</button>
+        <button id="saveLayoutBtn" type="button" title="Save node positions and view for this root in this browser">Save layout</button>
+        <button id="clearLayoutBtn" type="button" title="Forget the saved layout and re-run automatic layout">Clear layout</button>
+        <span id="layoutStatus" class="muted"></span>
         <button id="exportSvgBtn" type="button" title="Download current view as SVG">Export SVG</button>
         <button id="exportJsonBtn" type="button" title="Download current subgraph as JSON">Export JSON</button>
       </div>
@@ -627,6 +630,71 @@ function layout(nodes, edges, rootId){
   return pos;
 }
 
+const LAYOUT_PREFIX = 'unforgotten.layout.v1.';
+function layoutKey(rootId){ return LAYOUT_PREFIX + String(rootId || 'graph'); }
+
+function readLayout(rootId){
+  try {
+    const raw = localStorage.getItem(layoutKey(rootId));
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    return (obj && typeof obj === 'object') ? obj : null;
+  } catch (e) { return null; }
+}
+
+function restoreLayout(rootId, pos){
+  const saved = readLayout(rootId);
+  if (!saved || !saved.positions || typeof saved.positions !== 'object') return false;
+  let hits = 0;
+  for (const [id, p] of Object.entries(saved.positions)) {
+    if (!pos.has(id) || !p) continue;
+    const x = Number(p.x), y = Number(p.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    pos.set(id, {x: clamp(x, 20, W - 20), y: clamp(y, 20, H - 20)});
+    hits++;
+  }
+  if (!hits) return false;
+  const v = saved.view || {};
+  const vx = Number(v.x), vy = Number(v.y), vk = Number(v.k);
+  if (Number.isFinite(vx) && Number.isFinite(vy) && Number.isFinite(vk)) {
+    state.view = {x: vx, y: vy, k: clamp(vk, 0.2, 8)};
+  }
+  return true;
+}
+
+function saveLayout(){
+  if (!state.data || !Array.isArray(state.data.nodes) || !state.data.nodes.length) return;
+  const positions = {};
+  for (const n of state.data.nodes) {
+    const p = state.pos.get(n.id);
+    if (p) positions[n.id] = {x: Math.round(p.x*10)/10, y: Math.round(p.y*10)/10};
+  }
+  const payload = {
+    root_id: state.data.root_id || null,
+    positions,
+    view: {
+      x: Math.round(state.view.x*10)/10,
+      y: Math.round(state.view.y*10)/10,
+      k: Math.round(state.view.k*1000)/1000,
+    },
+    savedAt: new Date().toISOString(),
+  };
+  try {
+    localStorage.setItem(layoutKey(state.data.root_id), JSON.stringify(payload));
+    $('layoutStatus').textContent = `layout saved (${Object.keys(positions).length} nodes)`;
+  } catch (e) {
+    $('layoutStatus').textContent = 'layout not saved (storage unavailable)';
+  }
+}
+
+function clearSavedLayout(){
+  if (!state.data) return;
+  try { localStorage.removeItem(layoutKey(state.data.root_id)); } catch (e) {}
+  $('layoutStatus').textContent = 'layout cleared';
+  renderGraph(state.data);
+  $('layoutStatus').textContent = 'layout cleared';
+}
+
 function svgPoint(ev){
   const svg = $('svg');
   const ctm = svg.getScreenCTM();
@@ -684,7 +752,9 @@ function renderGraph(data){
   state.degree = computeDegree(nodes, edges);
   state.pos = layout(nodes, edges, data.root_id);
   state.view = {x:0, y:0, k:1};
+  const restoredLayout = restoreLayout(data.root_id, state.pos);
   applyView();
+  $('layoutStatus').textContent = restoredLayout ? 'saved layout restored' : '';
 
   const types = Array.from(new Set(nodes.map(n => n.type).filter(Boolean))).sort();
   const counts = {};
@@ -1035,7 +1105,9 @@ function onPointerMove(ev){
 
 function onPointerUp(){
   if (state.drag) {
+    const moved = state.drag.moved;
     state.drag = null;
+    if (moved) saveLayout();
     setTimeout(() => { state.suppressClick = false; }, 0);
   }
   if (state.pan) {
@@ -1211,6 +1283,8 @@ $('findPathBtn').addEventListener('click', findPath);
 $('pathFrom').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
 $('pathTo').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); findPath(); } });
 $('timelineBtn').addEventListener('click', loadTimeline);
+$('saveLayoutBtn').addEventListener('click', saveLayout);
+$('clearLayoutBtn').addEventListener('click', clearSavedLayout);
 $('casePackBtn').addEventListener('click', downloadCasePack);
 ['timelineUser','timelineCase','timelineKind'].forEach(id => {
   $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); loadTimeline(); } });
