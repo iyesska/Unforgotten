@@ -398,6 +398,40 @@ def test_misskey_instance_posts_username_and_classifies_response():
     assert mismatched.status == MatchStatus.UNKNOWN
 
 
+@pytest.mark.parametrize(
+    ("provider_id", "host"),
+    [
+        ("misskey-gamelore", "misskey.gamelore.fun"),
+        ("takusuki", "takusuki.com"),
+        ("misskey-square", "misskey-square.net"),
+        ("live-theater", "live-theater.net"),
+        ("noc-ski", "noc.ski"),
+        ("torikago-suki", "torikago-suki.net"),
+        ("misskey-systems", "misskey.systems"),
+        ("nijimiss", "nijimiss.moe"),
+        ("ug4v", "ug4v.com"),
+        ("misskey-pm", "misskey.pm"),
+        ("misskey-niri", "misskey.niri.la"),
+        ("misskey-noellabo", "misskey.noellabo.jp"),
+        ("mivatter", "mivatter.com"),
+        ("side-misskey-productions", "side.misskey.productions"),
+        ("oekakiskey", "oekakiskey.com"),
+        ("misskey-ranran", "misskey.ranranhome.info"),
+        ("voskey", "voskey.icalo.net"),
+        ("misskey-yukineko", "misskey.yukineko.me"),
+        ("sushi-ski", "sushi.ski"),
+    ],
+)
+def test_additional_misskey_instances_use_users_show(provider_id, host):
+    providers = {provider.metadata.id: provider for provider in builtin_providers()}
+    provider = providers[provider_id]
+    request = provider.build_request("alice")
+    assert request.url == f"https://{host}/api/users/show"
+    assert request.method == "POST"
+    assert request.json_body == {"username": "alice"}
+    assert provider.profile_url("alice") == f"https://{host}/@alice"
+
+
 def test_strava_profile_status_classification():
     provider = StravaProvider()
     assert provider.profile_url("hikaru") == "https://www.strava.com/athletes/hikaru"
@@ -668,7 +702,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 986
+    assert len(providers) == 1005
     expected = {
         "aboutme",
         "anilist",

@@ -4685,6 +4685,121 @@ class MisskeyArtProvider(_MisskeyInstanceProvider):
     instance_category = "creative"
 
 
+class TakusukiProvider(_MisskeyInstanceProvider):
+    instance_id = "takusuki"
+    instance_name = "Takusuki"
+    instance_host = "takusuki.com"
+
+
+class NijimissProvider(_MisskeyInstanceProvider):
+    instance_id = "nijimiss"
+    instance_name = "Nijimiss.moe"
+    instance_host = "nijimiss.moe"
+
+
+class MisskeySquareProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-square"
+    instance_name = "Misskey Square"
+    instance_host = "misskey-square.net"
+
+
+class MisskeyGameloreProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-gamelore"
+    instance_name = "Misskey Gamelore"
+    instance_host = "misskey.gamelore.fun"
+
+
+class VoskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "voskey"
+    instance_name = "Voskey"
+    instance_host = "voskey.icalo.net"
+
+
+class MisskeyYukinekoProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-yukineko"
+    instance_name = "Misskey Yukineko"
+    instance_host = "misskey.yukineko.me"
+
+
+class MivatterProvider(_MisskeyInstanceProvider):
+    instance_id = "mivatter"
+    instance_name = "Mivatter"
+    instance_host = "mivatter.com"
+
+
+class SushiSkiProvider(_MisskeyInstanceProvider):
+    instance_id = "sushi-ski"
+    instance_name = "Sushi.ski"
+    instance_host = "sushi.ski"
+
+
+class LiveTheaterProvider(_MisskeyInstanceProvider):
+    instance_id = "live-theater"
+    instance_name = "Live Theater"
+    instance_host = "live-theater.net"
+
+
+class NocSkiProvider(_MisskeyInstanceProvider):
+    instance_id = "noc-ski"
+    instance_name = "Nocturne Ski"
+    instance_host = "noc.ski"
+
+
+class SideMisskeyProductionsProvider(_MisskeyInstanceProvider):
+    instance_id = "side-misskey-productions"
+    instance_name = "Side Misskey Productions"
+    instance_host = "side.misskey.productions"
+
+
+class OekakiskeyProvider(_MisskeyInstanceProvider):
+    instance_id = "oekakiskey"
+    instance_name = "Oekakiskey"
+    instance_host = "oekakiskey.com"
+    instance_category = "creative"
+
+
+class Ug4vProvider(_MisskeyInstanceProvider):
+    instance_id = "ug4v"
+    instance_name = "ug4v"
+    instance_host = "ug4v.com"
+
+
+class TorikagoSukiProvider(_MisskeyInstanceProvider):
+    instance_id = "torikago-suki"
+    instance_name = "Torikago-suki"
+    instance_host = "torikago-suki.net"
+
+
+class MisskeyNiriProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-niri"
+    instance_name = "Misskey Niri"
+    instance_host = "misskey.niri.la"
+
+
+class MisskeyNoellaboProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-noellabo"
+    instance_name = "Misskey Noellabo"
+    instance_host = "misskey.noellabo.jp"
+
+
+class MisskeyPmProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-pm"
+    instance_name = "Misskey.pm"
+    instance_host = "misskey.pm"
+
+
+class MisskeySystemsProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-systems"
+    instance_name = "Misskey Systems"
+    instance_host = "misskey.systems"
+
+
+class MisskeyRanranProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-ranran"
+    instance_name = "Misskey Ranranhome"
+    instance_host = "misskey.ranranhome.info"
+
+
 class _MediaWikiUserProvider(JsonProvider):
     """MediaWiki user lookup via the site's public users API."""
 
