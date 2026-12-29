@@ -805,6 +805,29 @@ def build_parser() -> argparse.ArgumentParser:
         default="html,md",
         help="Comma-separated case pack formats: html,md (default: html,md).",
     )
+    watch_run.add_argument(
+        "--webhook",
+        action="append",
+        default=[],
+        help="POST a JSON summary to this URL when watches change or fail. Repeatable.",
+    )
+    watch_run.add_argument(
+        "--webhook-event",
+        choices=["change", "always"],
+        default="change",
+        help="When the webhook fires: on changes/errors (change) or after every run (always).",
+    )
+    watch_run.add_argument(
+        "--webhook-timeout",
+        type=float,
+        default=5.0,
+        help="Seconds to wait for each webhook receiver (default 5).",
+    )
+    watch_run.add_argument(
+        "--webhook-secret",
+        default=None,
+        help="HMAC-SHA256 secret for X-Unforgotten-Signature (default: UNFORGOTTEN_WEBHOOK_SECRET).",
+    )
     watch_run.add_argument("--json", action="store_true", help="Print JSON result.")
     watch_schedule = watch_sub.add_parser(
         "schedule",
@@ -2832,6 +2855,23 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         return 0
 
     if cmd == "run":
+        import os
+
+        from unforgotten.core.webhooks import (
+            build_webhook_payload,
+            clamp_webhook_timeout,
+            deliver_webhooks,
+            normalize_webhook_secret,
+            normalize_webhook_urls,
+            should_notify,
+        )
+
+        webhook_urls = normalize_webhook_urls(getattr(args, "webhook", None))
+        webhook_timeout = clamp_webhook_timeout(getattr(args, "webhook_timeout", 5.0))
+        webhook_event = getattr(args, "webhook_event", "change")
+        webhook_secret = normalize_webhook_secret(
+            getattr(args, "webhook_secret", None) or os.environ.get("UNFORGOTTEN_WEBHOOK_SECRET")
+        )
         watch_case = None
         if (
             getattr(args, "case", None)
@@ -2911,15 +2951,23 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                     except ValueError as exc:
                         raise ValidationError(str(exc)) from exc
                     pack_summary = {"path": str(out), **manifest}
+        webhook_deliveries: list[dict] = []
+        if webhook_urls and should_notify(results, webhook_event):
+            webhook_deliveries = deliver_webhooks(
+                webhook_urls,
+                build_webhook_payload(results),
+                timeout=webhook_timeout,
+                secret=webhook_secret,
+            )
         if getattr(args, "json", False):
-            if watch_case is not None:
-                print(
-                    json.dumps(
-                        {"results": results, "case": case_summary, "case_pack": pack_summary},
-                        ensure_ascii=False,
-                        indent=2,
-                    )
-                )
+            if watch_case is not None or webhook_urls:
+                payload_out: dict = {"results": results}
+                if watch_case is not None:
+                    payload_out["case"] = case_summary
+                    payload_out["case_pack"] = pack_summary
+                if webhook_urls:
+                    payload_out["webhooks"] = webhook_deliveries
+                print(json.dumps(payload_out, ensure_ascii=False, indent=2))
             else:
                 print(json.dumps(results, ensure_ascii=False, indent=2))
         else:
@@ -2942,6 +2990,21 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                         )
                 elif case_summary is not None:
                     render_notice(console, "No watch changes detected; case pack not written.")
+            if webhook_urls:
+                if webhook_deliveries:
+                    for delivery in webhook_deliveries:
+                        if delivery["ok"]:
+                            render_notice(
+                                console,
+                                f"Webhook delivered: {delivery['url']} (HTTP {delivery['status']})",
+                            )
+                        else:
+                            render_notice(
+                                console,
+                                f"Webhook failed: {delivery['url']} ({delivery['error']})",
+                            )
+                else:
+                    render_notice(console, "Webhook skipped: no watch changes or errors.")
         errors = [r for r in results if r.get("error")]
         changed = any(r.get("has_changes") for r in results)
         if getattr(args, "fail_on_change", False) and changed:

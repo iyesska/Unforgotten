@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **1000** across 13 categories |
-| Tests | **1441** passing (`python -m pytest`) |
+| Tests | **1448** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -67,7 +67,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Output modes: Rich table, `--all`, `--exploded` evidence view, `--quiet`, `--json`, `--json-lines`
 - Report exports: JSON, CSV, TXT, HTML, and Markdown
 - Local SQLite cache with TTL and stats (scan results + domain enrichment reports), plus saved investigation history and `history diff` to compare two scans
-- Watchlist (`watch add/list/show/history/remove/run/schedule`): re-check usernames on an interval (`--every 6h`), diff found profiles against the saved baseline (new, removed, confidence/URL/category changes), persist the last error per watch, keep an append-only run log per username (`watch history [username] [--limit N] [--json]`), run only due watches (`--due`), exit `3` with `--fail-on-change` for automation, record changes into a graph case and write a case pack automatically when something moved (`watch run --case <case> --case-pack <zip>` or `--case-pack-dir DIR --case-pack-keep N` for rotating retained packs), and generate ready-to-install systemd timers, cron lines, or a Windows Task Scheduler PowerShell script (`watch schedule`)
+- Watchlist (`watch add/list/show/history/remove/run/schedule`): re-check usernames on an interval (`--every 6h`), diff found profiles against the saved baseline (new, removed, confidence/URL/category changes), persist the last error per watch, keep an append-only run log per username (`watch history [username] [--limit N] [--json]`), run only due watches (`--due`), exit `3` with `--fail-on-change` for automation, record changes into a graph case and write a case pack automatically when something moved (`watch run --case <case> --case-pack <zip>` or `--case-pack-dir DIR --case-pack-keep N` for rotating retained packs), POST a JSON summary to one or more webhooks on changes/errors (repeatable `--webhook`, `--webhook-event change|always`, optional HMAC-SHA256 `X-Unforgotten-Signature` via `--webhook-secret`/`UNFORGOTTEN_WEBHOOK_SECRET`, per-target timeout and delivery report), and generate ready-to-install systemd timers, cron lines, or a Windows Task Scheduler PowerShell script (`watch schedule`)
 - Bounded `Retry-After` handling (numeric seconds or HTTP-date)
 - Stealth mode: pinned per-host browser identity, request-kind-aware fetch headers, shuffled provider order, and request delay/jitter
 - Ghost mode: `--ghost` preset with human pacing (`--human-pacing`), per-host concurrency 1 (`--host-concurrency`), host quarantine (`--host-block-limit`), and challenge bypass (`--bypass-challenges`)
@@ -353,6 +353,9 @@ unforgotten watch run --due --json
 unforgotten watch run --due --fail-on-change   # exit 3 when any watch changed (cron/automation)
 unforgotten watch run --due --case "Watch Case" --case-pack ./watch-case.zip   # record changes in a case; pack written only when changes exist
 unforgotten watch run --due --case "Watch Case" --case-pack-dir ./packs --case-pack-keep 10   # timestamped packs, older ones pruned per case
+unforgotten watch run --due --webhook https://hooks.example.com/watch   # POST JSON when a watch changes or errors
+unforgotten watch run --due --webhook https://a.example/hook --webhook https://b.example/hook --webhook-event always
+unforgotten watch run --due --webhook https://hooks.example.com/watch --webhook-secret "$WEBHOOK_SECRET" --webhook-timeout 10
 unforgotten watch schedule                       # print systemd units (Linux) / Task Scheduler script (Windows) / cron (macOS)
 unforgotten watch schedule alice --format systemd --command "uv run unforgotten"
 unforgotten watch schedule --format task --output ./schedules
@@ -364,6 +367,8 @@ The first `watch run` establishes the baseline of found profiles (no change aler
 Each run (success or error) is also appended to the watch run log in `watchlist.db` (`watch_runs` table) with timestamp, investigation id, found count, `+a -r ~c` counts, and the full diff. `watch history [username] [--limit N] [--json]` prints the newest runs first (`baseline`, `clean`, `changed`, or `error: ...`); history survives `watch remove` and is cleared by `watchlist.clear()`.
 
 `watch run --case <id|label>` links each watched username into that graph case and turns every detected change into evidence (`watch_found`, `watch_lost`, `watch_changed`, source `watchlist`, with provider details and old/new values in `data`). Add `--case-pack <zip>` (and optional `--case-pack-formats html,md`) to write a full case evidence pack whenever the run recorded at least one change; a quiet run records the membership, writes no pack, and says so. For scheduled runs, `--case-pack-dir DIR --case-pack-keep N` writes a timestamped `<case-slug>-<UTC>.zip` on every changed run and prunes older packs for that case down to the newest `N` (default 10), leaving unrelated files in the directory alone; the JSON `case_pack` gains `keep` and `pruned`. With `--json --case` the payload becomes `{"results": [...], "case": {...}, "case_pack": {...}|null}`.
+
+`watch run --webhook <url>` (repeatable) POSTs a JSON summary after the batch when any watch changed or failed (`--webhook-event change`, default) or after every run (`--webhook-event always`). The payload carries `event: "watch.run"`, `version`, `generated_at`, `changed`, `failed`, `total`, and the full `results` list. Each target gets its own timeout (`--webhook-timeout`, default 5s, clamped 0.5–60s); deliveries are best-effort and never fail the run. With `--webhook-secret <secret>` (or `UNFORGOTTEN_WEBHOOK_SECRET`) every request is signed with `X-Unforgotten-Signature: sha256=<hex HMAC-SHA256 of the raw body>`. Non-2xx responses and connection errors are reported per URL as `{"url", "ok": false, "status", "error"}`. With `--json`, adding `--webhook` switches the output to `{"results": [...], "webhooks": [...]}` (combined with `--case`, the same object also carries `case` and `case_pack`).
 
 `watch schedule` turns the watchlist into native OS automation: one `.service`/`.timer` pair per watch for systemd user timers, a single crontab line using the GCD cadence of all watches (`watch run --due`), or an `unforgotten-watches.ps1` that registers a Windows Scheduled Task per watch with the interval in minutes. `--format auto` picks systemd on Linux, Task Scheduler on Windows, and cron elsewhere; `--output DIR` writes the files instead of printing them.
 
@@ -721,7 +726,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1441 tests** (per-platform contract checks across 1000 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1448 tests** (per-platform contract checks across 1000 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
