@@ -105,6 +105,9 @@ from unforgotten.providers.catalog import (
     MathStackExchangeProvider,
     MediumProvider,
     MinecraftProvider,
+    MisskeyArtProvider,
+    MisskeyDesignProvider,
+    MisskeyIoProvider,
     MixcloudProvider,
     ModrinthProvider,
     MonkeytypeProvider,
@@ -367,6 +370,9 @@ def builtin_providers() -> list[Provider]:
         GabProvider(),
         ImgurProvider(),
         TikTokProvider(),
+        MisskeyIoProvider(),
+        MisskeyDesignProvider(),
+        MisskeyArtProvider(),
     ]
     from unforgotten.providers.extra import build_extra_providers
 

@@ -19,7 +19,7 @@ def test_extra_rows_unique_and_merged_into_registry():
     providers = builtin_providers()
     ids = [provider.metadata.id for provider in providers]
     assert len(ids) == len(set(ids))
-    assert len(providers) >= 935
+    assert len(providers) >= 938
 
     registry = ProviderRegistry(providers)
     categories = set(registry.categories())

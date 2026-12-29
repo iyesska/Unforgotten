@@ -24,6 +24,7 @@ from unforgotten.providers.catalog import (
     KitsuProvider,
     LeetCodeProvider,
     MinecraftProvider,
+    MisskeyIoProvider,
     MyAnimeListProvider,
     NoteProvider,
     OpenAIDevCommunityProvider,
@@ -347,6 +348,46 @@ def test_tiktok_oembed_classifies_found_missing_and_ambiguous():
     assert blocked.status == MatchStatus.UNKNOWN
 
 
+def test_misskey_instance_posts_username_and_classifies_response():
+    provider = MisskeyIoProvider()
+    request = provider.build_request("alice")
+    assert request.url == "https://misskey.io/api/users/show"
+    assert request.method == "POST"
+    assert request.json_body == {"username": "alice"}
+    assert provider.profile_url("alice") == "https://misskey.io/@alice"
+
+    found = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        url=request.url,
+        json_body={"username": "alice", "id": "abc"},
+    )
+    assert found.status == MatchStatus.FOUND
+    assert found.profile_url == "https://misskey.io/@alice"
+
+    missing = provider.evaluate(
+        username="alice",
+        status_code=404,
+        headers={},
+        body="",
+        url=request.url,
+        json_body={"error": {"code": "NO_SUCH_USER"}},
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+
+    mismatched = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        url=request.url,
+        json_body={"username": "bob"},
+    )
+    assert mismatched.status == MatchStatus.UNKNOWN
+
+
 def test_codeforces_ok_mismatch_and_missing():
     provider = CodeforcesProvider()
     found = provider.evaluate_json(
@@ -543,7 +584,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 935
+    assert len(providers) == 938
     expected = {
         "aboutme",
         "anilist",

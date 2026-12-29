@@ -4255,6 +4255,80 @@ class GabProvider(StatusCodeProvider):
         )
 
 
+class _MisskeyInstanceProvider(JsonProvider):
+    """Misskey instance lookup via the public POST `/api/users/show` endpoint."""
+
+    instance_id: str
+    instance_name: str
+    instance_host: str
+    instance_category: str = "social"
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id=self.instance_id,
+            name=self.instance_name,
+            category=self.instance_category,
+            site_url=f"https://{self.instance_host}",
+            profile_url_template=f"https://{self.instance_host}/@{{username}}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Uses the instance's public Misskey API (exact username match).",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        headers = dict(self.default_headers)
+        headers["Accept"] = "application/json"
+        headers["Content-Type"] = "application/json"
+        return ProbeRequest(
+            url=f"https://{self.instance_host}/api/users/show",
+            method="POST",
+            headers=headers,
+            json_body={"username": safe},
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        error = data.get("error") if isinstance(data, dict) else None
+        if isinstance(error, dict) and str(error.get("code") or "").upper() == "NO_SUCH_USER":
+            return self.not_found(reason="Misskey API reported no matching user.")
+        if status_code == 404:
+            return self.not_found(reason="Misskey API returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        handle = str(data.get("username") or "")
+        if handle.lower() == self.normalize_username(username).lower():
+            return self.found(
+                profile_url=profile_url,
+                reason="Misskey API returned a matching user.",
+                evidence=f"username={handle}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Misskey API returned a different user."
+        )
+
+
+class MisskeyIoProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-io"
+    instance_name = "Misskey.io"
+    instance_host = "misskey.io"
+
+
+class MisskeyDesignProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-design"
+    instance_name = "Misskey.design"
+    instance_host = "misskey.design"
+
+
+class MisskeyArtProvider(_MisskeyInstanceProvider):
+    instance_id = "misskey-art"
+    instance_name = "Misskey.art"
+    instance_host = "misskey.art"
+    instance_category = "creative"
+
+
 # Public web client id used by imgur.com itself; the API requires it even for
 # anonymous account lookups.
 _IMGUR_CLIENT_ID = "546c25a59c58ad7"
