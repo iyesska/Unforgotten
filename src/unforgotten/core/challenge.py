@@ -208,6 +208,33 @@ def find_block_redirect_marker(request_url: str, final_url: str | None) -> str |
     return None
 
 
+_NOT_FOUND_REDIRECT_RE = re.compile(
+    r"^/(?:[a-z]{2}(?:-[a-z]{2})?/)?"
+    r"(?:404|not[-_]?found|page[-_]?not[-_]?found)(?:\.(?:html?|php|aspx?))?$",
+    re.IGNORECASE,
+)
+
+
+def find_not_found_redirect_marker(request_url: str, final_url: str | None) -> str | None:
+    """Return a marker when a redirect landed on an explicit not-found page.
+
+    Some platforms answer missing profiles with a 302/301 to ``/404`` (which
+    then serves a 200 error page); that is a definite miss, not a match.
+    """
+    if not final_url:
+        return None
+    if final_url.rstrip("/") == request_url.rstrip("/"):
+        return None
+    requested = urlsplit(request_url)
+    final = urlsplit(final_url)
+    if _site_key(requested.hostname or "") != _site_key(final.hostname or ""):
+        return None
+    path = final.path.rstrip("/")
+    if _NOT_FOUND_REDIRECT_RE.search(path):
+        return f"not-found-page:{path}"
+    return None
+
+
 def _site_key(hostname: str) -> str:
     host = hostname.lower().rstrip(".")
     if host.startswith("www."):

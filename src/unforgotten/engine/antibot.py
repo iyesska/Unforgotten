@@ -7,6 +7,7 @@ from unforgotten.core.challenge import (
     BLOCKED_CHALLENGE_STATUSES,
     find_block_redirect_marker,
     find_body_challenge_marker,
+    find_not_found_redirect_marker,
     find_off_profile_redirect_marker,
 )
 
@@ -99,6 +100,11 @@ def detect_off_profile_redirect(
 ) -> str | None:
     """A found outcome after a redirect away from the profile is not a match."""
     return find_off_profile_redirect_marker(request_url, final_url, username)
+
+
+def detect_not_found_redirect(request_url: str, final_url: str | None) -> str | None:
+    """A redirect to an explicit 404/not-found page means the profile is missing."""
+    return find_not_found_redirect_marker(request_url, final_url)
 
 
 def warmup_url_for(request_url: str) -> str | None:

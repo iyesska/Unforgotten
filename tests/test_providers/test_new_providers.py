@@ -666,7 +666,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 946
+    assert len(providers) == 971
     expected = {
         "aboutme",
         "anilist",
@@ -799,4 +799,42 @@ def test_new_status_providers(provider_cls, profile_url):
     missing = provider.evaluate(username="alice", status_code=404, headers={}, body="", url="")
     assert missing.status == MatchStatus.NOT_FOUND
     ambiguous = provider.evaluate(username="alice", status_code=500, headers={}, body="", url="")
+    assert ambiguous.status == MatchStatus.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "provider_id,host",
+    [
+        ("tails-gitlab", "gitlab.tails.net"),
+        ("opencode-gitlab", "gitlab.opencode.de"),
+        ("inria-gitlab", "gitlab.inria.fr"),
+        ("tuwien-gitlab", "gitlab.tuwien.ac.at"),
+        ("kit-gitlab", "gitlab.kit.edu"),
+    ],
+)
+def test_gitlab_instance_api_providers(provider_id, host):
+    provider = ProviderRegistry().get(provider_id)
+    request = provider.build_request("alice")
+    assert request.url == f"https://{host}/api/v4/users?username=alice"
+    found = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data=[{"username": "alice", "web_url": f"https://{host}/alice"}],
+        profile_url=f"https://{host}/alice",
+    )
+    assert found.status == MatchStatus.FOUND
+    assert found.profile_url == f"https://{host}/alice"
+    missing = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data=[],
+        profile_url=f"https://{host}/alice",
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+    ambiguous = provider.evaluate_json(
+        username="alice",
+        status_code=200,
+        data={"message": "unexpected"},
+        profile_url=f"https://{host}/alice",
+    )
     assert ambiguous.status == MatchStatus.UNKNOWN

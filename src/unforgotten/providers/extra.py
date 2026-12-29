@@ -822,6 +822,12 @@ spectra-video|Spectra Video|video|https://spectra.video|https://spectra.video/a/
 pixelfed-it|Pixelfed.it|creative|https://pixelfed.it|https://pixelfed.it/{username}|b
 pagure|Pagure|development|https://pagure.io|https://pagure.io/user/{username}|b
 gitlab-pleroma|Pleroma GitLab|development|https://git.pleroma.social|https://git.pleroma.social/{username}|b
+git-afpy|AFPy Git|development|https://git.afpy.org|https://git.afpy.org/{username}|b
+git-gay|Git.gay|development|https://git.gay|https://git.gay/{username}|b
+git-private-coffee|Private.coffee Git|development|https://git.private.coffee|https://git.private.coffee/{username}|b
+git-asonix|Asonix Git|development|https://git.asonix.dog|https://git.asonix.dog/{username}|b
+git-joinplu|JoinPlu Git|development|https://git.joinplu.me|https://git.joinplu.me/{username}|b
+git-cyberia|Cyberia Git|development|https://git.cyberia.club|https://git.cyberia.club/{username}|b
 """
 
 

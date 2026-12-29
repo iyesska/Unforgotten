@@ -3131,6 +3131,121 @@ class TorGitLabProvider(_GitLabInstanceProvider):
     instance_host = "gitlab.torproject.org"
 
 
+class TailsGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "tails-gitlab"
+    instance_name = "Tails GitLab"
+    instance_host = "gitlab.tails.net"
+    instance_category = "security"
+
+
+class OpenCodeGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "opencode-gitlab"
+    instance_name = "openCode GitLab"
+    instance_host = "gitlab.opencode.de"
+
+
+class InriaGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "inria-gitlab"
+    instance_name = "Inria GitLab"
+    instance_host = "gitlab.inria.fr"
+
+
+class AboGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "abo-gitlab"
+    instance_name = "Abo Akademi GitLab"
+    instance_host = "gitlab.abo.fi"
+
+
+class GwdgGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "gwdg-gitlab"
+    instance_name = "GWDG GitLab"
+    instance_host = "gitlab.gwdg.de"
+
+
+class HeidelbergGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "heidelberg-gitlab"
+    instance_name = "Heidelberg University GitLab"
+    instance_host = "gitlab.ub.uni-heidelberg.de"
+
+
+class SduGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "sdu-gitlab"
+    instance_name = "University of Southern Denmark GitLab"
+    instance_host = "gitlab.sdu.dk"
+
+
+class AarhusGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "au-gitlab"
+    instance_name = "Aarhus University GitLab"
+    instance_host = "gitlab.au.dk"
+
+
+class JyuGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "jyu-gitlab"
+    instance_name = "University of Jyvaskyla GitLab"
+    instance_host = "gitlab.jyu.fi"
+
+
+class TuwienGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "tuwien-gitlab"
+    instance_name = "TU Wien GitLab"
+    instance_host = "gitlab.tuwien.ac.at"
+
+
+class EpflGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "epfl-gitlab"
+    instance_name = "EPFL GitLab"
+    instance_host = "gitlab.epfl.ch"
+
+
+class TelecomParisGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "telecom-paris-gitlab"
+    instance_name = "Telecom Paris GitLab"
+    instance_host = "gitlab.telecom-paris.fr"
+
+
+class MpiSwsGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "mpi-sws-gitlab"
+    instance_name = "MPI-SWS GitLab"
+    instance_host = "gitlab.mpi-sws.org"
+
+
+class LilleGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "lille-gitlab"
+    instance_name = "University of Lille GitLab"
+    instance_host = "gitlab.univ-lille.fr"
+
+
+class NantesGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "nantes-gitlab"
+    instance_name = "Nantes Universite GitLab"
+    instance_host = "gitlab.univ-nantes.fr"
+
+
+class UtcGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "utc-gitlab"
+    instance_name = "UTC Compiegne GitLab"
+    instance_host = "gitlab.utc.fr"
+
+
+class TuBerlinGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "tu-berlin-gitlab"
+    instance_name = "TU Berlin GitLab"
+    instance_host = "git.tu-berlin.de"
+
+
+class UniBonnGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "uni-bonn-gitlab"
+    instance_name = "University of Bonn GitLab"
+    instance_host = "gitlab.uni-bonn.de"
+
+
+class KitGitLabProvider(_GitLabInstanceProvider):
+    instance_id = "kit-gitlab"
+    instance_name = "KIT GitLab"
+    instance_host = "gitlab.kit.edu"
+
+
 class AskUbuntuProvider(_StackExchangeSiteProvider):
     se_id = "askubuntu"
     se_name = "Ask Ubuntu"
