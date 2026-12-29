@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **177** across 13 categories |
-| Tests | **528** passing (`python -m pytest`) |
+| Tests | **532** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -59,7 +59,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - Status and confidence filters (`--status`, `--min-confidence`, `--found-only`)
 - Output modes: Rich table, `--all`, `--exploded` evidence view, `--quiet`, `--json`, `--json-lines`
 - Report exports: JSON, CSV, TXT, HTML, and Markdown
-- Local SQLite cache with TTL and stats, plus saved investigation history and `history diff` to compare two scans
+- Local SQLite cache with TTL and stats (scan results + domain enrichment reports), plus saved investigation history and `history diff` to compare two scans
 - Watchlist (`watch add/list/show/remove/run`): re-check usernames on an interval (`--every 6h`), diff found profiles against the saved baseline (new, removed, confidence/URL/category changes), persist the last error per watch, run only due watches (`--due`), and exit `3` with `--fail-on-change` for cron/Task Scheduler automation
 - Bounded `Retry-After` handling (numeric seconds or HTTP-date)
 - Stealth mode: pinned per-host browser identity, request-kind-aware fetch headers, shuffled provider order, and request delay/jitter
@@ -435,6 +435,16 @@ unforgotten graph enrich example.com --connector dns --connector rdap --json
 unforgotten graph enrich example.com --no-graph --timeout 5
 unforgotten graph enrich example.com --case <case_id>
 ```
+
+Auto-enrich during a scan with `--enrich`:
+
+```bash
+unforgotten scan alice --enrich                              # enrich up to 3 discovered domains (all connectors)
+unforgotten scan alice --enrich --enrich-limit 5 --enrich-connector dns
+unforgotten watch run --due                                  # watch runs use the same scan path; pass filters via watch add
+```
+
+When `--enrich` is set, domains from found profile URLs are deduplicated, capped by `--enrich-limit` (default 3, `0` disables), enriched with the selected connectors, projected into the graph (linked to `--case` when given), and cached in `cache.db` for the configured cache TTL. Repeat scans reuse cached reports (shown as `(cached)`) unless `--no-cache` is used. Per-domain results are stored in `investigation.options["enrichment"]` and printed after the scan summary.
 
 Runs three connectors against a domain and projects the results into the graph:
 
@@ -825,7 +835,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **528 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS), report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
+Current suite: **532 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -850,6 +860,7 @@ python -m unforgotten watch add octocat -p github --every 6h
 python -m unforgotten watch run octocat
 python -m unforgotten watch list
 python -m unforgotten graph enrich example.com --connector dns --no-graph
+python -m unforgotten scan octocat -p github --enrich --enrich-connector dns --no-cache
 ```
 
 ### CI

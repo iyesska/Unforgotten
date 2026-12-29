@@ -12,6 +12,7 @@ from unforgotten.intelligence.enrichment import (
     collect_dns,
     collect_rdap,
     collect_whois,
+    discover_domains,
     enrich_domain,
     normalize_domain,
     parse_whois_text,
@@ -247,6 +248,125 @@ def test_enrich_domain_handles_partial_failures_and_validation():
         enrich_domain("example.com", connectors=[])
     with pytest.raises(ValidationError):
         enrich_domain("not a domain")
+
+
+def _found_result(username: str, provider_id: str, url: str | None):
+    from unforgotten.core.models import Confidence as ScanConfidence
+    from unforgotten.core.models import MatchStatus, QueryMethod, ScanResult
+
+    return ScanResult(
+        username=username,
+        provider_id=provider_id,
+        provider_name=provider_id.title(),
+        category="development",
+        site_url=f"https://{provider_id}.example",
+        profile_url=url,
+        status=MatchStatus.FOUND,
+        confidence=ScanConfidence.HIGH,
+        reason="test",
+        evidence="",
+        method=QueryMethod.STATUS_CODE,
+        http_status=200,
+        elapsed_ms=1,
+        checked_at="2026-01-01T00:00:00+00:00",
+    )
+
+
+def _investigation_with_urls(rows: list[tuple[str, str, str]]):
+    from unforgotten.core.models import Investigation, UsernameScan
+
+    inv = Investigation(id="inv-e", usernames=["alice"], started_at="2026-01-01T00:00:00+00:00")
+    inv.scans.append(
+        UsernameScan(
+            username="alice",
+            results=[_found_result("alice", pid, url) for pid, _name, url in rows],
+        )
+    )
+    return inv
+
+
+def test_discover_domains_limits_and_dedupes():
+    inv = _investigation_with_urls(
+        [
+            ("github", "GitHub", "https://github.com/alice"),
+            ("github2", "GH2", "https://github.com/alice/repo"),
+            ("reddit", "Reddit", "https://www.reddit.com/user/alice"),
+            ("port", "Portfolio", "https://alice.example.com/"),
+            ("bad", "Bad", "http://localhost/alice"),
+            ("none", "None", None),
+        ]
+    )
+    assert discover_domains(inv, limit=2) == ["github.com", "www.reddit.com"]
+    assert discover_domains(inv, limit=10) == ["github.com", "www.reddit.com", "alice.example.com"]
+    assert discover_domains(inv, limit=0) == []
+
+
+def test_enrich_investigation_caches_and_projects(tmp_path, monkeypatch):
+    from unforgotten.config.settings import AppConfig
+    from unforgotten.core.app import UnforgottenApp
+    from unforgotten.intelligence import enrichment as enrichment_module
+    from unforgotten.storage.cache import CacheStore
+    from unforgotten.storage.history import HistoryStore
+    from unforgotten.storage.watchlist import WatchStore
+
+    graph = GraphStore(tmp_path / "graph.db")
+    cache = CacheStore(tmp_path / "cache.db")
+    app = UnforgottenApp(
+        AppConfig(),
+        history=HistoryStore(tmp_path / "history.db"),
+        cache=cache,
+        graph=graph,
+        watchlist=WatchStore(tmp_path / "watchlist.db"),
+    )
+    inv = _investigation_with_urls(
+        [
+            ("github", "GitHub", "https://github.com/alice"),
+            ("reddit", "Reddit", "https://www.reddit.com/user/alice"),
+            ("gitlab", "GitLab", "https://gitlab.com/alice"),
+        ]
+    )
+    calls: list[tuple[str, object, float]] = []
+
+    def fake_enrich(domain, *, connectors=None, timeout=8.0, **kwargs):
+        calls.append((domain, connectors, timeout))
+        return {
+            "domain": domain,
+            "connectors": list(connectors or ["dns", "rdap", "whois"]),
+            "observed_at": "2026-01-01T00:00:00+00:00",
+            "dns": {
+                "a": ["93.184.216.34"],
+                "aaaa": [],
+                "cname": [],
+                "ns": [],
+                "mx": [],
+                "txt": [],
+            },
+            "rdap": {},
+            "whois": {},
+            "errors": {},
+            "records": [{"type": "A", "value": "93.184.216.34", "source": "dns"}],
+        }
+
+    monkeypatch.setattr(enrichment_module, "enrich_domain", fake_enrich)
+    summaries = enrichment_module.enrich_investigation(app, inv, limit=2, connectors=["dns"])
+    assert [s["domain"] for s in summaries] == ["github.com", "www.reddit.com"]
+    assert all(s["cached"] is False for s in summaries)
+    assert calls == [("github.com", ["dns"], 8.0), ("www.reddit.com", ["dns"], 8.0)]
+    assert summaries[0]["graph"]["entities"] == 2  # domain + IP
+    assert graph.get_entity(entity_id(EntityType.DOMAIN, "github.com")) is not None
+    assert cache.get_enrichment("github.com")["records"][0]["type"] == "A"
+
+    again = enrichment_module.enrich_investigation(app, inv, limit=2, connectors=["dns"])
+    assert all(s["cached"] is True for s in again)
+    assert len(calls) == 2
+
+    refreshed = enrichment_module.enrich_investigation(
+        app, inv, limit=1, connectors=["dns"], no_cache=True
+    )
+    assert refreshed[0]["cached"] is False
+    assert len(calls) == 3
+
+    assert enrichment_module.enrich_investigation(app, inv, limit=0) == []
 
 
 def test_project_enrichment_writes_graph(tmp_path):

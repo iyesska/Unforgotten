@@ -235,6 +235,24 @@ def build_parser() -> argparse.ArgumentParser:
         dest="case_id",
         help="Attach scan to an existing graph case/workspace id.",
     )
+    scan.add_argument(
+        "--enrich",
+        action="store_true",
+        help="Auto-enrich domains from found profile URLs (DNS/RDAP/WHOIS) into the graph.",
+    )
+    scan.add_argument(
+        "--enrich-limit",
+        type=int,
+        default=3,
+        help="Max discovered domains to enrich per scan (default 3, 0 disables).",
+    )
+    scan.add_argument(
+        "--enrich-connector",
+        action="append",
+        choices=["dns", "rdap", "whois"],
+        default=None,
+        help="Connector for --enrich. Repeatable; default runs all three.",
+    )
 
     platforms = sub.add_parser("platforms", help="Platform catalog commands.")
     platforms_sub = platforms.add_subparsers(dest="platforms_command", required=True)
@@ -795,6 +813,9 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             status=args.status,
             min_confidence=args.min_confidence,
             progress_callback=on_progress,
+            enrich=bool(getattr(args, "enrich", False)),
+            enrich_limit=int(getattr(args, "enrich_limit", 3) or 0),
+            enrich_connectors=getattr(args, "enrich_connector", None),
         )
         progress.update(task_id, completed=total, total=total)
     app.last_investigation = investigation
@@ -835,6 +856,14 @@ def _handle_scan(args: argparse.Namespace, app: UnforgottenApp, console) -> int:
             exploded=bool(getattr(args, "exploded", False)),
         )
         render_summary(console, investigation, summary)
+        for item in investigation.options.get("enrichment") or []:
+            suffix = " (cached)" if item.get("cached") else ""
+            render_notice(
+                console,
+                f"Enriched {item['domain']}: {item['records']} record(s){suffix}",
+            )
+            for connector, error in (item.get("errors") or {}).items():
+                console.print(f"  ! {connector}: {error}", markup=False)
 
     if args.export:
         fmt = _resolve_format(args.export, args.format, default=app.config.output.default_format)

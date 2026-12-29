@@ -158,6 +158,110 @@ def test_cli_graph_enrich_reports_connector_errors(monkeypatch, tmp_path, capsys
     assert "Enriched example.com: 0 record(s)" in out
 
 
+def test_cli_scan_enrich_flag(monkeypatch, tmp_path, capsys):
+    graph = _setup_stores(monkeypatch, tmp_path)
+    from unforgotten.core.models import Confidence, MatchStatus, QueryMethod, ScanResult
+
+    class FakeEngine:
+        def __init__(self, *, options, cache):
+            pass
+
+        async def scan(self, usernames, providers, progress_callback=None):
+            return [
+                ScanResult(
+                    username=usernames[0],
+                    provider_id="github",
+                    provider_name="GitHub",
+                    category="development",
+                    site_url="https://github.com",
+                    profile_url=f"https://github.com/{usernames[0]}",
+                    status=MatchStatus.FOUND,
+                    confidence=Confidence.HIGH,
+                    reason="mock",
+                    evidence="",
+                    method=QueryMethod.JSON_MARKERS,
+                    http_status=200,
+                    elapsed_ms=1,
+                    checked_at="2026-01-01T00:00:00+00:00",
+                )
+            ]
+
+    monkeypatch.setattr(app_module, "SearchEngine", FakeEngine)
+
+    calls = _fake_enrich(
+        monkeypatch,
+        {
+            "domain": "github.com",
+            "connectors": ["dns"],
+            "observed_at": "2026-01-01T00:00:00+00:00",
+            "dns": {"a": ["140.82.112.3"], "aaaa": [], "cname": [], "ns": [], "mx": [], "txt": []},
+            "rdap": {},
+            "whois": {},
+            "errors": {},
+            "records": [{"type": "A", "value": "140.82.112.3", "source": "dns"}],
+        },
+    )
+
+    code = main(
+        [
+            "--no-color",
+            "scan",
+            "alice",
+            "-p",
+            "github",
+            "--no-banner",
+            "--no-progress",
+            "--no-history",
+            "--enrich",
+            "--enrich-connector",
+            "dns",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Enriched github.com: 1 record(s)" in out
+    assert calls[0]["domain"] == "github.com"
+    assert graph.get_entity(entity_id(EntityType.IP, "140.82.112.3")) is not None
+
+    code = main(
+        [
+            "--no-color",
+            "scan",
+            "alice",
+            "-p",
+            "github",
+            "--no-banner",
+            "--no-progress",
+            "--no-history",
+            "--enrich",
+            "--enrich-connector",
+            "dns",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Enriched github.com: 1 record(s) (cached)" in out
+    assert len(calls) == 1
+
+    code = main(
+        [
+            "--no-color",
+            "scan",
+            "alice",
+            "-p",
+            "github",
+            "--no-banner",
+            "--no-progress",
+            "--no-history",
+            "--enrich",
+            "--enrich-limit",
+            "0",
+        ]
+    )
+    assert code == 0
+    assert len(calls) == 1
+
+
 def test_cli_graph_enrich_real_enrichment_pipeline(monkeypatch, tmp_path, capsys):
     graph = _setup_stores(monkeypatch, tmp_path)
 

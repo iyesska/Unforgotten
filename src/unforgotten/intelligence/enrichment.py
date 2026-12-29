@@ -422,6 +422,84 @@ def enrich_domain(
     return report
 
 
+def discover_domains(investigation: Any, *, limit: int = 3) -> list[str]:
+    """Collect unique profile-url hosts from FOUND results, preserving first-seen order."""
+    from urllib.parse import urlsplit
+
+    from unforgotten.core.models import MatchStatus
+
+    if limit <= 0:
+        return []
+    seen: set[str] = set()
+    domains: list[str] = []
+    for scan in getattr(investigation, "scans", []) or []:
+        for result in getattr(scan, "results", []) or []:
+            if getattr(result, "status", None) != MatchStatus.FOUND:
+                continue
+            url = str(getattr(result, "profile_url", None) or "")
+            if not url:
+                continue
+            try:
+                host = (urlsplit(url).hostname or "").strip().lower()
+            except Exception:  # noqa: BLE001
+                continue
+            if not host:
+                continue
+            try:
+                domain = normalize_domain(host)
+            except ValidationError:
+                continue
+            if domain in seen:
+                continue
+            seen.add(domain)
+            domains.append(domain)
+            if len(domains) >= limit:
+                return domains
+    return domains
+
+
+def enrich_investigation(
+    app: Any,
+    investigation: Any,
+    *,
+    limit: int = 3,
+    connectors: list[str] | None = None,
+    no_cache: bool = False,
+    timeout: float = 8.0,
+) -> list[dict[str, Any]]:
+    """Enrich domains discovered on found profile URLs and project them into the graph."""
+    domains = discover_domains(investigation, limit=limit)
+    if not domains:
+        return []
+    case_id = str((investigation.options or {}).get("case_id") or "").strip() or None
+    ttl_seconds = int(getattr(app.config.cache, "ttl_seconds", 900) or 900)
+    summaries: list[dict[str, Any]] = []
+    for domain in domains:
+        cached_report = None
+        if not no_cache:
+            cached_report = app.cache.get_enrichment(domain)
+        if cached_report is not None:
+            report = dict(cached_report)
+            from_cache = True
+        else:
+            report = enrich_domain(domain, connectors=connectors, timeout=timeout)
+            from_cache = False
+            if not no_cache:
+                app.cache.set_enrichment(domain, report, ttl_seconds=ttl_seconds)
+        graph_counts = project_enrichment(app.graph, report, case_id=case_id)
+        summaries.append(
+            {
+                "domain": report["domain"],
+                "records": len(report.get("records") or []),
+                "errors": dict(report.get("errors") or {}),
+                "connectors": list(report.get("connectors") or []),
+                "cached": from_cache,
+                "graph": graph_counts,
+            }
+        )
+    return summaries
+
+
 def _record_evidence(
     subject_id: str,
     *,

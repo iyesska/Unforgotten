@@ -84,6 +84,9 @@ class UnforgottenApp:
         status: str | None = None,
         min_confidence: str | None = None,
         progress_callback: ProgressCallback | None = None,
+        enrich: bool = False,
+        enrich_limit: int = 3,
+        enrich_connectors: list[str] | None = None,
     ) -> tuple[Investigation, dict[str, object]]:
         options = ScanOptions.from_defaults(self.config.scan)
         if timeout is not None:
@@ -208,13 +211,26 @@ class UnforgottenApp:
         investigation.finished_at = finished.isoformat()
         investigation.duration_ms = int((finished - started).total_seconds() * 1000)
 
-        if save_history:
-            self.history.save(investigation)
         try:
             self.graph_projection.project_investigation(investigation)
         except Exception:
             # Graph projection is additive; scan result remains the source of truth.
             pass
+        if enrich:
+            from unforgotten.intelligence.enrichment import enrich_investigation
+
+            try:
+                investigation.options["enrichment"] = enrich_investigation(
+                    self,
+                    investigation,
+                    limit=max(0, enrich_limit),
+                    connectors=enrich_connectors,
+                )
+            except Exception:
+                # Enrichment is supplementary; never fail the scan because of it.
+                investigation.options["enrichment"] = []
+        if save_history:
+            self.history.save(investigation)
         summary = summarize_investigation(investigation)
         self.last_investigation = investigation
         return investigation, summary

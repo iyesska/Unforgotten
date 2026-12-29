@@ -50,6 +50,19 @@ class CacheStore:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_scan_cache_expires ON scan_cache(expires_at)"
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS enrichment_cache (
+                    domain TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_enrichment_cache_expires "
+                "ON enrichment_cache(expires_at)"
+            )
 
     def get(self, key: str) -> ScanResult | None:
         now = datetime.now(timezone.utc)
@@ -95,21 +108,74 @@ class CacheStore:
                 (key, payload, expires_at.isoformat()),
             )
 
+    def get_enrichment(self, domain: str) -> dict | None:
+        """Return a cached domain enrichment report, dropping stale/broken rows."""
+        now = datetime.now(timezone.utc)
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT payload, expires_at FROM enrichment_cache WHERE domain = ?",
+                (domain.strip().lower(),),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                expires_at = datetime.fromisoformat(row["expires_at"])
+            except (TypeError, ValueError):
+                conn.execute(
+                    "DELETE FROM enrichment_cache WHERE domain = ?", (domain.strip().lower(),)
+                )
+                return None
+            if expires_at <= now:
+                conn.execute(
+                    "DELETE FROM enrichment_cache WHERE domain = ?", (domain.strip().lower(),)
+                )
+                return None
+            try:
+                payload = json.loads(row["payload"])
+            except (TypeError, ValueError):
+                conn.execute(
+                    "DELETE FROM enrichment_cache WHERE domain = ?", (domain.strip().lower(),)
+                )
+                return None
+            return payload if isinstance(payload, dict) else None
+
+    def set_enrichment(self, domain: str, payload: dict, *, ttl_seconds: int) -> None:
+        expires_at = datetime.now(timezone.utc) + timedelta(seconds=max(1, ttl_seconds))
+        with self._connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO enrichment_cache(domain, payload, expires_at)
+                VALUES(?, ?, ?)
+                ON CONFLICT(domain) DO UPDATE SET
+                    payload=excluded.payload, expires_at=excluded.expires_at
+                """,
+                (
+                    domain.strip().lower(),
+                    json.dumps(payload, ensure_ascii=False),
+                    expires_at.isoformat(),
+                ),
+            )
+
     def clear(self) -> int:
         with self._connection() as conn:
             cur = conn.execute("DELETE FROM scan_cache")
-            return int(cur.rowcount or 0)
+            removed = int(cur.rowcount or 0)
+            cur = conn.execute("DELETE FROM enrichment_cache")
+            return removed + int(cur.rowcount or 0)
 
     def stats(self) -> dict[str, int]:
         """Return cache entry counts without mutating the store."""
         now_iso = datetime.now(timezone.utc).isoformat()
         with self._connection() as conn:
-            total = int(conn.execute("SELECT COUNT(*) FROM scan_cache").fetchone()[0])
-            expired = int(
-                conn.execute(
-                    "SELECT COUNT(*) FROM scan_cache WHERE expires_at <= ?", (now_iso,)
-                ).fetchone()[0]
-            )
+            total = 0
+            expired = 0
+            for table in ("scan_cache", "enrichment_cache"):
+                total += int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+                expired += int(
+                    conn.execute(
+                        f"SELECT COUNT(*) FROM {table} WHERE expires_at <= ?", (now_iso,)
+                    ).fetchone()[0]
+                )
         return {"total": total, "valid": max(0, total - expired), "expired": expired}
 
     @staticmethod

@@ -78,6 +78,7 @@
 2. `dns` resolves `A`, `AAAA`, `CNAME`, `NS`, `MX`, and `TXT` through the DNS-over-HTTPS JSON API; `rdap` reads `rdap.org/domain/<domain>` (events, status, entities, nameservers); `whois` queries `whois.iana.org`, follows `refer:` to the registrar server, and parses the key/value text (read capped at 256 KiB).
 3. `flatten_records()` turns normalized fields into `{type, value, source}` rows for text tables and JSON consumers; `--json` returns the full report plus `graph` write counts.
 4. `project_enrichment()` writes the domain entity, IP entities (`RESOLVES_TO` for A/AAAA), domain entities for nameservers/MX/CNAME (`LINKS_TO`), a `SOURCE` registrar entity, and evidence records (`domain_dns`, `domain_rdap`, `domain_whois`, `domain_<connector>_error`). `--case` links the domain to a case; `--no-graph` skips writes; re-projecting is idempotent by entity/edge/evidence id.
+5. `scan --enrich [--enrich-limit N] [--enrich-connector ...]` runs `enrich_investigation()` after graph projection: unique domains from FOUND `profile_url` hosts are enriched, cached in `cache.db`'s `enrichment_cache` table for the configured cache TTL (`--no-cache` bypasses read/write), projected into the graph (case-linked when `--case` is set), and summarized in `investigation.options["enrichment"]`.
 
 ## Result model
 
