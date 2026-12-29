@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **1047** across 13 categories |
-| Tests | **1501** passing (`python -m pytest`) |
+| Tests | **1502** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -362,6 +362,7 @@ unforgotten watch schedule                       # print systemd units (Linux) /
 unforgotten watch schedule alice --format systemd --command "uv run unforgotten"
 unforgotten watch schedule --format task --output ./schedules
 unforgotten watch schedule --webhook https://hooks.example.com/watch --webhook-event always   # embed webhook flags into generated commands
+unforgotten watch schedule --lock                     # embed --lock so overlapping scheduled runs are skipped
 unforgotten watch remove alice
 ```
 
@@ -375,7 +376,7 @@ Each run (success or error) is also appended to the watch run log in `watchlist.
 
 `watch run --lock` makes scheduled runs overlap-safe: it creates an exclusive `watch-run.lock` next to `watchlist.db` (or `--lock-file PATH`) holding the PID and start time. If a fresh lock exists, the run is skipped with exit code `0` (`Watch run skipped: lock is held …`, or `{"skipped": true, "reason": "locked", "lock_file", "pid", "started_at"}` with `--json`). Locks older than `--lock-stale` seconds (default 3600) are treated as abandoned after a crash and replaced once; the lock is always removed when the run finishes. With `--json`, adding `--webhook` switches the output to `{"results": [...], "webhooks": [...]}` (combined with `--case`, the same object also carries `case` and `case_pack`).
 
-`watch schedule` turns the watchlist into native OS automation: one `.service`/`.timer` pair per watch for systemd user timers, a single crontab line using the GCD cadence of all watches (`watch run --due`), or an `unforgotten-watches.ps1` that registers a Windows Scheduled Task per watch with the interval in minutes. `--format auto` picks systemd on Linux, Task Scheduler on Windows, and cron elsewhere; `--output DIR` writes the files instead of printing them. `--webhook <url>` (repeatable) and `--webhook-event change|always` embed the matching flags into every generated command (`%` is escaped for systemd and cron), so scheduled runs notify the same endpoints as interactive ones; `--json` reports `webhooks` and `webhook_event` alongside the rendered files.
+`watch schedule` turns the watchlist into native OS automation: one `.service`/`.timer` pair per watch for systemd user timers, a single crontab line using the GCD cadence of all watches (`watch run --due`), or an `unforgotten-watches.ps1` that registers a Windows Scheduled Task per watch with the interval in minutes. `--format auto` picks systemd on Linux, Task Scheduler on Windows, and cron elsewhere; `--output DIR` writes the files instead of printing them. `--webhook <url>` (repeatable) and `--webhook-event change|always` embed the matching flags into every generated command (`%` is escaped for systemd and cron), so scheduled runs notify the same endpoints as interactive ones; `--lock` embeds `--lock` so overlapping scheduled runs skip instead of racing; `--json` reports `webhooks`, `webhook_event`, and `lock` alongside the rendered files.
 
 ### Export a previous investigation
 
@@ -731,7 +732,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1501 tests** (per-platform contract checks across 1047 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1502 tests** (per-platform contract checks across 1047 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

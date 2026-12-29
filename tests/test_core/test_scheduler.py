@@ -136,3 +136,26 @@ def test_schedule_embeds_webhook_flags_per_format():
         build_schedule_bundle(watches, fmt="cron", webhooks=["ftp://bad.example/hook"])
     with pytest.raises(ValidationError):
         build_schedule_bundle(watches, fmt="cron", webhooks=urls, webhook_event="sometimes")
+
+
+def test_schedule_embeds_lock_flag_per_format():
+    watches = [_watch("alice", 3600)]
+    urls = ["https://hooks.example.test/watch"]
+
+    service = render_systemd(watches, webhooks=urls, lock=True)["unforgotten-watch-alice.service"]
+    assert (
+        "ExecStart=unforgotten watch run alice --fail-on-change --lock "
+        "--webhook https://hooks.example.test/watch" in service
+    )
+
+    cron = render_cron(watches, lock=True)
+    assert "unforgotten watch run --due --lock\n" in cron
+    assert render_cron(watches, lock=False).count("--lock") == 0
+
+    script = render_task_script(watches, lock=True)["unforgotten-watches.ps1"]
+    assert "-Argument 'watch run alice --fail-on-change --lock'" in script
+
+    bundle = build_schedule_bundle(watches, fmt="cron", lock=True)
+    assert "--due --lock" in bundle["unforgotten-watches.cron"]
+    with pytest.raises(ValidationError):
+        build_schedule_bundle(watches, fmt="cron", webhooks=["ftp://bad.example/hook"], lock=True)

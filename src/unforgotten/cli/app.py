@@ -887,6 +887,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="change",
         help="Webhook trigger embedded into scheduled commands (default: change).",
     )
+    watch_schedule.add_argument(
+        "--lock",
+        action="store_true",
+        help="Embed --lock into scheduled commands so overlapping runs are skipped.",
+    )
     watch_schedule.add_argument("--json", action="store_true", help="Print JSON result.")
 
     shell = sub.add_parser(
@@ -2836,6 +2841,7 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
 
         schedule_webhooks = normalize_webhook_urls(getattr(args, "webhook", None))
         schedule_webhook_event = getattr(args, "webhook_event", "change")
+        schedule_lock = bool(getattr(args, "lock", False))
 
         if args.username:
             watch = app.watchlist.get(args.username)
@@ -2858,6 +2864,7 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             workdir=args.workdir,
             webhooks=schedule_webhooks,
             webhook_event=schedule_webhook_event,
+            lock=schedule_lock,
         )
         written: list[str] = []
         if args.output:
@@ -2870,6 +2877,7 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
                 "watches": [w["username"] for w in watches],
                 "webhooks": schedule_webhooks,
                 "webhook_event": schedule_webhook_event,
+                "lock": schedule_lock,
                 "files": files,
                 "written": written,
             }

@@ -107,11 +107,29 @@ def test_cli_watch_schedule_prints_and_writes(monkeypatch, tmp_path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["webhooks"] == ["https://hooks.example.test/watch"]
     assert payload["webhook_event"] == "always"
+    assert payload["lock"] is False
     script = payload["files"]["unforgotten-watches.ps1"]
     assert (
         "-Argument 'watch run alice --fail-on-change "
         "--webhook https://hooks.example.test/watch --webhook-event always'" in script
     )
+
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "schedule",
+            "alice",
+            "--format",
+            "cron",
+            "--lock",
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["lock"] is True
+    assert "unforgotten watch run --due --lock\n" in payload["files"]["unforgotten-watches.cron"]
 
     code = main(
         [
