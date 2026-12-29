@@ -81,6 +81,17 @@
 4. `project_enrichment()` writes the domain entity, IP entities (`RESOLVES_TO` for A/AAAA), domain entities for nameservers/MX/CNAME (`LINKS_TO`), a `SOURCE` registrar entity, and evidence records (`domain_dns`, `domain_rdap`, `domain_whois`, `domain_<connector>_error`). `--case` links the domain to a case; `--no-graph` skips writes; re-projecting is idempotent by entity/edge/evidence id.
 5. `scan --enrich [--enrich-limit N] [--enrich-connector ...]` runs `enrich_investigation()` after graph projection: unique domains from FOUND `profile_url` hosts are enriched, cached in `cache.db`'s `enrichment_cache` table for the configured cache TTL (`--no-cache` bypasses read/write), projected into the graph (case-linked when `--case` is set), and summarized in `investigation.options["enrichment"]`.
 
+## Graph API and UI
+
+`graph serve` starts a threaded stdlib HTTP server (`api/server.py`) exposing read-only endpoints over `graph.db`: `/api/health`, `/api/graph/stats`, `/api/entities`, `/api/entity`, `/api/subgraph`, `/api/evidence`, `/api/cases`, `/api/case-members`, `/api/case-members/remove`, `/api/correlate`, `/api/transforms`. The HTML UI lives in `api/ui.py` (self-contained CSS/JS, no CDN):
+
+- SVG graph with a level-based elliptical layout, degree-scaled nodes, and per-type colors/legend.
+- Pan (background drag), wheel zoom around the cursor, `+`/`-`/`0` shortcuts, and node dragging that updates attached edges live.
+- Filter chips per node type, an edge-type selector, and a live in-view search that dims non-matching nodes.
+- Click to select a node: highlights its neighborhood, filters evidence to its subject when available, and enables `Pivot from selected node` (double-click also pivots).
+- Export the current view as SVG or the subgraph data as JSON; case member detach reloads members, subgraph, and stats.
+- Transform catalog browser fed by `/api/transforms`, plus the live cross-platform correlation table.
+
 ## Result model
 
 A result is evidence-based and includes:
@@ -94,7 +105,7 @@ A result is evidence-based and includes:
 
 1. Add a provider class in `providers/catalog.py` (or a new module).
 2. Implement `metadata`, `build_request()`, and `evaluate()` (or JSON variant).
-3. Register it in `providers/registry.py`.
+3. Register it in `providers/registry.py`. For status-code sites, adding one pipe-delimited row to `providers/extra.py` (`id|Name|category|site_url|profile_url_template|flags`) is enough: `TableProvider` builds the request from the template, `b` selects the browser User-Agent, and `!marker;marker` adds not-found body markers. Duplicate ids fail at build time.
 4. Add tests for positive/negative/ambiguous responses.
 
 ## Safety / accuracy notes

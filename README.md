@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **731** across 13 categories |
-| Tests | **1106** passing (`python -m pytest`) |
+| Tests | **1107** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -419,9 +419,12 @@ unforgotten graph import alice.graphml
 unforgotten graph correlate
 unforgotten graph correlate alice --min-score 30 --json
 
-# local JSON API + minimal graph UI
+# local JSON API + interactive graph UI
 unforgotten graph serve --host 127.0.0.1 --port 8787
 # then open http://127.0.0.1:8787/ui
+# UI: pan/zoom SVG graph, node dragging, type/edge/search filters, click to focus a
+# neighborhood, double-click or "Pivot" to re-root the subgraph, SVG/JSON export,
+# transform catalog browser, case member detach, live correlation table.
 # API also exposes /api/cases, /api/case-members?case=<case_id>, /api/entities?search=...,
 # /api/correlate?limit=50&min_score=0
 
@@ -658,7 +661,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1106 tests** (per-platform contract checks across 731 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
+Current suite: **1107 tests** (per-platform contract checks across 731 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -727,11 +730,11 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + minimal UI with live correlation table (`graph serve`, `/api/correlate`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates).
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a read-only graph JSON API + interactive SVG UI (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, SVG/JSON export, transforms browser, case member detach, live correlation table), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates).
 
 Next up:
 
-- Richer web graph UI (Cytoscape/canvas) for pivots, expansion, filters, and case editing
+- Graph editing from the web UI (create/merge entities and case membership) beyond the read-only view
 
 ## License
 

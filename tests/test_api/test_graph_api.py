@@ -56,6 +56,37 @@ def test_graph_api_serves_ui(tmp_path):
     server.server_close()
 
 
+def test_graph_ui_interactive_controls_and_ids():
+    import re
+
+    from unforgotten.api.ui import GRAPH_UI_HTML
+
+    for marker in (
+        'id="nodeSearch"',
+        'id="edgeFilter"',
+        'id="typeFilter"',
+        'id="toggleEdgeLabels"',
+        'id="zoomIn"',
+        'id="zoomOut"',
+        'id="zoomReset"',
+        'id="exportSvgBtn"',
+        'id="exportJsonBtn"',
+        'id="pivotBtn"',
+        'id="clearSelBtn"',
+        'id="transformsBody"',
+        "onNodePointerDown",
+        "onSvgPointerDown",
+        "function exportSvg",
+        "addEventListener('wheel'",
+        "loadTransforms",
+    ):
+        assert marker in GRAPH_UI_HTML
+    used = set(re.findall(r"\$\('([A-Za-z0-9_-]+)'\)", GRAPH_UI_HTML))
+    defined = set(re.findall(r'id="([A-Za-z0-9_-]+)"', GRAPH_UI_HTML))
+    assert used <= defined
+    assert {"svg", "viewport", "graphWrap", "nodeSearch", "zoomIn"} <= defined
+
+
 def test_graph_api_correlate(tmp_path):
     store = GraphStore(tmp_path / "graph.db")
     alice = store.upsert_entity(Entity.create(EntityType.USERNAME, "alice"))
