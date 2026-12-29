@@ -615,3 +615,119 @@ def test_cli_watch_run_webhooks(monkeypatch, tmp_path, capsys):
     captured = capsys.readouterr()
     assert "Webhook retries must be zero or positive." in captured.out + captured.err
     assert scans == []
+
+
+def test_cli_watch_run_lock_skips_overlap_and_recovers_stale(monkeypatch, tmp_path, capsys):
+    import json
+    import time
+
+    _history, _graph, _cache, watchlist = _setup_stores(monkeypatch, tmp_path)
+    calls: list[list[str]] = []
+
+    def fake_scan(self, usernames, **kwargs):
+        calls.append(list(usernames))
+        return (
+            _investigation(
+                f"inv-{len(calls)}",
+                "alice",
+                [_result("alice", "github")],
+            ),
+            {},
+        )
+
+    monkeypatch.setattr(UnforgottenApp, "scan", fake_scan)
+    assert main(["--no-color", "watch", "add", "alice", "-p", "github"]) == 0
+    capsys.readouterr()
+
+    lock_path = tmp_path / "custom.lock"
+    lock_path.write_text(json.dumps({"pid": 4242, "started_at": "2026-01-01T00:00:00+00:00"}))
+    capsys.readouterr()
+
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "run",
+            "alice",
+            "--lock-file",
+            str(lock_path),
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == {
+        "skipped": True,
+        "reason": "locked",
+        "lock_file": str(lock_path),
+        "pid": 4242,
+        "started_at": "2026-01-01T00:00:00+00:00",
+    }
+    assert calls == []
+    assert lock_path.exists()
+
+    code = main(["--no-color", "watch", "run", "alice", "--lock-file", str(lock_path)])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Watch run skipped: lock is held by PID 4242" in out
+    assert calls == []
+
+    old = time.time() - 7200
+    import os
+
+    os.utime(lock_path, (old, old))
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "run",
+            "alice",
+            "--lock-file",
+            str(lock_path),
+            "--lock-stale",
+            "60",
+        ]
+    )
+    assert code == 0
+    capsys.readouterr()
+    assert calls == [["alice"]]
+    assert not lock_path.exists()
+
+    default_lock = watchlist.path.parent / "watch-run.lock"
+    code = main(["--no-color", "watch", "run", "alice", "--lock", "--json"])
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload[0]["username"] == "alice"
+    assert not default_lock.exists()
+    assert len(calls) == 2
+
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "run",
+            "alice",
+            "--lock",
+            "--lock-stale",
+            "0",
+        ]
+    )
+    assert code == 2
+    captured = capsys.readouterr()
+    assert "Lock stale time must be a finite number >= 1 second." in captured.out + captured.err
+    assert calls == [["alice"], ["alice"]]
+
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "run",
+            "alice",
+            "--lock",
+            "--lock-stale",
+            "nan",
+        ]
+    )
+    assert code == 2
+    capsys.readouterr()
+    assert calls == [["alice"], ["alice"]]

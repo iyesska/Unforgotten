@@ -834,6 +834,22 @@ def build_parser() -> argparse.ArgumentParser:
         default=0,
         help="Retry failed webhook deliveries (network/429/5xx) up to N times, max 5 (default 0).",
     )
+    watch_run.add_argument(
+        "--lock",
+        action="store_true",
+        help="Skip the run when another watch run holds the lock file (safe for cron overlap).",
+    )
+    watch_run.add_argument(
+        "--lock-file",
+        default=None,
+        help="Lock file path for --lock (default: watch-run.lock next to watchlist.db).",
+    )
+    watch_run.add_argument(
+        "--lock-stale",
+        type=float,
+        default=3600.0,
+        help="Treat lock files older than this many seconds as abandoned (default 3600).",
+    )
     watch_run.add_argument("--json", action="store_true", help="Print JSON result.")
     watch_schedule = watch_sub.add_parser(
         "schedule",
@@ -2943,112 +2959,162 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             )
             render_notice(console, message)
             return 0
-        results = run_watches(app, watches, no_cache=bool(args.no_cache))
-        case_summary = None
-        pack_summary = None
-        wants_pack = bool(getattr(args, "case_pack", None) or getattr(args, "case_pack_dir", None))
-        if watch_case is not None:
-            from unforgotten.core.watchlist import record_watch_results
+        lock_path = None
+        lock_info = None
+        if getattr(args, "lock", False) or getattr(args, "lock_file", None):
+            import math
+            from pathlib import Path
 
-            case_summary = record_watch_results(app.graph, watch_case.id, results)
-            if wants_pack and case_summary["evidence_added"] > 0:
-                from unforgotten.export.case_pack import (
-                    write_case_pack,
-                    write_rotated_case_pack,
-                )
+            from unforgotten.core.lockfile import acquire_lock, release_lock
 
-                if getattr(args, "case_pack_dir", None):
-                    out, manifest, pruned = write_rotated_case_pack(
-                        app.graph,
-                        watch_case.id,
-                        directory=args.case_pack_dir,
-                        keep=getattr(args, "case_pack_keep", 10),
-                        formats=getattr(args, "case_pack_formats", "html,md"),
+            lock_stale = float(getattr(args, "lock_stale", 3600.0))
+            if not math.isfinite(lock_stale) or lock_stale < 1:
+                raise ValidationError("Lock stale time must be a finite number >= 1 second.")
+            raw_lock = getattr(args, "lock_file", None)
+            lock_path = (
+                Path(raw_lock).expanduser()
+                if raw_lock
+                else app.watchlist.path.parent / "watch-run.lock"
+            )
+            lock_info = acquire_lock(lock_path, stale_seconds=lock_stale)
+            if not lock_info.acquired:
+                if getattr(args, "json", False):
+                    print(
+                        json.dumps(
+                            {
+                                "skipped": True,
+                                "reason": "locked",
+                                "lock_file": str(lock_info.path),
+                                "pid": lock_info.pid,
+                                "started_at": lock_info.started_at,
+                            },
+                            ensure_ascii=False,
+                            indent=2,
+                        )
                     )
-                    pack_summary = {
-                        "path": str(out),
-                        **manifest,
-                        "keep": getattr(args, "case_pack_keep", 10),
-                        "pruned": [str(path) for path in pruned],
-                    }
                 else:
-                    try:
-                        out, manifest = write_case_pack(
+                    holder = (
+                        f" by PID {lock_info.pid} since {lock_info.started_at}"
+                        if lock_info.pid
+                        else ""
+                    )
+                    render_notice(
+                        console,
+                        f"Watch run skipped: lock is held{holder} ({lock_info.path}).",
+                    )
+                return 0
+        try:
+            results = run_watches(app, watches, no_cache=bool(args.no_cache))
+            case_summary = None
+            pack_summary = None
+            wants_pack = bool(
+                getattr(args, "case_pack", None) or getattr(args, "case_pack_dir", None)
+            )
+            if watch_case is not None:
+                from unforgotten.core.watchlist import record_watch_results
+
+                case_summary = record_watch_results(app.graph, watch_case.id, results)
+                if wants_pack and case_summary["evidence_added"] > 0:
+                    from unforgotten.export.case_pack import (
+                        write_case_pack,
+                        write_rotated_case_pack,
+                    )
+
+                    if getattr(args, "case_pack_dir", None):
+                        out, manifest, pruned = write_rotated_case_pack(
                             app.graph,
                             watch_case.id,
-                            output=args.case_pack,
+                            directory=args.case_pack_dir,
+                            keep=getattr(args, "case_pack_keep", 10),
                             formats=getattr(args, "case_pack_formats", "html,md"),
                         )
-                    except ValueError as exc:
-                        raise ValidationError(str(exc)) from exc
-                    pack_summary = {"path": str(out), **manifest}
-        webhook_deliveries: list[dict] = []
-        if webhook_urls and should_notify(results, webhook_event):
-            payload_extra = (
-                {"case": case_summary, "case_pack": pack_summary}
-                if watch_case is not None
-                else None
-            )
-            webhook_deliveries = deliver_webhooks(
-                webhook_urls,
-                build_webhook_payload(results, extra=payload_extra),
-                timeout=webhook_timeout,
-                secret=webhook_secret,
-                retries=webhook_retries,
-            )
-        if getattr(args, "json", False):
-            if watch_case is not None or webhook_urls:
-                payload_out: dict = {"results": results}
-                if watch_case is not None:
-                    payload_out["case"] = case_summary
-                    payload_out["case_pack"] = pack_summary
-                if webhook_urls:
-                    payload_out["webhooks"] = webhook_deliveries
-                print(json.dumps(payload_out, ensure_ascii=False, indent=2))
-            else:
-                print(json.dumps(results, ensure_ascii=False, indent=2))
-        else:
-            for result in results:
-                _print_watch_result(console, result)
-            if case_summary is not None:
-                render_notice(
-                    console,
-                    f"Recorded {case_summary['evidence_added']} watch change(s) in case "
-                    f"{case_summary['case_label']} ({case_summary['case_id']}); "
-                    f"{len(case_summary['usernames'])} username(s) linked.",
+                        pack_summary = {
+                            "path": str(out),
+                            **manifest,
+                            "keep": getattr(args, "case_pack_keep", 10),
+                            "pruned": [str(path) for path in pruned],
+                        }
+                    else:
+                        try:
+                            out, manifest = write_case_pack(
+                                app.graph,
+                                watch_case.id,
+                                output=args.case_pack,
+                                formats=getattr(args, "case_pack_formats", "html,md"),
+                            )
+                        except ValueError as exc:
+                            raise ValidationError(str(exc)) from exc
+                        pack_summary = {"path": str(out), **manifest}
+            webhook_deliveries: list[dict] = []
+            if webhook_urls and should_notify(results, webhook_event):
+                payload_extra = (
+                    {"case": case_summary, "case_pack": pack_summary}
+                    if watch_case is not None
+                    else None
                 )
-            if wants_pack:
-                if pack_summary is not None:
-                    render_notice(console, f"Case pack created: {pack_summary['path']}")
-                    if pack_summary.get("pruned"):
-                        render_notice(
-                            console,
-                            f"Pruned {len(pack_summary['pruned'])} old case pack(s).",
-                        )
-                elif case_summary is not None:
-                    render_notice(console, "No watch changes detected; case pack not written.")
-            if webhook_urls:
-                if webhook_deliveries:
-                    for delivery in webhook_deliveries:
-                        if delivery["ok"]:
-                            render_notice(
-                                console,
-                                f"Webhook delivered: {delivery['url']} (HTTP {delivery['status']})",
-                            )
-                        else:
-                            render_notice(
-                                console,
-                                f"Webhook failed: {delivery['url']} ({delivery['error']})",
-                            )
+                webhook_deliveries = deliver_webhooks(
+                    webhook_urls,
+                    build_webhook_payload(results, extra=payload_extra),
+                    timeout=webhook_timeout,
+                    secret=webhook_secret,
+                    retries=webhook_retries,
+                )
+            if getattr(args, "json", False):
+                if watch_case is not None or webhook_urls:
+                    payload_out: dict = {"results": results}
+                    if watch_case is not None:
+                        payload_out["case"] = case_summary
+                        payload_out["case_pack"] = pack_summary
+                    if webhook_urls:
+                        payload_out["webhooks"] = webhook_deliveries
+                    print(json.dumps(payload_out, ensure_ascii=False, indent=2))
                 else:
-                    render_notice(console, "Webhook skipped: no watch changes or errors.")
-        errors = [r for r in results if r.get("error")]
-        changed = any(r.get("has_changes") for r in results)
-        if getattr(args, "fail_on_change", False) and changed:
-            return 3
-        if errors:
-            return 1
-        return 0
+                    print(json.dumps(results, ensure_ascii=False, indent=2))
+            else:
+                for result in results:
+                    _print_watch_result(console, result)
+                if case_summary is not None:
+                    render_notice(
+                        console,
+                        f"Recorded {case_summary['evidence_added']} watch change(s) in case "
+                        f"{case_summary['case_label']} ({case_summary['case_id']}); "
+                        f"{len(case_summary['usernames'])} username(s) linked.",
+                    )
+                if wants_pack:
+                    if pack_summary is not None:
+                        render_notice(console, f"Case pack created: {pack_summary['path']}")
+                        if pack_summary.get("pruned"):
+                            render_notice(
+                                console,
+                                f"Pruned {len(pack_summary['pruned'])} old case pack(s).",
+                            )
+                    elif case_summary is not None:
+                        render_notice(console, "No watch changes detected; case pack not written.")
+                if webhook_urls:
+                    if webhook_deliveries:
+                        for delivery in webhook_deliveries:
+                            if delivery["ok"]:
+                                render_notice(
+                                    console,
+                                    f"Webhook delivered: {delivery['url']} (HTTP {delivery['status']})",
+                                )
+                            else:
+                                render_notice(
+                                    console,
+                                    f"Webhook failed: {delivery['url']} ({delivery['error']})",
+                                )
+                    else:
+                        render_notice(console, "Webhook skipped: no watch changes or errors.")
+            errors = [r for r in results if r.get("error")]
+            changed = any(r.get("has_changes") for r in results)
+            if getattr(args, "fail_on_change", False) and changed:
+                return 3
+            if errors:
+                return 1
+            return 0
+        finally:
+            if lock_path is not None:
+                release_lock(lock_path)
 
     raise ValidationError("Unknown watch command.")
 
