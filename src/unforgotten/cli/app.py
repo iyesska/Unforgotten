@@ -548,6 +548,12 @@ def build_parser() -> argparse.ArgumentParser:
     graph_search.add_argument("--limit", type=int, default=50, help="Max hits per section (1-200).")
     graph_search.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_case_summary = graph_sub.add_parser(
+        "case-summary", help="Show dashboard metrics for a case (members, edges, evidence)."
+    )
+    graph_case_summary.add_argument("case", help="Case id or label.")
+    graph_case_summary.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_case_pack = graph_sub.add_parser(
         "case-pack",
         help="Build a shareable case zip (case.html/md, case.json, graph, manifest).",
@@ -1940,6 +1946,60 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             console.print(table)
         if not any(counts.values()):
             render_notice(console, "No search matches.")
+        return 0
+
+    if args.graph_command == "case-summary":
+        target = args.case
+        case = app.graph.get_case(target)
+        if case is None:
+            found = app.graph.find_entity(target)
+            if found is not None and found.type == EntityType.CASE:
+                case = found
+        if case is None:
+            raise ValidationError(f"Graph case not found: {target}")
+        summary = app.graph.case_metrics(case.id)
+        if getattr(args, "json", False):
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+        console.print(
+            f"Case {summary['label']} ({summary['case_id']}): "
+            f"{summary['member_count']} member(s), {summary['edge_count']} edge(s), "
+            f"{summary['evidence_count']} evidence item(s)."
+        )
+        if summary["description"]:
+            console.print(summary["description"])
+        if summary["first_observed"] or summary["last_observed"]:
+            console.print(
+                f"Observed: {summary['first_observed'] or '?'} -> {summary['last_observed'] or '?'}"
+            )
+        if summary["member_types"]:
+            table = Table(title="Members by type")
+            table.add_column("type", style="cyan")
+            table.add_column("count", justify="right")
+            for key, count in summary["member_types"].items():
+                table.add_row(key, str(count))
+            console.print(table)
+        if summary["evidence_kinds"]:
+            table = Table(title="Evidence by kind")
+            table.add_column("kind", style="cyan")
+            table.add_column("count", justify="right")
+            for key, count in summary["evidence_kinds"].items():
+                table.add_row(key, str(count))
+            console.print(table)
+        if summary["top_members"]:
+            table = Table(title="Top members")
+            table.add_column("type", style="cyan")
+            table.add_column("label")
+            table.add_column("edges", justify="right")
+            table.add_column("evidence", justify="right")
+            for member in summary["top_members"]:
+                table.add_row(
+                    member["type"],
+                    member["label"] or member["value"],
+                    str(member["edges"]),
+                    str(member["evidence"]),
+                )
+            console.print(table)
         return 0
 
     if args.graph_command == "case-pack":

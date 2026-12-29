@@ -92,6 +92,7 @@ def test_graph_ui_interactive_controls_and_ids():
         'id="timelineBtn"',
         'id="timelineBody"',
         'id="casePackBtn"',
+        'id="caseSummary"',
         'id="saveLayoutBtn"',
         'id="clearLayoutBtn"',
         "function saveLayout",
@@ -585,6 +586,89 @@ def test_graph_api_search(tmp_path):
     status, payload = _get("/")
     assert status == 200
     assert any("/api/search" in item for item in payload["endpoints"])
+    server.server_close()
+
+
+def test_graph_api_case_summary(tmp_path):
+    from urllib.error import HTTPError
+
+    from unforgotten.core.graph import Evidence
+
+    store = GraphStore(tmp_path / "graph.db")
+    case = store.create_case("Summary API", description="api summary")
+    alice = store.upsert_entity(Entity.create(EntityType.USERNAME, "alice", label="Alice"))
+    domain = store.upsert_entity(Entity.create(EntityType.DOMAIN, "example.com"))
+    store.add_entity_to_case(case.id, alice.id)
+    store.add_entity_to_case(case.id, domain.id)
+    store.upsert_edge(Edge.create(alice.id, domain.id, EdgeType.LINKS_TO))
+    store.add_evidence(
+        Evidence.create(
+            alice.id,
+            kind="username_probe",
+            summary="github: found",
+            source="provider:github",
+            observed_at="2026-06-01T00:00:00+00:00",
+        )
+    )
+    store.add_evidence(
+        Evidence.create(
+            domain.id,
+            kind="domain_dns",
+            summary="dns records",
+            source="dns",
+            observed_at="2026-06-02T00:00:00+00:00",
+        )
+    )
+
+    api = GraphApi(store=store)
+    summary = api.case_summary(case_id=case.id)
+    assert summary["case_id"] == case.id
+    assert summary["member_count"] == 2
+    assert summary["edge_count"] == 3
+    assert summary["evidence_count"] == 2
+    assert [item["id"] for item in summary["top_members"]] == [alice.id, domain.id]
+    assert api.case_summary(case_id="Summary API")["case_id"] == case.id
+    with pytest.raises(ValueError, match="case is required"):
+        api.case_summary(case_id="   ")
+    with pytest.raises(KeyError):
+        api.case_summary(case_id="case:missing")
+    with pytest.raises(KeyError):
+        api.case_summary(case_id="alice")
+
+    server = serve_graph_api(host="127.0.0.1", port=0, store=store)
+    port = server.server_address[1]
+
+    def _get(path: str):
+        t = threading.Thread(target=server.handle_request, daemon=True)
+        t.start()
+        try:
+            with urlopen(f"http://127.0.0.1:{port}{path}", timeout=3) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+        finally:
+            t.join(timeout=2)
+
+    status, payload = _get(f"/api/case-summary?case={case.id}")
+    assert status == 200
+    assert payload["label"] == "Summary API"
+    assert payload["description"] == "api summary"
+    assert payload["member_types"] == {"domain": 1, "username": 1}
+    assert payload["evidence_kinds"] == {"domain_dns": 1, "username_probe": 1}
+    status, payload = _get("/api/case-summary?case=Summary+API")
+    assert status == 200
+    assert payload["case_id"] == case.id
+    status, payload = _get("/api/case-summary")
+    assert status == 400
+    status, payload = _get("/api/case-summary?case=case:missing")
+    assert status == 404
+    assert payload["error"] == "not_found"
+    status, payload = _get("/api/case-summary?case=alice")
+    assert status == 404
+
+    status, payload = _get("/")
+    assert status == 200
+    assert any("/api/case-summary" in item for item in payload["endpoints"])
     server.server_close()
 
 

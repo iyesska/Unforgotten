@@ -244,6 +244,19 @@ class GraphApi:
             limit=limit,
         )
 
+    def case_summary(self, *, case_id: str | None = None) -> dict[str, Any]:
+        target = str(case_id or "").strip()
+        if not target:
+            raise ValueError("case is required")
+        case = self.store.get_case(target)
+        if case is None:
+            found = self.store.find_entity(target)
+            if found is not None and found.type == EntityType.CASE:
+                case = found
+        if case is None:
+            raise KeyError(target)
+        return self.store.case_metrics(case.id)
+
     def case_pack(
         self,
         *,
@@ -462,6 +475,12 @@ def make_handler(api: GraphApi):
                         ),
                     )
                     return
+                if path == "/api/case-summary":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        api.case_summary(case_id=self._q("case") or self._q("case_id")),
+                    )
+                    return
                 if path == "/api/search":
                     self._send_json(
                         HTTPStatus.OK,
@@ -526,6 +545,7 @@ def make_handler(api: GraphApi):
                                 "/api/path?from=<id>&to=<id>&max_depth=5&directed=0",
                                 "/api/timeline?username=alice&limit=100",
                                 "/api/search?q=github&type=&case=&limit=50",
+                                "/api/case-summary?case=<case_id>",
                                 "/api/case-pack?case=<case_id>&formats=html,md",
                             ],
                             "mutations": [

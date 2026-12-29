@@ -804,6 +804,96 @@ class GraphStore:
             },
         }
 
+    def case_metrics(self, case_id: str) -> dict[str, Any]:
+        """Aggregate dashboard metrics for one case and its ``part_of_case`` members.
+
+        Covers the case entity itself plus every direct member: counts by member type,
+        edge type, and evidence kind, the observed evidence window, and the five most
+        connected members (edge degree within the scope, then evidence count).
+        """
+        case = self.get_case(case_id)
+        if case is None:
+            raise ValueError(f"Case not found: {case_id}")
+        with self._connection() as conn:
+            member_rows = conn.execute(
+                """
+                SELECT n.*
+                FROM edges e
+                JOIN nodes n ON n.id = e.source_id
+                WHERE e.target_id = ? AND e.type = ?
+                ORDER BY e.observed_at DESC
+                """,
+                (case_id, EdgeType.PART_OF_CASE.value),
+            ).fetchall()
+            members: list[Entity] = []
+            seen: set[str] = set()
+            for row in member_rows:
+                entity = self._row_to_entity(row)
+                if entity.id not in seen:
+                    seen.add(entity.id)
+                    members.append(entity)
+            scope_ids = sorted({case_id, *(member.id for member in members)})
+            placeholders = ",".join("?" for _ in scope_ids)
+            edge_rows = conn.execute(
+                f"SELECT * FROM edges WHERE source_id IN ({placeholders})"
+                f" OR target_id IN ({placeholders})",
+                [*scope_ids, *scope_ids],
+            ).fetchall()
+            evidence_rows = conn.execute(
+                f"SELECT * FROM evidence WHERE subject_id IN ({placeholders})"
+                " ORDER BY observed_at DESC, id",
+                scope_ids,
+            ).fetchall()
+
+        member_types: dict[str, int] = {}
+        for member in members:
+            key = member.type.value
+            member_types[key] = member_types.get(key, 0) + 1
+        edge_types: dict[str, int] = {}
+        degree: dict[str, int] = {}
+        for row in edge_rows:
+            edge_type = str(row["type"])
+            edge_types[edge_type] = edge_types.get(edge_type, 0) + 1
+            for side in ("source_id", "target_id"):
+                node_id = str(row[side])
+                degree[node_id] = degree.get(node_id, 0) + 1
+        evidence_kinds: dict[str, int] = {}
+        evidence_by_subject: dict[str, int] = {}
+        for row in evidence_rows:
+            kind = str(row["kind"])
+            evidence_kinds[kind] = evidence_kinds.get(kind, 0) + 1
+            subject_id = str(row["subject_id"])
+            evidence_by_subject[subject_id] = evidence_by_subject.get(subject_id, 0) + 1
+        observed = [str(row["observed_at"]) for row in evidence_rows if row["observed_at"]]
+        top_members = sorted(
+            (
+                {
+                    "id": member.id,
+                    "type": member.type.value,
+                    "label": member.label,
+                    "value": member.value,
+                    "edges": degree.get(member.id, 0),
+                    "evidence": evidence_by_subject.get(member.id, 0),
+                }
+                for member in members
+            ),
+            key=lambda item: (-item["edges"], -item["evidence"], item["label"] or item["value"]),
+        )[:5]
+        return {
+            "case_id": case.id,
+            "label": case.label,
+            "description": str(case.properties.get("description", "")),
+            "member_count": len(members),
+            "member_types": dict(sorted(member_types.items())),
+            "edge_count": len(edge_rows),
+            "edge_types": dict(sorted(edge_types.items())),
+            "evidence_count": len(evidence_rows),
+            "evidence_kinds": dict(sorted(evidence_kinds.items())),
+            "first_observed": min(observed) if observed else None,
+            "last_observed": max(observed) if observed else None,
+            "top_members": top_members,
+        }
+
     def merge_entities(self, primary_id: str, duplicate_id: str) -> dict[str, Any]:
         """Fold ``duplicate_id`` into ``primary_id`` and delete the duplicate.
 

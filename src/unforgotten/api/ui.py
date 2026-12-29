@@ -263,6 +263,7 @@ GRAPH_UI_HTML = r"""<!doctype html>
         <span id="membersMeta" class="muted" style="flex:1 1 auto"></span>
         <button id="casePackBtn" type="button" style="margin:0;width:auto" disabled>Download case pack (zip)</button>
       </div>
+      <div id="caseSummary" class="muted" style="margin-bottom:8px;"></div>
       <div style="overflow:auto; max-height:260px;">
         <table>
           <thead><tr><th>type</th><th>label</th><th>value</th><th>id</th><th></th></tr></thead>
@@ -1123,12 +1124,29 @@ async function renderMembers(caseId){
   $('casePackBtn').disabled = !caseId;
   if (!caseId) {
     $('membersMeta').textContent = '';
+    $('caseSummary').textContent = '';
     $('membersBody').innerHTML = '<tr><td colspan="5" class="muted">Select a case to see members.</td></tr>';
     return;
   }
   const data = await api('/api/case-members?case=' + encodeURIComponent(caseId) + '&limit=200');
   const items = data.items || [];
   $('membersMeta').textContent = `case=${caseId} members=${items.length}`;
+  try {
+    const summary = await api('/api/case-summary?case=' + encodeURIComponent(caseId));
+    const kinds = Object.entries(summary.evidence_kinds || {}).map(([k, n]) => `${k}:${n}`).join(', ');
+    const types = Object.entries(summary.member_types || {}).map(([k, n]) => `${k}:${n}`).join(', ');
+    const range = summary.first_observed || summary.last_observed
+      ? ` · observed ${String(summary.first_observed || '?').slice(0,10)} → ${String(summary.last_observed || '?').slice(0,10)}`
+      : '';
+    $('caseSummary').textContent =
+      `${summary.member_count} member(s) (${types || 'none'}) · ${summary.edge_count} edge(s) · ` +
+      `${summary.evidence_count} evidence item(s) (${kinds || 'none'})${range}` +
+      (summary.top_members && summary.top_members.length
+        ? ` · top: ${summary.top_members.slice(0,3).map(m => `${m.label || m.value} (${m.edges})`).join(', ')}`
+        : '');
+  } catch (e) {
+    $('caseSummary').textContent = '';
+  }
   $('membersBody').innerHTML = items.map(n => `
     <tr>
       <td><span class="pill">${esc(n.type)}</span></td>
