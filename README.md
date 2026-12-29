@@ -28,12 +28,12 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 
 | | |
 | --- | --- |
-| Platforms | **807** across 13 categories |
-| Tests | **1246** passing (`python -m pytest`) |
+| Platforms | **880** across 13 categories |
+| Tests | **1319** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
-- **807 built-in platforms** across development, social, tech, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news. The expanded catalog adds mainstream social networks, marketplaces and creator storefronts, regional developer communities (Habr, CSDN, CNBlogs, V2EX, SegmentFault, Velog, Zhihu, Douban), photo/design/music platforms, Discourse forums, Mastodon instances, GitLab/Gitea instances, package registries, CTF and security platforms, and 630 data-driven rows defined in `providers/extra.py`.
+- **880 built-in platforms** across development, social, tech, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news. The expanded catalog adds mainstream social networks (Bluesky, MeWe, Weibo, Warpcast, Couchsurfing, Polarsteps), marketplaces and creator storefronts (Payhip, Sellfy, Big Cartel, Square Online, SubscribeStar), regional developer communities (Habr, CSDN, CNBlogs, V2EX, SegmentFault, Velog, Zhihu, Douban), photo/design/music platforms, 41 more Discourse forums (Docker, Plex, Mozilla, Pi-hole, Privacy Guides, Syncthing, Rclone, Suricata, CrowdSec, Radxa, Seeed, and more), Mastodon instances, GitLab/Gitea instances, package registries, CTF and security platforms (CTFLearn, Rosalind, WakaTime), and 703 data-driven rows defined in `providers/extra.py`.
 - **Interactive graph web UI** (`graph serve` → `/ui`): pan/zoom SVG canvas, draggable nodes, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, transform browser, live correlation table, and editing actions — create cases/entities, attach selected nodes to a case, detach members, and merge duplicate entities (`graph merge`, `POST /api/merge`).
 - **Evidence timeline** (`graph timeline`, `/api/timeline`, UI panel): reverse-chronological evidence with subject labels, scoped to a username, a case (its members plus the case itself), an evidence kind, and `--since`/`--until` windows.
 - **Case evidence packs** (`graph case-pack`, `GET /api/case-pack`, UI "Download case pack"): zip per case containing printable `case.html`/`case.md` reports, `case.json`, `graph.json`/`graph.graphml`, and a SHA-256 manifest; `--output-dir DIR --keep N` (or `watch run --case-pack-dir DIR`) writes timestamped packs and prunes older ones per case you can check with `report verify`.
@@ -643,19 +643,19 @@ This makes it clear why a result was classified as `found`, `not_found`, `unknow
 
 ## Built-in platforms
 
-Unforgotten ships with **807 built-in platforms** across 13 categories:
+Unforgotten ships with **880 built-in platforms** across 13 categories:
 
 | Category | Providers |
 | --- | ---: |
-| development | 180 |
-| social | 127 |
-| tech | 111 |
-| creative | 90 |
-| gaming | 63 |
-| education | 48 |
-| video | 40 |
-| finance | 39 |
-| security | 34 |
+| development | 184 |
+| tech | 144 |
+| social | 139 |
+| creative | 94 |
+| gaming | 64 |
+| education | 50 |
+| video | 47 |
+| finance | 44 |
+| security | 39 |
 | knowledge | 32 |
 | blogging | 24 |
 | news | 13 |
@@ -718,7 +718,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1246 tests** (per-platform contract checks across 807 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1319 tests** (per-platform contract checks across 880 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -787,7 +787,7 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a local graph JSON API + interactive SVG UI with editing (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, saved per-root layouts in localStorage with JSON layout import/export and shared server-side layouts via `/api/layouts`/`/api/layout`, transforms browser, live correlation table, create cases/entities, attach selected nodes to cases, detach members, merge duplicates, case pack download, full-text graph search), shortest-path routing between entities (`graph pathfind`, `/api/path`), duplicate entity merging (`graph merge`, `POST /api/merge`), evidence timeline (`graph timeline`, `/api/timeline`), one-click case evidence packs (`graph case-pack`, `/api/case-pack`) with rotated timestamped retention (`--output-dir`/`--keep`, `watch run --case-pack-dir`), full-text graph search across entities/evidence/edges (`graph search`, `/api/search`), case dashboard metrics (`graph case-summary`, `/api/case-summary`), analyst note/evidence capture and editing (`graph add-evidence`/`edit-evidence`/`delete-evidence`, `POST /api/evidence`, `POST /api/evidence/update`, `POST /api/evidence/delete`), shared graph layouts stored in `graph.db` (`GET/POST /api/layouts`, `GET /api/layout`, `POST /api/layout/delete`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), an expanded catalog of 807 platforms, and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates) that can record changes into a case and trigger case packs (`watch run --case <case> --case-pack <zip>`).
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a local graph JSON API + interactive SVG UI with editing (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, saved per-root layouts in localStorage with JSON layout import/export and shared server-side layouts via `/api/layouts`/`/api/layout`, transforms browser, live correlation table, create cases/entities, attach selected nodes to cases, detach members, merge duplicates, case pack download, full-text graph search), shortest-path routing between entities (`graph pathfind`, `/api/path`), duplicate entity merging (`graph merge`, `POST /api/merge`), evidence timeline (`graph timeline`, `/api/timeline`), one-click case evidence packs (`graph case-pack`, `/api/case-pack`) with rotated timestamped retention (`--output-dir`/`--keep`, `watch run --case-pack-dir`), full-text graph search across entities/evidence/edges (`graph search`, `/api/search`), case dashboard metrics (`graph case-summary`, `/api/case-summary`), analyst note/evidence capture and editing (`graph add-evidence`/`edit-evidence`/`delete-evidence`, `POST /api/evidence`, `POST /api/evidence/update`, `POST /api/evidence/delete`), shared graph layouts stored in `graph.db` (`GET/POST /api/layouts`, `GET /api/layout`, `POST /api/layout/delete`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), an expanded catalog of 880 platforms, and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates) that can record changes into a case and trigger case packs (`watch run --case <case> --case-pack <zip>`).
 
 Next up:
 

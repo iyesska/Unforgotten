@@ -686,6 +686,82 @@ linuxcontainers|Linux Containers Forum|tech|https://discuss.linuxcontainers.org|
 nextcloud-forum|Nextcloud Community|tech|https://help.nextcloud.com|https://help.nextcloud.com/u/{username}|b
 """
 
+CHUNK_WAVE3 = """
+mewe|MeWe|social|https://mewe.com|https://mewe.com/i/{username}|b
+xing|XING|social|https://www.xing.com|https://www.xing.com/profile/{username}|b
+couchsurfing|Couchsurfing|social|https://www.couchsurfing.com|https://www.couchsurfing.com/people/{username}|b
+polarsteps|Polarsteps|social|https://www.polarsteps.com|https://www.polarsteps.com/{username}|b
+alltrails|AllTrails|social|https://www.alltrails.com|https://www.alltrails.com/members/{username}|b
+weibo|Weibo|social|https://weibo.com|https://weibo.com/{username}|b
+tieba|Baidu Tieba|social|https://tieba.baidu.com|https://tieba.baidu.com/home/main?un={username}|b
+warpcast|Warpcast|social|https://warpcast.com|https://warpcast.com/{username}|b
+hey|Hey (Lens)|social|https://hey.xyz|https://hey.xyz/u/{username}|b
+garmin|Garmin Connect|social|https://connect.garmin.com|https://connect.garmin.com/modern/profile/{username}|b
+peloton|Peloton|social|https://members.onepeloton.com|https://members.onepeloton.com/members/{username}|b
+bento|Bento|social|https://bento.me|https://bento.me/{username}|b
+tenor|Tenor|creative|https://tenor.com|https://tenor.com/users/{username}|b
+pond5|Pond5|creative|https://www.pond5.com|https://www.pond5.com/artist/{username}|b
+123rf|123RF|creative|https://www.123rf.com|https://www.123rf.com/profile_{username}|b
+zenfolio|Zenfolio|creative|https://www.zenfolio.com|https://{username}.zenfolio.com|b
+shikimori|Shikimori|video|https://shikimori.one|https://shikimori.one/{username}|b
+dlive|DLive|video|https://dlive.tv|https://dlive.tv/{username}|b
+theta|Theta Network|video|https://www.theta.tv|https://www.theta.tv/{username}|b
+goodgame|GoodGame|video|https://goodgame.ru|https://goodgame.ru/channel/{username}/|b
+camsoda|CamSoda|video|https://www.camsoda.com|https://www.camsoda.com/{username}|b
+justforfans|JustFor.Fans|video|https://justfor.fans|https://justfor.fans/{username}|b
+fancentro|FanCentro|video|https://fancentro.com|https://fancentro.com/{username}|b
+subscribestar|SubscribeStar|finance|https://www.subscribestar.com|https://www.subscribestar.com/{username}|b
+sellfy|Sellfy|finance|https://sellfy.com|https://sellfy.com/{username}|b
+payhip|Payhip|finance|https://payhip.com|https://payhip.com/{username}|b
+bigcartel|Big Cartel|finance|https://www.bigcartel.com|https://{username}.bigcartel.com|b
+square-site|Square Online|finance|https://square.site|https://{username}.square.site|b
+rosalind|Rosalind|education|https://rosalind.info|https://rosalind.info/users/{username}/|b
+ctflearn|CTFLearn|security|https://ctflearn.com|https://ctflearn.com/user/{username}|b
+wakatime|WakaTime|development|https://wakatime.com|https://wakatime.com/@{username}|b
+showwcase|Showwcase|development|https://www.showwcase.com|https://www.showwcase.com/{username}|b
+pathofexile|Path of Exile|gaming|https://www.pathofexile.com|https://www.pathofexile.com/account/view-profile/{username}|b
+privacyguides-forum|Privacy Guides Community|security|https://discuss.privacyguides.net|https://discuss.privacyguides.net/u/{username}|b
+hubitat-community|Hubitat Community|tech|https://community.hubitat.com|https://community.hubitat.com/u/{username}|b
+smartthings-community|SmartThings Community|tech|https://community.smartthings.com|https://community.smartthings.com/u/{username}|b
+wanikani-community|WaniKani Community|education|https://community.wanikani.com|https://community.wanikani.com/u/{username}|b
+restic-forum|Restic Forum|tech|https://forum.restic.net|https://forum.restic.net/u/{username}|b
+syncthing-forum|Syncthing Forum|tech|https://forum.syncthing.net|https://forum.syncthing.net/u/{username}|b
+rclone-forum|Rclone Forum|tech|https://forum.rclone.org|https://forum.rclone.org/u/{username}|b
+duplicati-forum|Duplicati Forum|tech|https://forum.duplicati.com|https://forum.duplicati.com/u/{username}|b
+virtualmin-forum|Virtualmin Forum|tech|https://forum.virtualmin.com|https://forum.virtualmin.com/u/{username}|b
+umbrel-community|Umbrel Community|tech|https://community.umbrel.com|https://community.umbrel.com/u/{username}|b
+beagleboard-forum|BeagleBoard Forum|tech|https://forum.beagleboard.org|https://forum.beagleboard.org/u/{username}|b
+ubuntu-mate-community|Ubuntu MATE Community|tech|https://ubuntu-mate.community|https://ubuntu-mate.community/u/{username}|b
+docker-forum|Docker Community Forums|tech|https://forums.docker.com|https://forums.docker.com/u/{username}|b
+plex-forum|Plex Forum|tech|https://forums.plex.tv|https://forums.plex.tv/u/{username}|b
+radxa-forum|Radxa Forum|tech|https://forum.radxa.com|https://forum.radxa.com/u/{username}|b
+sublime-forum|Sublime Forum|development|https://forum.sublimetext.com|https://forum.sublimetext.com/u/{username}|b
+sailfish-forum|Sailfish OS Forum|tech|https://forum.sailfishos.org|https://forum.sailfishos.org/u/{username}|b
+gitea-forum|Gitea Forum|development|https://forum.gitea.com|https://forum.gitea.com/u/{username}|b
+asana-forum|Asana Forum|tech|https://forum.asana.com|https://forum.asana.com/u/{username}|b
+mozilla-discourse|Mozilla Discourse|tech|https://discourse.mozilla.org|https://discourse.mozilla.org/u/{username}|b
+pihole-forum|Pi-hole Discourse|tech|https://discourse.pi-hole.net|https://discourse.pi-hole.net/u/{username}|b
+ipfire-forum|IPFire Forum|security|https://forum.ipfire.org|https://forum.ipfire.org/u/{username}|b
+zorin-forum|Zorin Forum|tech|https://forum.zorin.com|https://forum.zorin.com/u/{username}|b
+osmc-forum|OSMC Forum|tech|https://discourse.osmc.tv|https://discourse.osmc.tv/u/{username}|b
+coreelec-forum|CoreELEC Forum|tech|https://discourse.coreelec.org|https://discourse.coreelec.org/u/{username}|b
+rebornos-forum|RebornOS Forum|tech|https://forum.rebornos.org|https://forum.rebornos.org/u/{username}|b
+centos-forum|CentOS Forum|tech|https://forums.centos.org|https://forums.centos.org/u/{username}|b
+netdata-community|Netdata Community|tech|https://community.netdata.cloud|https://community.netdata.cloud/u/{username}|b
+crowdsec-community|CrowdSec Community|security|https://discourse.crowdsec.net|https://discourse.crowdsec.net/u/{username}|b
+suricata-forum|Suricata Forum|security|https://forum.suricata.io|https://forum.suricata.io/u/{username}|b
+bunsenlabs-forum|BunsenLabs Forum|tech|https://community.bunsenlabs.org|https://community.bunsenlabs.org/u/{username}|b
+blynk-community|Blynk Community|tech|https://community.blynk.cc|https://community.blynk.cc/u/{username}|b
+khadas-forum|Khadas Forum|tech|https://forum.khadas.com|https://forum.khadas.com/u/{username}|b
+mnt-community|MNT Community|tech|https://community.mnt.re|https://community.mnt.re/u/{username}|b
+banana-pi-forum|Banana Pi Forum|tech|https://forum.banana-pi.org|https://forum.banana-pi.org/u/{username}|b
+clockworkpi-forum|ClockworkPi Forum|tech|https://forum.clockworkpi.com|https://forum.clockworkpi.com/u/{username}|b
+youyeetoo-forum|Youyeetoo Forum|tech|https://forum.youyeetoo.com|https://forum.youyeetoo.com/u/{username}|b
+seeed-forum|Seeed Studio Forum|tech|https://forum.seeedstudio.com|https://forum.seeedstudio.com/u/{username}|b
+sparkfun-forum|SparkFun Forum|tech|https://forum.sparkfun.com|https://forum.sparkfun.com/u/{username}|b
+pi-top-forum|pi-top Forum|tech|https://forum.pi-top.com|https://forum.pi-top.com/u/{username}|b
+"""
+
 
 class TableProvider(StatusCodeProvider):
     """Status-code provider driven by a catalogue row instead of a bespoke class."""
@@ -780,6 +856,7 @@ def extra_rows() -> list[str]:
         CHUNK_TECH,
         CHUNK_FORUMS,
         CHUNK_EXPANSION,
+        CHUNK_WAVE3,
     )
     rows: list[str] = []
     for chunk in chunks:
