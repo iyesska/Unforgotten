@@ -355,6 +355,21 @@ class GraphApi:
         )
         return case_pack_filename(case), payload
 
+    def layouts(self, *, root_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+        return self.store.list_layouts(root_id=root_id or None, limit=limit)
+
+    def layout(self, *, name: str | None) -> dict[str, Any] | None:
+        return self.store.get_layout(str(name or ""))
+
+    def save_layout(self, *, name: str | None, layout: dict[str, Any]) -> dict[str, Any]:
+        return self.store.save_layout(str(name or ""), layout)
+
+    def delete_layout(self, *, name: str | None) -> bool:
+        target = str(name or "")
+        if self.store.get_layout(target) is None:
+            return False
+        return self.store.delete_layout(target)
+
     def transforms(self, *, search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         specs = TransformRegistry().specs()
         needle = (search or "").strip().lower()
@@ -593,6 +608,26 @@ def make_handler(api: GraphApi):
                         },
                     )
                     return
+                if path == "/api/layouts":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "items": api.layouts(
+                                root_id=self._q("root_id") or self._q("root"),
+                                limit=int(self._q("limit", "200") or "200"),
+                            )
+                        },
+                    )
+                    return
+                if path == "/api/layout":
+                    item = api.layout(name=self._q("name"))
+                    if item is None:
+                        self._send_json(
+                            HTTPStatus.NOT_FOUND, {"error": "not_found", "name": self._q("name")}
+                        )
+                        return
+                    self._send_json(HTTPStatus.OK, item)
+                    return
                 if path == "/ui":
                     body = GRAPH_UI_HTML.encode("utf-8")
                     self.send_response(HTTPStatus.OK)
@@ -625,6 +660,8 @@ def make_handler(api: GraphApi):
                                 "/api/search?q=github&type=&case=&limit=50",
                                 "/api/case-summary?case=<case_id>",
                                 "/api/case-pack?case=<case_id>&formats=html,md",
+                                "/api/layouts?root=<root_id>&limit=200",
+                                "/api/layout?name=<layout_name>",
                             ],
                             "mutations": [
                                 "POST /api/entities {type, value, label?, properties?}",
@@ -634,6 +671,8 @@ def make_handler(api: GraphApi):
                                 "POST /api/evidence/update {id, kind?, summary?, source?, ...}",
                                 "POST /api/evidence/delete {id}",
                                 "POST /api/merge {primary_id, duplicate_id}",
+                                "POST /api/layouts {name, layout}",
+                                "POST /api/layout/delete {name}",
                             ],
                         },
                     )
@@ -741,6 +780,30 @@ def make_handler(api: GraphApi):
                         duplicate_id=str(duplicate),
                     )
                     self._send_json(HTTPStatus.OK, {"ok": True, **result})
+                    return
+                if path == "/api/layouts":
+                    name = body.get("name")
+                    layout = body.get("layout")
+                    if layout is None:
+                        layout = {
+                            key: body[key]
+                            for key in ("schema", "root_id", "positions", "view")
+                            if key in body
+                        }
+                    if not isinstance(layout, dict):
+                        raise ValueError("layout must be a JSON object")
+                    item = api.save_layout(
+                        name=str(name) if name is not None else None, layout=layout
+                    )
+                    self._send_json(HTTPStatus.CREATED, {"ok": True, "layout": item})
+                    return
+                if path == "/api/layout/delete":
+                    name = body.get("name")
+                    if not name:
+                        raise ValueError("name is required")
+                    if not api.delete_layout(name=str(name)):
+                        raise KeyError(str(name))
+                    self._send_json(HTTPStatus.OK, {"ok": True, "name": str(name), "deleted": True})
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "path": path})
             except KeyError as exc:

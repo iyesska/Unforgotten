@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **807** across 13 categories |
-| Tests | **1232** passing (`python -m pytest`) |
+| Tests | **1238** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -40,6 +40,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - **Full-text graph search** (`graph search` / `GET /api/search` / UI search box): one case-insensitive query across entities (id/label/value/properties), evidence (summary/source/kind/data), and edges (label/type), with optional entity-type and case-scope filters and per-section limits.
 - **Case dashboard metrics** (`graph case-summary` / `GET /api/case-summary` / UI Case members panel): member counts by type, edge counts by type, evidence counts by kind, first/last observed window, and the top connected members for any case id or label.
 - **Analyst notes and evidence capture** (`graph add-evidence` / `POST /api/evidence` / UI "Add evidence / note" form): attach typed evidence (kind, summary, source, timestamp, confidence, raw reference, JSON data) to any entity or case; notes immediately join the timeline, search index, case metrics, and case packs. Edit records in place (`graph edit-evidence`, `POST /api/evidence/update`, per-row edit form) and remove them (`graph delete-evidence`, `POST /api/evidence/delete`, per-row delete), with deterministic ids moving to match edited content.
+- **Shared server-side layouts** (`GET/POST /api/layouts`, `GET /api/layout?name=`, `POST /api/layout/delete`, UI "Save shared" / "Load shared" / "Delete shared"): persist named node-position layouts in `graph.db` alongside the local browser copy, so layouts follow a case across browsers and machines. Saves validate the schema, root entity, coordinate bounds, and view; lists filter by root and report node counts.
 - **Anti-bot/challenge handling**: status-aware challenge-page detection (strong Cloudflare/DDoS-Guard/Turnstile/AWS WAF interstitials under any status; generic captcha/bot-script markers only on blocked statuses or challenge-shaped small pages; never on normal pages carrying reCAPTCHA config or bot-management scripts), `cf-mitigated`, same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
 - **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial or blocks the httpx TLS handshake, a solver backend clears it once per host; clearance cookies and the matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly. Backends: FlareSolverr service, curl_cffi browser TLS/HTTP2 impersonation, and local Playwright Chromium with system Chrome/Edge fallback, anti-automation init script, and Turnstile checkbox clicking.
 - **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
@@ -465,15 +466,17 @@ unforgotten graph serve --host 127.0.0.1 --port 8787
 # UI: pan/zoom SVG graph, node dragging, type/edge/search filters, click to focus a
 # neighborhood, double-click or "Pivot" to re-root the subgraph, shortest-path finder,
 # evidence timeline, SVG/JSON export, saved layouts (localStorage, auto-saved on drag,
-# JSON import/export to share layouts), transform catalog browser, live correlation table,
-# case pack download, full-text graph search, plus editing: create cases/entities, attach
-# selected nodes to a case, detach members, merge duplicates.
+# JSON import/export, plus named shared layouts stored server-side in graph.db), transform
+# catalog browser, live correlation table, case pack download, full-text graph search,
+# plus editing: create cases/entities, attach selected nodes to a case, detach members,
+# merge duplicates.
 # Read API: /api/cases, /api/case-members?case=<case_id>, /api/entities?search=...,
 # /api/correlate?limit=50&min_score=0, /api/path?from=<id>&to=<id>&max_depth=5&directed=0,
 # /api/timeline?username=alice&case=<case_id>&kind=username_probe&limit=100,
 # /api/search?q=github&type=&case=&limit=50, /api/case-summary?case=<case_id>,
-# /api/case-pack?case=<case_id>&formats=html,md (zip download)
-# Edit API (POST JSON): /api/entities, /api/cases, /api/case-members, /api/evidence, /api/evidence/update, /api/evidence/delete, /api/merge
+# /api/case-pack?case=<case_id>&formats=html,md (zip download),
+# /api/layouts?root=<root_id>&limit=200, /api/layout?name=<layout_name>
+# Edit API (POST JSON): /api/entities, /api/cases, /api/case-members, /api/evidence, /api/evidence/update, /api/evidence/delete, /api/merge, /api/layouts, /api/layout/delete
 
 # backfill / maintenance
 unforgotten graph build-from-history
@@ -708,7 +711,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1232 tests** (per-platform contract checks across 807 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1238 tests** (per-platform contract checks across 807 providers, shared server-side graph layouts, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -777,11 +780,11 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a local graph JSON API + interactive SVG UI with editing (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, saved per-root layouts in localStorage with JSON layout import/export, transforms browser, live correlation table, create cases/entities, attach selected nodes to cases, detach members, merge duplicates, case pack download, full-text graph search), shortest-path routing between entities (`graph pathfind`, `/api/path`), duplicate entity merging (`graph merge`, `POST /api/merge`), evidence timeline (`graph timeline`, `/api/timeline`), one-click case evidence packs (`graph case-pack`, `/api/case-pack`), full-text graph search across entities/evidence/edges (`graph search`, `/api/search`), case dashboard metrics (`graph case-summary`, `/api/case-summary`), analyst note/evidence capture and editing (`graph add-evidence`/`edit-evidence`/`delete-evidence`, `POST /api/evidence`, `POST /api/evidence/update`, `POST /api/evidence/delete`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates) that can record changes into a case and trigger case packs (`watch run --case <case> --case-pack <zip>`).
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a local graph JSON API + interactive SVG UI with editing (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, saved per-root layouts in localStorage with JSON layout import/export and shared server-side layouts via `/api/layouts`/`/api/layout`, transforms browser, live correlation table, create cases/entities, attach selected nodes to cases, detach members, merge duplicates, case pack download, full-text graph search), shortest-path routing between entities (`graph pathfind`, `/api/path`), duplicate entity merging (`graph merge`, `POST /api/merge`), evidence timeline (`graph timeline`, `/api/timeline`), one-click case evidence packs (`graph case-pack`, `/api/case-pack`), full-text graph search across entities/evidence/edges (`graph search`, `/api/search`), case dashboard metrics (`graph case-summary`, `/api/case-summary`), analyst note/evidence capture and editing (`graph add-evidence`/`edit-evidence`/`delete-evidence`, `POST /api/evidence`, `POST /api/evidence/update`, `POST /api/evidence/delete`), shared graph layouts stored in `graph.db` (`GET/POST /api/layouts`, `GET /api/layout`, `POST /api/layout/delete`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), an expanded catalog of 807 platforms, and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates) that can record changes into a case and trigger case packs (`watch run --case <case> --case-pack <zip>`).
 
 Next up:
 
-- Scheduled case-pack retention, server-side shared layouts, and a larger platform catalog
+- Scheduled case-pack retention and further platform catalog growth
 
 ## License
 

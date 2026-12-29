@@ -183,6 +183,11 @@ GRAPH_UI_HTML = r"""<!doctype html>
         <button id="exportLayoutBtn" type="button" title="Download this layout as JSON">Export layout</button>
         <button id="importLayoutBtn" type="button" title="Load node positions from a layout JSON file">Import layout</button>
         <input id="layoutFile" type="file" accept="application/json,.json" style="display:none" />
+        <input id="layoutName" placeholder="layout name" style="width:130px;" title="Name for a shared layout on the graph server" />
+        <button id="saveSharedLayoutBtn" type="button" title="Save this layout on the graph server so other browsers can load it">Save shared</button>
+        <select id="sharedLayoutSelect" title="Shared layouts saved on the graph server"><option value="">shared layouts...</option></select>
+        <button id="loadSharedLayoutBtn" type="button" title="Load the selected shared layout">Load shared</button>
+        <button id="deleteSharedLayoutBtn" type="button" title="Delete the selected shared layout from the graph server">Delete shared</button>
         <span id="layoutStatus" class="muted"></span>
         <button id="exportSvgBtn" type="button" title="Download current view as SVG">Export SVG</button>
         <button id="exportJsonBtn" type="button" title="Download current subgraph as JSON">Export JSON</button>
@@ -740,39 +745,102 @@ function exportLayout(){
   $('layoutStatus').textContent = `layout exported (${Object.keys(payload.positions).length} nodes)`;
 }
 
+function applyLayoutObject(obj){
+  if (!state.data) throw new Error('load a subgraph first');
+  if (!obj || typeof obj !== 'object' || !obj.positions || typeof obj.positions !== 'object') {
+    throw new Error('layout has no positions object');
+  }
+  const known = new Set((state.data.nodes || []).map(n => n.id));
+  const positions = {};
+  let matched = 0;
+  for (const [id, p] of Object.entries(obj.positions)) {
+    if (!p) continue;
+    const x = Number(p.x), y = Number(p.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    positions[id] = {x: clamp(x, 20, W - 20), y: clamp(y, 20, H - 20)};
+    if (known.has(id)) matched++;
+  }
+  if (!matched) throw new Error('no node ids in this layout match the current subgraph');
+  const payload = {
+    schema: 'unforgotten.layout/1',
+    root_id: state.data.root_id || null,
+    positions,
+    view: (obj.view && typeof obj.view === 'object') ? obj.view : {},
+    savedAt: new Date().toISOString(),
+  };
+  try { localStorage.setItem(layoutKey(state.data.root_id), JSON.stringify(payload)); } catch (e) {}
+  renderGraph(state.data);
+  return {matched, total: known.size};
+}
+
 async function importLayoutFile(file){
   if (!file) return;
+  $('layoutStatus').textContent = '';
   try {
     const text = await file.text();
     const obj = JSON.parse(text);
     if (!obj || typeof obj !== 'object' || !obj.positions || typeof obj.positions !== 'object') {
       throw new Error('layout file has no positions object');
     }
-    if (!state.data) throw new Error('load a subgraph first');
-    const known = new Set((state.data.nodes || []).map(n => n.id));
-    const positions = {};
-    let matched = 0;
-    for (const [id, p] of Object.entries(obj.positions)) {
-      if (!p) continue;
-      const x = Number(p.x), y = Number(p.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      positions[id] = {x: clamp(x, 20, W - 20), y: clamp(y, 20, H - 20)};
-      if (known.has(id)) matched++;
-    }
-    if (!matched) throw new Error('no node ids in this layout match the current subgraph');
-    const payload = {
-      schema: 'unforgotten.layout/1',
-      root_id: state.data.root_id || null,
-      positions,
-      view: (obj.view && typeof obj.view === 'object') ? obj.view : {},
-      savedAt: new Date().toISOString(),
-    };
-    try { localStorage.setItem(layoutKey(state.data.root_id), JSON.stringify(payload)); } catch (e) {}
-    const data = state.data;
-    renderGraph(data);
-    $('layoutStatus').textContent = `layout imported (${matched}/${known.size} nodes matched)`;
+    const result = applyLayoutObject(obj);
+    $('layoutStatus').textContent = `layout imported (${result.matched}/${result.total} nodes matched)`;
   } catch (e) {
     $('layoutStatus').textContent = 'layout import failed: ' + String(e.message || e);
+  }
+}
+
+async function refreshSharedLayouts(selected){
+  try {
+    const data = await api('/api/layouts');
+    const items = (data && data.items) || [];
+    const sel = $('sharedLayoutSelect');
+    const keep = selected || sel.value || '';
+    sel.innerHTML = '<option value="">shared layouts...</option>' + items.map(it =>
+      `<option value="${esc(it.name)}">${esc(it.name)} (${esc(it.node_count)} nodes)</option>`).join('');
+    if (keep && items.some(it => it.name === keep)) sel.value = keep;
+    return items;
+  } catch (e) {
+    return [];
+  }
+}
+
+async function saveSharedLayout(){
+  const name = ($('layoutName').value || '').trim();
+  if (!name) { $('layoutStatus').textContent = 'enter a layout name first'; $('layoutName').focus(); return; }
+  const payload = layoutPayload();
+  if (!payload) { $('layoutStatus').textContent = 'nothing to save'; return; }
+  try {
+    const data = await postJson('/api/layouts', {name, layout: payload});
+    const savedName = (data && data.layout && data.layout.name) || name;
+    await refreshSharedLayouts(savedName);
+    $('layoutStatus').textContent = `shared layout saved: ${savedName} (${Object.keys(payload.positions).length} nodes)`;
+  } catch (e) {
+    $('layoutStatus').textContent = 'shared layout save failed: ' + String(e.message || e);
+  }
+}
+
+async function loadSharedLayout(){
+  const name = $('sharedLayoutSelect').value || ($('layoutName').value || '').trim();
+  if (!name) { $('layoutStatus').textContent = 'pick a shared layout first'; return; }
+  try {
+    const obj = await api('/api/layout?name=' + encodeURIComponent(name));
+    const result = applyLayoutObject(obj);
+    $('layoutName').value = name;
+    $('layoutStatus').textContent = `shared layout loaded: ${name} (${result.matched}/${result.total} nodes matched)`;
+  } catch (e) {
+    $('layoutStatus').textContent = 'shared layout load failed: ' + String(e.message || e);
+  }
+}
+
+async function deleteSharedLayout(){
+  const name = $('sharedLayoutSelect').value;
+  if (!name) { $('layoutStatus').textContent = 'pick a shared layout first'; return; }
+  try {
+    await postJson('/api/layout/delete', {name});
+    await refreshSharedLayouts('');
+    $('layoutStatus').textContent = `shared layout deleted: ${name}`;
+  } catch (e) {
+    $('layoutStatus').textContent = 'shared layout delete failed: ' + String(e.message || e);
   }
 }
 
@@ -1514,6 +1582,14 @@ $('layoutFile').addEventListener('change', async ()=>{
   input.value = '';
   await importLayoutFile(file);
 });
+$('saveSharedLayoutBtn').addEventListener('click', saveSharedLayout);
+$('loadSharedLayoutBtn').addEventListener('click', loadSharedLayout);
+$('deleteSharedLayoutBtn').addEventListener('click', deleteSharedLayout);
+$('layoutName').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); saveSharedLayout(); } });
+$('sharedLayoutSelect').addEventListener('change', ()=>{
+  const name = $('sharedLayoutSelect').value;
+  if (name) $('layoutName').value = name;
+});
 $('casePackBtn').addEventListener('click', downloadCasePack);
 ['timelineUser','timelineCase','timelineKind'].forEach(id => {
   $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); loadTimeline(); } });
@@ -1535,7 +1611,7 @@ window.addEventListener('keydown', (ev)=>{
   else if (ev.key === '-') { ev.preventDefault(); zoomCenter(0.8); }
   else if (ev.key === '0') resetView();
 });
-Promise.all([loadStats(), loadCases(), loadCorrelation(), loadTransforms()])
+Promise.all([loadStats(), loadCases(), loadCorrelation(), loadTransforms(), refreshSharedLayouts()])
   .then(()=>renderMembers(''))
   .catch(e=>$('err').textContent=String(e.message||e));
 </script>

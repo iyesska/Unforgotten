@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -17,6 +18,83 @@ from unforgotten.core.graph import (
     Evidence,
     utc_now_iso,
 )
+
+LAYOUT_SCHEMA = "unforgotten.layout/1"
+MAX_LAYOUT_NAME_LENGTH = 80
+MAX_LAYOUT_POSITIONS = 5000
+LAYOUT_COORD_LIMIT = 100000.0
+
+
+def _finite_number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
+def _normalize_layout_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("layout must be a JSON object")
+    schema = payload.get("schema")
+    if schema not in (None, "", LAYOUT_SCHEMA):
+        raise ValueError("unsupported layout schema")
+    root_id = payload.get("root_id")
+    if not isinstance(root_id, str) or not root_id.strip():
+        raise ValueError("layout root_id is required")
+    root_id = root_id.strip()
+    raw_positions = payload.get("positions")
+    if not isinstance(raw_positions, dict) or not raw_positions:
+        raise ValueError("layout positions must be a non-empty object")
+    if len(raw_positions) > MAX_LAYOUT_POSITIONS:
+        raise ValueError(f"layout has more than {MAX_LAYOUT_POSITIONS} positions")
+    positions: dict[str, dict[str, float]] = {}
+    for node_id, coords in raw_positions.items():
+        if not isinstance(node_id, str) or not node_id or not isinstance(coords, dict):
+            continue
+        x = _finite_number(coords.get("x"))
+        y = _finite_number(coords.get("y"))
+        if x is None or y is None:
+            continue
+        positions[node_id] = {
+            "x": round(max(-LAYOUT_COORD_LIMIT, min(LAYOUT_COORD_LIMIT, x)), 1),
+            "y": round(max(-LAYOUT_COORD_LIMIT, min(LAYOUT_COORD_LIMIT, y)), 1),
+        }
+    if not positions:
+        raise ValueError("layout positions must contain at least one finite point")
+    raw_view = payload.get("view")
+    view: dict[str, float] = {}
+    if raw_view is not None:
+        if not isinstance(raw_view, dict):
+            raise ValueError("layout view must be a JSON object")
+        for key, limit in (("x", LAYOUT_COORD_LIMIT), ("y", LAYOUT_COORD_LIMIT), ("k", 100.0)):
+            number = _finite_number(raw_view.get(key))
+            if number is not None:
+                view[key] = round(max(-limit, min(limit, number)), 4 if key == "k" else 1)
+    return {
+        "schema": LAYOUT_SCHEMA,
+        "root_id": root_id,
+        "positions": positions,
+        "view": view,
+        "savedAt": utc_now_iso(),
+    }
+
+
+def _normalize_layout_name(name: Any) -> str:
+    if not isinstance(name, str):
+        raise ValueError("layout name is required")
+    cleaned = name.strip()
+    if not cleaned:
+        raise ValueError("layout name is required")
+    if len(cleaned) > MAX_LAYOUT_NAME_LENGTH:
+        raise ValueError(f"layout name exceeds {MAX_LAYOUT_NAME_LENGTH} characters")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        raise ValueError("layout name contains control characters")
+    return cleaned
 
 
 class GraphStore:
@@ -88,7 +166,15 @@ class GraphStore:
                 CREATE INDEX IF NOT EXISTS idx_edges_source ON edges(source_id);
                 CREATE INDEX IF NOT EXISTS idx_edges_target ON edges(target_id);
                 CREATE INDEX IF NOT EXISTS idx_edges_type ON edges(type);
+                CREATE TABLE IF NOT EXISTS layouts (
+                    name TEXT PRIMARY KEY,
+                    root_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    saved_at TEXT NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_evidence_subject ON evidence(subject_id);
+                CREATE INDEX IF NOT EXISTS idx_layouts_root ON layouts(root_id);
                 """
             )
 
@@ -310,7 +396,7 @@ class GraphStore:
         """Delete all graph data. Returns deleted row counts by table."""
         with self._connection() as conn:
             counts = {}
-            for table in ("evidence", "edges", "nodes"):
+            for table in ("evidence", "edges", "layouts", "nodes"):
                 cur = conn.execute(f"SELECT COUNT(*) AS n FROM {table}")
                 row = cur.fetchone()
                 counts[table] = int(row["n"] if row else 0)
@@ -1066,6 +1152,73 @@ class GraphStore:
             "properties_added": added_properties,
             "merged_at": utc_now_iso(),
         }
+
+    def save_layout(self, name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Validate and upsert a named node layout for an existing root entity."""
+        layout_name = _normalize_layout_name(name)
+        normalized = _normalize_layout_payload(payload)
+        if self.get_entity(normalized["root_id"]) is None:
+            raise KeyError(normalized["root_id"])
+        with self._connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO layouts(name, root_id, payload_json, saved_at)
+                VALUES(?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET
+                    root_id = excluded.root_id,
+                    payload_json = excluded.payload_json,
+                    saved_at = excluded.saved_at
+                """,
+                (
+                    layout_name,
+                    normalized["root_id"],
+                    json.dumps(normalized, ensure_ascii=False),
+                    normalized["savedAt"],
+                ),
+            )
+        return {"name": layout_name, **normalized}
+
+    def get_layout(self, name: str) -> dict[str, Any] | None:
+        layout_name = _normalize_layout_name(name)
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT name, payload_json FROM layouts WHERE name = ?", (layout_name,)
+            ).fetchone()
+        if row is None:
+            return None
+        payload = json.loads(row["payload_json"] or "{}")
+        return {"name": row["name"], **payload}
+
+    def list_layouts(self, *, root_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+        bounded = max(1, min(int(limit), 1000))
+        query = "SELECT name, root_id, payload_json, saved_at FROM layouts"
+        params: list[Any] = []
+        if root_id:
+            query += " WHERE root_id = ?"
+            params.append(root_id)
+        query += " ORDER BY saved_at DESC, name ASC LIMIT ?"
+        params.append(bounded)
+        with self._connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            payload = json.loads(row["payload_json"] or "{}")
+            items.append(
+                {
+                    "name": row["name"],
+                    "root_id": row["root_id"],
+                    "schema": payload.get("schema", LAYOUT_SCHEMA),
+                    "savedAt": row["saved_at"],
+                    "node_count": len(payload.get("positions") or {}),
+                }
+            )
+        return items
+
+    def delete_layout(self, name: str) -> bool:
+        layout_name = _normalize_layout_name(name)
+        with self._connection() as conn:
+            cur = conn.execute("DELETE FROM layouts WHERE name = ?", (layout_name,))
+            return int(cur.rowcount or 0) > 0
 
     @staticmethod
     def _row_to_entity(row: sqlite3.Row) -> Entity:
