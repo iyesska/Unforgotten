@@ -1163,6 +1163,1599 @@ class MastodonProvider(StatusCodeProvider):
         )
 
 
+class _MastodonInstanceProvider(JsonProvider):
+    """Mastodon instance lookup via the public `/api/v1/accounts/lookup` endpoint."""
+
+    mast_id: str
+    mast_name: str
+    mast_host: str
+    mast_category: str = "social"
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id=self.mast_id,
+            name=self.mast_name,
+            category=self.mast_category,
+            site_url=f"https://{self.mast_host}",
+            profile_url_template=f"https://{self.mast_host}/@{{username}}",
+            method=QueryMethod.JSON_MARKERS,
+            notes="Checks this Mastodon instance's public account lookup API only.",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        headers = dict(self.default_headers)
+        headers["Accept"] = "application/json"
+        return ProbeRequest(
+            url=f"https://{self.mast_host}/api/v1/accounts/lookup?acct={safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+    def evaluate_json(self, *, username: str, status_code: int, data, profile_url: str):
+        if status_code == 404:
+            return self.not_found(reason="Mastodon API returned 404.")
+        if status_code != 200 or not isinstance(data, dict):
+            return self.unknown(
+                profile_url=profile_url, reason=f"Unexpected HTTP {status_code} response."
+            )
+        handle = str(data.get("username") or "")
+        acct = str(data.get("acct") or handle)
+        if handle.lower() == self.normalize_username(username).lower() and "." not in acct:
+            return self.found(
+                profile_url=profile_url,
+                reason="Mastodon API returned a matching account.",
+                evidence=f"username={handle}",
+            )
+        return self.unknown(
+            profile_url=profile_url, reason="Mastodon API returned a different account."
+        )
+
+
+class DetSocialProvider(_MastodonInstanceProvider):
+    mast_id = "det-social"
+    mast_name = "det.social"
+    mast_host = "det.social"
+
+
+class OsmTownProvider(_MastodonInstanceProvider):
+    mast_id = "osm-town"
+    mast_name = "OpenStreetMap Town"
+    mast_host = "en.osm.town"
+
+
+class FediscienceProvider(_MastodonInstanceProvider):
+    mast_id = "fediscience"
+    mast_name = "FediScience"
+    mast_host = "fediscience.org"
+
+
+class HachydermProvider(_MastodonInstanceProvider):
+    mast_id = "hachyderm"
+    mast_name = "Hachyderm"
+    mast_host = "hachyderm.io"
+
+
+class InfosecExchangeProvider(_MastodonInstanceProvider):
+    mast_id = "infosec-exchange"
+    mast_name = "Infosec.exchange"
+    mast_host = "infosec.exchange"
+
+
+class KolektivaSocialProvider(_MastodonInstanceProvider):
+    mast_id = "kolektiva-social"
+    mast_name = "Kolektiva.social"
+    mast_host = "kolektiva.social"
+
+
+class MastoEsProvider(_MastodonInstanceProvider):
+    mast_id = "masto-es"
+    mast_name = "masto.es"
+    mast_host = "masto.es"
+
+
+class MastodonAuProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-au"
+    mast_name = "Mastodon.au"
+    mast_host = "mastodon.au"
+
+
+class MastodonBeProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-be"
+    mast_name = "Mastodon.be"
+    mast_host = "mastodon.be"
+
+
+class MastodonClProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-cl"
+    mast_name = "Mastodon.cl"
+    mast_host = "mastodon.cl"
+
+
+class MastodonComBrProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-com-br"
+    mast_name = "Mastodon.com.br"
+    mast_host = "mastodon.com.br"
+
+
+class MastodonDeProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-de"
+    mast_name = "Mastodon.de"
+    mast_host = "mastodon.de"
+
+
+class MastodonEeProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-ee"
+    mast_name = "Mastodon.ee"
+    mast_host = "mastodon.ee"
+
+
+class GamedevMastodonProvider(_MastodonInstanceProvider):
+    mast_id = "gamedev-mastodon"
+    mast_name = "Mastodon Gamedev Place"
+    mast_host = "mastodon.gamedev.place"
+
+
+class MastodonIeProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-ie"
+    mast_name = "Mastodon.ie"
+    mast_host = "mastodon.ie"
+
+
+class MastodonNlProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-nl"
+    mast_name = "Mastodon.nl"
+    mast_host = "mastodon.nl"
+
+
+class MastodonScotProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-scot"
+    mast_name = "Mastodon.scot"
+    mast_host = "mastodon.scot"
+
+
+class MastodonSdfProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-sdf"
+    mast_name = "Mastodon SDF"
+    mast_host = "mastodon.sdf.org"
+
+
+class MastodonWorldProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-world"
+    mast_name = "Mastodon.world"
+    mast_host = "mastodon.world"
+
+
+class MastodonappUkProvider(_MastodonInstanceProvider):
+    mast_id = "mastodonapp-uk"
+    mast_name = "MastodonApp.uk"
+    mast_host = "mastodonapp.uk"
+
+
+class MstdnCaProvider(_MastodonInstanceProvider):
+    mast_id = "mstdn-ca"
+    mast_name = "mstdn.ca"
+    mast_host = "mstdn.ca"
+
+
+class MstdnJpProvider(_MastodonInstanceProvider):
+    mast_id = "mstdn-jp"
+    mast_name = "mstdn.jp"
+    mast_host = "mstdn.jp"
+
+
+class MstdnPlusProvider(_MastodonInstanceProvider):
+    mast_id = "mstdn-plus"
+    mast_name = "MSTDN+"
+    mast_host = "mstdn.plus"
+
+
+class MstdnSocialProvider(_MastodonInstanceProvider):
+    mast_id = "mstdn-social"
+    mast_name = "mstdn.social"
+    mast_host = "mstdn.social"
+
+
+class NordenSocialProvider(_MastodonInstanceProvider):
+    mast_id = "norden-social"
+    mast_name = "norden.social"
+    mast_host = "norden.social"
+
+
+class RuhrSocialProvider(_MastodonInstanceProvider):
+    mast_id = "ruhr-social"
+    mast_name = "ruhr.social"
+    mast_host = "ruhr.social"
+
+
+class TchncsSocialProvider(_MastodonInstanceProvider):
+    mast_id = "tchncs-social"
+    mast_name = "social.tchncs.de"
+    mast_host = "social.tchncs.de"
+
+
+class VivaldiSocialProvider(_MastodonInstanceProvider):
+    mast_id = "vivaldi-social"
+    mast_name = "Vivaldi Social"
+    mast_host = "social.vivaldi.net"
+
+
+class TechLgbtProvider(_MastodonInstanceProvider):
+    mast_id = "tech-lgbt"
+    mast_name = "tech.lgbt"
+    mast_host = "tech.lgbt"
+
+
+class TroetCafeProvider(_MastodonInstanceProvider):
+    mast_id = "troet-cafe"
+    mast_name = "troet.cafe"
+    mast_host = "troet.cafe"
+
+
+class UniverseodonProvider(_MastodonInstanceProvider):
+    mast_id = "universeodon"
+    mast_name = "Universeodon"
+    mast_host = "universeodon.com"
+
+
+class M23IlluminatiOrgProvider(_MastodonInstanceProvider):
+    mast_id = "23-illuminati-org"
+    mast_name = "23.illuminati.org (Mastodon)"
+    mast_host = "23.illuminati.org"
+
+
+class AipiSocialProvider(_MastodonInstanceProvider):
+    mast_id = "aipi-social"
+    mast_name = "aipi.social (Mastodon)"
+    mast_host = "aipi.social"
+
+
+class AniWorkProvider(_MastodonInstanceProvider):
+    mast_id = "ani-work"
+    mast_name = "ani.work (Mastodon)"
+    mast_host = "ani.work"
+
+
+class ApobangpoSpaceProvider(_MastodonInstanceProvider):
+    mast_id = "apobangpo-space"
+    mast_name = "apobangpo.space (Mastodon)"
+    mast_host = "apobangpo.space"
+
+
+class ArchaeoSocialProvider(_MastodonInstanceProvider):
+    mast_id = "archaeo-social"
+    mast_name = "archaeo.social (Mastodon)"
+    mast_host = "archaeo.social"
+
+
+class ArvrSocialProvider(_MastodonInstanceProvider):
+    mast_id = "arvr-social"
+    mast_name = "arvr.social (Mastodon)"
+    mast_host = "arvr.social"
+
+
+class BabkaSocialProvider(_MastodonInstanceProvider):
+    mast_id = "babka-social"
+    mast_name = "babka.social (Mastodon)"
+    mast_host = "babka.social"
+
+
+class BahnSocialProvider(_MastodonInstanceProvider):
+    mast_id = "bahn-social"
+    mast_name = "bahn.social (Mastodon)"
+    mast_host = "bahn.social"
+
+
+class BarkLgbtProvider(_MastodonInstanceProvider):
+    mast_id = "bark-lgbt"
+    mast_name = "bark.lgbt (Mastodon)"
+    mast_host = "bark.lgbt"
+
+
+class BlorboSocialProvider(_MastodonInstanceProvider):
+    mast_id = "blorbo-social"
+    mast_name = "blorbo.social (Mastodon)"
+    mast_host = "blorbo.social"
+
+
+class BolognaOneProvider(_MastodonInstanceProvider):
+    mast_id = "bologna-one"
+    mast_name = "bologna.one (Mastodon)"
+    mast_host = "bologna.one"
+
+
+class BonnSocialProvider(_MastodonInstanceProvider):
+    mast_id = "bonn-social"
+    mast_name = "bonn.social (Mastodon)"
+    mast_host = "bonn.social"
+
+
+class BookstodonComProvider(_MastodonInstanceProvider):
+    mast_id = "bookstodon-com"
+    mast_name = "bookstodon.com (Mastodon)"
+    mast_host = "bookstodon.com"
+
+
+class BorikenSocialProvider(_MastodonInstanceProvider):
+    mast_id = "boriken-social"
+    mast_name = "boriken.social (Mastodon)"
+    mast_host = "boriken.social"
+
+
+class BurningboardNetProvider(_MastodonInstanceProvider):
+    mast_id = "burningboard-net"
+    mast_name = "burningboard.net (Mastodon)"
+    mast_host = "burningboard.net"
+
+
+class BurnoutCafeProvider(_MastodonInstanceProvider):
+    mast_id = "burnout-cafe"
+    mast_name = "burnout.cafe (Mastodon)"
+    mast_host = "burnout.cafe"
+
+
+class C7IoProvider(_MastodonInstanceProvider):
+    mast_id = "c7-io"
+    mast_name = "c7.io (Mastodon)"
+    mast_host = "c7.io"
+
+
+class ColoridEsProvider(_MastodonInstanceProvider):
+    mast_id = "colorid-es"
+    mast_name = "colorid.es (Mastodon)"
+    mast_host = "colorid.es"
+
+
+class ConnectopUsProvider(_MastodonInstanceProvider):
+    mast_id = "connectop-us"
+    mast_name = "connectop.us (Mastodon)"
+    mast_host = "connectop.us"
+
+
+class CulturSocialProvider(_MastodonInstanceProvider):
+    mast_id = "cultur-social"
+    mast_name = "cultur.social (Mastodon)"
+    mast_host = "cultur.social"
+
+
+class CupofteaSocialProvider(_MastodonInstanceProvider):
+    mast_id = "cupoftea-social"
+    mast_name = "cupoftea.social (Mastodon)"
+    mast_host = "cupoftea.social"
+
+
+class CvilleOnlineProvider(_MastodonInstanceProvider):
+    mast_id = "cville-online"
+    mast_name = "cville.online (Mastodon)"
+    mast_host = "cville.online"
+
+
+class CyberplaceSocialProvider(_MastodonInstanceProvider):
+    mast_id = "cyberplace-social"
+    mast_name = "cyberplace.social (Mastodon)"
+    mast_host = "cyberplace.social"
+
+
+class DarmstadtSocialProvider(_MastodonInstanceProvider):
+    mast_id = "darmstadt-social"
+    mast_name = "darmstadt.social (Mastodon)"
+    mast_host = "darmstadt.social"
+
+
+class DatasciSocialProvider(_MastodonInstanceProvider):
+    mast_id = "datasci-social"
+    mast_name = "datasci.social (Mastodon)"
+    mast_host = "datasci.social"
+
+
+class DefconSocialProvider(_MastodonInstanceProvider):
+    mast_id = "defcon-social"
+    mast_name = "defcon.social (Mastodon)"
+    mast_host = "defcon.social"
+
+
+class DevhubSocialProvider(_MastodonInstanceProvider):
+    mast_id = "devhub-social"
+    mast_name = "devhub.social (Mastodon)"
+    mast_host = "devhub.social"
+
+
+class DevianzeCityProvider(_MastodonInstanceProvider):
+    mast_id = "devianze-city"
+    mast_name = "devianze.city (Mastodon)"
+    mast_host = "devianze.city"
+
+
+class DmvCommunityProvider(_MastodonInstanceProvider):
+    mast_id = "dmv-community"
+    mast_name = "dmv.community (Mastodon)"
+    mast_host = "dmv.community"
+
+
+class DonphanSocialProvider(_MastodonInstanceProvider):
+    mast_id = "donphan-social"
+    mast_name = "donphan.social (Mastodon)"
+    mast_host = "donphan.social"
+
+
+class DresdenNetworkProvider(_MastodonInstanceProvider):
+    mast_id = "dresden-network"
+    mast_name = "dresden.network (Mastodon)"
+    mast_host = "dresden.network"
+
+
+class DrupalCommunityProvider(_MastodonInstanceProvider):
+    mast_id = "drupal-community"
+    mast_name = "drupal.community (Mastodon)"
+    mast_host = "drupal.community"
+
+
+class EarthLawProvider(_MastodonInstanceProvider):
+    mast_id = "earth-law"
+    mast_name = "earth.law (Mastodon)"
+    mast_host = "earth.law"
+
+
+class ElekkXyzProvider(_MastodonInstanceProvider):
+    mast_id = "elekk-xyz"
+    mast_name = "elekk.xyz (Mastodon)"
+    mast_host = "elekk.xyz"
+
+
+class EpicureSocialProvider(_MastodonInstanceProvider):
+    mast_id = "epicure-social"
+    mast_name = "epicure.social (Mastodon)"
+    mast_host = "epicure.social"
+
+
+class EstSocialProvider(_MastodonInstanceProvider):
+    mast_id = "est-social"
+    mast_name = "est.social (Mastodon)"
+    mast_host = "est.social"
+
+
+class EupolicySocialProvider(_MastodonInstanceProvider):
+    mast_id = "eupolicy-social"
+    mast_name = "eupolicy.social (Mastodon)"
+    mast_host = "eupolicy.social"
+
+
+class FairmoveNetProvider(_MastodonInstanceProvider):
+    mast_id = "fairmove-net"
+    mast_name = "fairmove.net (Mastodon)"
+    mast_host = "fairmove.net"
+
+
+class FamichikiJpProvider(_MastodonInstanceProvider):
+    mast_id = "famichiki-jp"
+    mast_name = "famichiki.jp (Mastodon)"
+    mast_host = "famichiki.jp"
+
+
+class FandomGardenProvider(_MastodonInstanceProvider):
+    mast_id = "fandom-garden"
+    mast_name = "fandom.garden (Mastodon)"
+    mast_host = "fandom.garden"
+
+
+class FediAtProvider(_MastodonInstanceProvider):
+    mast_id = "fedi-at"
+    mast_name = "fedi.at (Mastodon)"
+    mast_host = "fedi.at"
+
+
+class FlipboardSocialProvider(_MastodonInstanceProvider):
+    mast_id = "flipboard-social"
+    mast_name = "flipboard.social (Mastodon)"
+    mast_host = "flipboard.social"
+
+
+class FplSocialProvider(_MastodonInstanceProvider):
+    mast_id = "fpl-social"
+    mast_name = "fpl.social (Mastodon)"
+    mast_host = "fpl.social"
+
+
+class FpvSocialProvider(_MastodonInstanceProvider):
+    mast_id = "fpv-social"
+    mast_name = "fpv.social (Mastodon)"
+    mast_host = "fpv.social"
+
+
+class FrankfurtSocialProvider(_MastodonInstanceProvider):
+    mast_id = "frankfurt-social"
+    mast_name = "frankfurt.social (Mastodon)"
+    mast_host = "frankfurt.social"
+
+
+class FreiburgSocialProvider(_MastodonInstanceProvider):
+    mast_id = "freiburg-social"
+    mast_name = "freiburg.social (Mastodon)"
+    mast_host = "freiburg.social"
+
+
+class FribygdaNoProvider(_MastodonInstanceProvider):
+    mast_id = "fribygda-no"
+    mast_name = "fribygda.no (Mastodon)"
+    mast_host = "fribygda.no"
+
+
+class FriendsofdesotoSocialProvider(_MastodonInstanceProvider):
+    mast_id = "friendsofdesoto-social"
+    mast_name = "friendsofdesoto.social (Mastodon)"
+    mast_host = "friendsofdesoto.social"
+
+
+class FrikiverseZoneProvider(_MastodonInstanceProvider):
+    mast_id = "frikiverse-zone"
+    mast_name = "frikiverse.zone (Mastodon)"
+    mast_host = "frikiverse.zone"
+
+
+class FrontrangeCoProvider(_MastodonInstanceProvider):
+    mast_id = "frontrange-co"
+    mast_name = "frontrange.co (Mastodon)"
+    mast_host = "frontrange.co"
+
+
+class FuldaSocialProvider(_MastodonInstanceProvider):
+    mast_id = "fulda-social"
+    mast_name = "fulda.social (Mastodon)"
+    mast_host = "fulda.social"
+
+
+class FurriesClubProvider(_MastodonInstanceProvider):
+    mast_id = "furries-club"
+    mast_name = "furries.club (Mastodon)"
+    mast_host = "furries.club"
+
+
+class FurryEngineerProvider(_MastodonInstanceProvider):
+    mast_id = "furry-engineer"
+    mast_name = "furry.engineer (Mastodon)"
+    mast_host = "furry.engineer"
+
+
+class GamepadClubProvider(_MastodonInstanceProvider):
+    mast_id = "gamepad-club"
+    mast_name = "gamepad.club (Mastodon)"
+    mast_host = "gamepad.club"
+
+
+class GamerstavernOnlineProvider(_MastodonInstanceProvider):
+    mast_id = "gamerstavern-online"
+    mast_name = "gamerstavern.online (Mastodon)"
+    mast_host = "gamerstavern.online"
+
+
+class GardenstateSocialProvider(_MastodonInstanceProvider):
+    mast_id = "gardenstate-social"
+    mast_name = "gardenstate.social (Mastodon)"
+    mast_host = "gardenstate.social"
+
+
+class GayfrSocialProvider(_MastodonInstanceProvider):
+    mast_id = "gayfr-social"
+    mast_name = "gayfr.social (Mastodon)"
+    mast_host = "gayfr.social"
+
+
+class GaygeekSocialProvider(_MastodonInstanceProvider):
+    mast_id = "gaygeek-social"
+    mast_name = "gaygeek.social (Mastodon)"
+    mast_host = "gaygeek.social"
+
+
+class GlasgowSocialProvider(_MastodonInstanceProvider):
+    mast_id = "glasgow-social"
+    mast_name = "glasgow.social (Mastodon)"
+    mast_host = "glasgow.social"
+
+
+class GraphicsSocialProvider(_MastodonInstanceProvider):
+    mast_id = "graphics-social"
+    mast_name = "graphics.social (Mastodon)"
+    mast_host = "graphics.social"
+
+
+class GrazSocialProvider(_MastodonInstanceProvider):
+    mast_id = "graz-social"
+    mast_name = "graz.social (Mastodon)"
+    mast_host = "graz.social"
+
+
+class HNetSocialProvider(_MastodonInstanceProvider):
+    mast_id = "h-net-social"
+    mast_name = "h-net.social (Mastodon)"
+    mast_host = "h-net.social"
+
+
+class H4IoProvider(_MastodonInstanceProvider):
+    mast_id = "h4-io"
+    mast_name = "h4.io (Mastodon)"
+    mast_host = "h4.io"
+
+
+class HearMeSocialProvider(_MastodonInstanceProvider):
+    mast_id = "hear-me-social"
+    mast_name = "hear-me.social (Mastodon)"
+    mast_host = "hear-me.social"
+
+
+class HessenSocialProvider(_MastodonInstanceProvider):
+    mast_id = "hessen-social"
+    mast_name = "hessen.social (Mastodon)"
+    mast_host = "hessen.social"
+
+
+class HometechSocialProvider(_MastodonInstanceProvider):
+    mast_id = "hometech-social"
+    mast_name = "hometech.social (Mastodon)"
+    mast_host = "hometech.social"
+
+
+class HoosierSocialProvider(_MastodonInstanceProvider):
+    mast_id = "hoosier-social"
+    mast_name = "hoosier.social (Mastodon)"
+    mast_host = "hoosier.social"
+
+
+class IejiDeProvider(_MastodonInstanceProvider):
+    mast_id = "ieji-de"
+    mast_name = "ieji.de (Mastodon)"
+    mast_host = "ieji.de"
+
+
+class IndieauthorsSocialProvider(_MastodonInstanceProvider):
+    mast_id = "indieauthors-social"
+    mast_name = "indieauthors.social (Mastodon)"
+    mast_host = "indieauthors.social"
+
+
+class IndiewebSocialProvider(_MastodonInstanceProvider):
+    mast_id = "indieweb-social"
+    mast_name = "indieweb.social (Mastodon)"
+    mast_host = "indieweb.social"
+
+
+class JazztodonComProvider(_MastodonInstanceProvider):
+    mast_id = "jazztodon-com"
+    mast_name = "jazztodon.com (Mastodon)"
+    mast_host = "jazztodon.com"
+
+
+class KanoaDeProvider(_MastodonInstanceProvider):
+    mast_id = "kanoa-de"
+    mast_name = "kanoa.de (Mastodon)"
+    mast_host = "kanoa.de"
+
+
+class KarlsruheSocialDeProvider(_MastodonInstanceProvider):
+    mast_id = "karlsruhe-social-de"
+    mast_name = "karlsruhe-social.de (Mastodon)"
+    mast_host = "karlsruhe-social.de"
+
+
+class KatholischSocialProvider(_MastodonInstanceProvider):
+    mast_id = "katholisch-social"
+    mast_name = "katholisch.social (Mastodon)"
+    mast_host = "katholisch.social"
+
+
+class KcmoSocialProvider(_MastodonInstanceProvider):
+    mast_id = "kcmo-social"
+    mast_name = "kcmo.social (Mastodon)"
+    mast_host = "kcmo.social"
+
+
+class FalkCafeProvider(_MastodonInstanceProvider):
+    mast_id = "falk-cafe"
+    mast_name = "falk.cafe (Mastodon)"
+    mast_host = "falk.cafe"
+
+
+class KurrySocialProvider(_MastodonInstanceProvider):
+    mast_id = "kurry-social"
+    mast_name = "kurry.social (Mastodon)"
+    mast_host = "kurry.social"
+
+
+class KzooToProvider(_MastodonInstanceProvider):
+    mast_id = "kzoo-to"
+    mast_name = "kzoo.to (Mastodon)"
+    mast_host = "kzoo.to"
+
+
+class LearningdisabilitySocialProvider(_MastodonInstanceProvider):
+    mast_id = "learningdisability-social"
+    mast_name = "learningdisability.social (Mastodon)"
+    mast_host = "learningdisability.social"
+
+
+class LeipzigTownProvider(_MastodonInstanceProvider):
+    mast_id = "leipzig-town"
+    mast_name = "leipzig.town (Mastodon)"
+    mast_host = "leipzig.town"
+
+
+class LewackiSpaceProvider(_MastodonInstanceProvider):
+    mast_id = "lewacki-space"
+    mast_name = "lewacki.space (Mastodon)"
+    mast_host = "lewacki.space"
+
+
+class LibraryLoveProvider(_MastodonInstanceProvider):
+    mast_id = "library-love"
+    mast_name = "library.love (Mastodon)"
+    mast_host = "library.love"
+
+
+class LoungeTownProvider(_MastodonInstanceProvider):
+    mast_id = "lounge-town"
+    mast_name = "lounge.town (Mastodon)"
+    mast_host = "lounge.town"
+
+
+class LsbtMeProvider(_MastodonInstanceProvider):
+    mast_id = "lsbt-me"
+    mast_name = "lsbt.me (Mastodon)"
+    mast_host = "lsbt.me"
+
+
+class LudosphereFrProvider(_MastodonInstanceProvider):
+    mast_id = "ludosphere-fr"
+    mast_name = "ludosphere.fr (Mastodon)"
+    mast_host = "ludosphere.fr"
+
+
+class MachteburchSocialProvider(_MastodonInstanceProvider):
+    mast_id = "machteburch-social"
+    mast_name = "machteburch.social (Mastodon)"
+    mast_host = "machteburch.social"
+
+
+class MapstodonSpaceProvider(_MastodonInstanceProvider):
+    mast_id = "mapstodon-space"
+    mast_name = "mapstodon.space (Mastodon)"
+    mast_host = "mapstodon.space"
+
+
+class MastDragonFlyClubProvider(_MastodonInstanceProvider):
+    mast_id = "mast-dragon-fly-club"
+    mast_name = "mast.dragon-fly.club (Mastodon)"
+    mast_host = "mast.dragon-fly.club"
+
+
+class MastHpcSocialProvider(_MastodonInstanceProvider):
+    mast_id = "mast-hpc-social"
+    mast_name = "mast.hpc.social (Mastodon)"
+    mast_host = "mast.hpc.social"
+
+
+class MastLatProvider(_MastodonInstanceProvider):
+    mast_id = "mast-lat"
+    mast_name = "mast.lat (Mastodon)"
+    mast_host = "mast.lat"
+
+
+class MastoNuProvider(_MastodonInstanceProvider):
+    mast_id = "masto-nu"
+    mast_name = "masto.nu (Mastodon)"
+    mast_host = "masto.nu"
+
+
+class MastoNycProvider(_MastodonInstanceProvider):
+    mast_id = "masto-nyc"
+    mast_name = "masto.nyc (Mastodon)"
+    mast_host = "masto.nyc"
+
+
+class MastoPtProvider(_MastodonInstanceProvider):
+    mast_id = "masto-pt"
+    mast_name = "masto.pt (Mastodon)"
+    mast_host = "masto.pt"
+
+
+class MastoYttrxComProvider(_MastodonInstanceProvider):
+    mast_id = "masto-yttrx-com"
+    mast_name = "masto.yttrx.com (Mastodon)"
+    mast_host = "masto.yttrx.com"
+
+
+class MastodonBelgiumBeProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-belgium-be"
+    mast_name = "mastodon-belgium.be (Mastodon)"
+    mast_host = "mastodon-belgium.be"
+
+
+class MastodonSwissOrgProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-swiss-org"
+    mast_name = "mastodon-swiss.org (Mastodon)"
+    mast_host = "mastodon-swiss.org"
+
+
+class MastodonAfricaProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-africa"
+    mast_name = "mastodon.africa (Mastodon)"
+    mast_host = "mastodon.africa"
+
+
+class MastodonBidaImProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-bida-im"
+    mast_name = "mastodon.bida.im (Mastodon)"
+    mast_host = "mastodon.bida.im"
+
+
+class MastodonComPlProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-com-pl"
+    mast_name = "mastodon.com.pl (Mastodon)"
+    mast_host = "mastodon.com.pl"
+
+
+class MastodonCrProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-cr"
+    mast_name = "mastodon.cr (Mastodon)"
+    mast_host = "mastodon.cr"
+
+
+class MastodonEnergyProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-energy"
+    mast_name = "mastodon.energy (Mastodon)"
+    mast_host = "mastodon.energy"
+
+
+class MastodonEusProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-eus"
+    mast_name = "mastodon.eus (Mastodon)"
+    mast_host = "mastodon.eus"
+
+
+class MastodonGalProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-gal"
+    mast_name = "mastodon.gal (Mastodon)"
+    mast_host = "mastodon.gal"
+
+
+class MastodonHosnetFrProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-hosnet-fr"
+    mast_name = "mastodon.hosnet.fr (Mastodon)"
+    mast_host = "mastodon.hosnet.fr"
+
+
+class MastodonIowSocialProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-iow-social"
+    mast_name = "mastodon.iow.social (Mastodon)"
+    mast_host = "mastodon.iow.social"
+
+
+class MastodonLaProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-la"
+    mast_name = "mastodon.la (Mastodon)"
+    mast_host = "mastodon.la"
+
+
+class MastodonMeUkProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-me-uk"
+    mast_name = "mastodon.me.uk (Mastodon)"
+    mast_host = "mastodon.me.uk"
+
+
+class MastodonMesnumeriquesFrProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-mesnumeriques-fr"
+    mast_name = "mastodon.mesnumeriques.fr (Mastodon)"
+    mast_host = "mastodon.mesnumeriques.fr"
+
+
+class MastodonMlProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-ml"
+    mast_name = "mastodon.ml (Mastodon)"
+    mast_host = "mastodon.ml"
+
+
+class MastodonNuProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-nu"
+    mast_name = "mastodon.nu (Mastodon)"
+    mast_host = "mastodon.nu"
+
+
+class MastodonSgProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-sg"
+    mast_name = "mastodon.sg (Mastodon)"
+    mast_host = "mastodon.sg"
+
+
+class MastodonTnProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-tn"
+    mast_name = "mastodon.tn (Mastodon)"
+    mast_host = "mastodon.tn"
+
+
+class MastodonUnoProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-uno"
+    mast_name = "mastodon.uno (Mastodon)"
+    mast_host = "mastodon.uno"
+
+
+class MastodonVlaanderenProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-vlaanderen"
+    mast_name = "mastodon.vlaanderen (Mastodon)"
+    mast_host = "mastodon.vlaanderen"
+
+
+class MastodonWienProvider(_MastodonInstanceProvider):
+    mast_id = "mastodon-wien"
+    mast_name = "mastodon.wien (Mastodon)"
+    mast_host = "mastodon.wien"
+
+
+class MastodontechDeProvider(_MastodonInstanceProvider):
+    mast_id = "mastodontech-de"
+    mast_name = "mastodontech.de (Mastodon)"
+    mast_host = "mastodontech.de"
+
+
+class MastodonttiFiProvider(_MastodonInstanceProvider):
+    mast_id = "mastodontti-fi"
+    mast_name = "mastodontti.fi (Mastodon)"
+    mast_host = "mastodontti.fi"
+
+
+class MathstodonXyzProvider(_MastodonInstanceProvider):
+    mast_id = "mathstodon-xyz"
+    mast_name = "mathstodon.xyz (Mastodon)"
+    mast_host = "mathstodon.xyz"
+
+
+class MementomoriSocialProvider(_MastodonInstanceProvider):
+    mast_id = "mementomori-social"
+    mast_name = "mementomori.social (Mastodon)"
+    mast_host = "mementomori.social"
+
+
+class MetalheadClubProvider(_MastodonInstanceProvider):
+    mast_id = "metalhead-club"
+    mast_name = "metalhead.club (Mastodon)"
+    mast_host = "metalhead.club"
+
+
+class MindlySocialProvider(_MastodonInstanceProvider):
+    mast_id = "mindly-social"
+    mast_name = "mindly.social (Mastodon)"
+    mast_host = "mindly.social"
+
+
+class MographSocialProvider(_MastodonInstanceProvider):
+    mast_id = "mograph-social"
+    mast_name = "mograph.social (Mastodon)"
+    mast_host = "mograph.social"
+
+
+class MomouSocialProvider(_MastodonInstanceProvider):
+    mast_id = "momou-social"
+    mast_name = "momou.social (Mastodon)"
+    mast_host = "momou.social"
+
+
+class MountainsSocialProvider(_MastodonInstanceProvider):
+    mast_id = "mountains-social"
+    mast_name = "mountains.social (Mastodon)"
+    mast_host = "mountains.social"
+
+
+class MsMaritimeSocialProvider(_MastodonInstanceProvider):
+    mast_id = "ms-maritime-social"
+    mast_name = "ms.maritime.social (Mastodon)"
+    mast_host = "ms.maritime.social"
+
+
+class MstdnAnimexxDeProvider(_MastodonInstanceProvider):
+    mast_id = "mstdn-animexx-de"
+    mast_name = "mstdn.animexx.de (Mastodon)"
+    mast_host = "mstdn.animexx.de"
+
+
+class MstdnBusinessProvider(_MastodonInstanceProvider):
+    mast_id = "mstdn-business"
+    mast_name = "mstdn.business (Mastodon)"
+    mast_host = "mstdn.business"
+
+
+class MstdnDkProvider(_MastodonInstanceProvider):
+    mast_id = "mstdn-dk"
+    mast_name = "mstdn.dk (Mastodon)"
+    mast_host = "mstdn.dk"
+
+
+class MuenchenSocialProvider(_MastodonInstanceProvider):
+    mast_id = "muenchen-social"
+    mast_name = "muenchen.social (Mastodon)"
+    mast_host = "muenchen.social"
+
+
+class MuriNetworkProvider(_MastodonInstanceProvider):
+    mast_id = "muri-network"
+    mast_name = "muri.network (Mastodon)"
+    mast_host = "muri.network"
+
+
+class MusicianSocialProvider(_MastodonInstanceProvider):
+    mast_id = "musician-social"
+    mast_name = "musician.social (Mastodon)"
+    mast_host = "musician.social"
+
+
+class MusicworldSocialProvider(_MastodonInstanceProvider):
+    mast_id = "musicworld-social"
+    mast_name = "musicworld.social (Mastodon)"
+    mast_host = "musicworld.social"
+
+
+class MustardBlogProvider(_MastodonInstanceProvider):
+    mast_id = "mustard-blog"
+    mast_name = "mustard.blog (Mastodon)"
+    mast_host = "mustard.blog"
+
+
+class NerdcultureDeProvider(_MastodonInstanceProvider):
+    mast_id = "nerdculture-de"
+    mast_name = "nerdculture.de (Mastodon)"
+    mast_host = "nerdculture.de"
+
+
+class NewforestSocialProvider(_MastodonInstanceProvider):
+    mast_id = "newforest-social"
+    mast_name = "newforest.social (Mastodon)"
+    mast_host = "newforest.social"
+
+
+class NfldMeProvider(_MastodonInstanceProvider):
+    mast_id = "nfld-me"
+    mast_name = "nfld.me (Mastodon)"
+    mast_host = "nfld.me"
+
+
+class NocSocialProvider(_MastodonInstanceProvider):
+    mast_id = "noc-social"
+    mast_name = "noc.social (Mastodon)"
+    mast_host = "noc.social"
+
+
+class NrwSocialProvider(_MastodonInstanceProvider):
+    mast_id = "nrw-social"
+    mast_name = "nrw.social (Mastodon)"
+    mast_host = "nrw.social"
+
+
+class NwbSocialProvider(_MastodonInstanceProvider):
+    mast_id = "nwb-social"
+    mast_name = "nwb.social (Mastodon)"
+    mast_host = "nwb.social"
+
+
+class O3oCaProvider(_MastodonInstanceProvider):
+    mast_id = "o3o-ca"
+    mast_name = "o3o.ca (Mastodon)"
+    mast_host = "o3o.ca"
+
+
+class OhaiSocialProvider(_MastodonInstanceProvider):
+    mast_id = "ohai-social"
+    mast_name = "ohai.social (Mastodon)"
+    mast_host = "ohai.social"
+
+
+class OldenburgSocialProvider(_MastodonInstanceProvider):
+    mast_id = "oldenburg-social"
+    mast_name = "oldenburg.social (Mastodon)"
+    mast_host = "oldenburg.social"
+
+
+class OpencoasterNetProvider(_MastodonInstanceProvider):
+    mast_id = "opencoaster-net"
+    mast_name = "opencoaster.net (Mastodon)"
+    mast_host = "opencoaster.net"
+
+
+class OrganicaSocialProvider(_MastodonInstanceProvider):
+    mast_id = "organica-social"
+    mast_name = "organica.social (Mastodon)"
+    mast_host = "organica.social"
+
+
+class OsloTownProvider(_MastodonInstanceProvider):
+    mast_id = "oslo-town"
+    mast_name = "oslo.town (Mastodon)"
+    mast_host = "oslo.town"
+
+
+class PaktodonAsiaProvider(_MastodonInstanceProvider):
+    mast_id = "paktodon-asia"
+    mast_name = "paktodon.asia (Mastodon)"
+    mast_host = "paktodon.asia"
+
+
+class PawbFunProvider(_MastodonInstanceProvider):
+    mast_id = "pawb-fun"
+    mast_name = "pawb.fun (Mastodon)"
+    mast_host = "pawb.fun"
+
+
+class PeoplemakingGamesProvider(_MastodonInstanceProvider):
+    mast_id = "peoplemaking-games"
+    mast_name = "peoplemaking.games (Mastodon)"
+    mast_host = "peoplemaking.games"
+
+
+class PhpcSocialProvider(_MastodonInstanceProvider):
+    mast_id = "phpc-social"
+    mast_name = "phpc.social (Mastodon)"
+    mast_host = "phpc.social"
+
+
+class PiailleFrProvider(_MastodonInstanceProvider):
+    mast_id = "piaille-fr"
+    mast_name = "piaille.fr (Mastodon)"
+    mast_host = "piaille.fr"
+
+
+class PlanetearthSocialProvider(_MastodonInstanceProvider):
+    mast_id = "planetearth-social"
+    mast_name = "planetearth.social (Mastodon)"
+    mast_host = "planetearth.social"
+
+
+class PointlessChatProvider(_MastodonInstanceProvider):
+    mast_id = "pointless-chat"
+    mast_name = "pointless.chat (Mastodon)"
+    mast_host = "pointless.chat"
+
+
+class PoliversityItProvider(_MastodonInstanceProvider):
+    mast_id = "poliversity-it"
+    mast_name = "poliversity.it (Mastodon)"
+    mast_host = "poliversity.it"
+
+
+class PouetSpaceProvider(_MastodonInstanceProvider):
+    mast_id = "pouet-space"
+    mast_name = "pouet.space (Mastodon)"
+    mast_host = "pouet.space"
+
+
+class PrivacysafeSocialProvider(_MastodonInstanceProvider):
+    mast_id = "privacysafe-social"
+    mast_name = "privacysafe.social (Mastodon)"
+    mast_host = "privacysafe.social"
+
+
+class PsuSocialProvider(_MastodonInstanceProvider):
+    mast_id = "psu-social"
+    mast_name = "psu.social (Mastodon)"
+    mast_host = "psu.social"
+
+
+class QdonSpaceProvider(_MastodonInstanceProvider):
+    mast_id = "qdon-space"
+    mast_name = "qdon.space (Mastodon)"
+    mast_host = "qdon.space"
+
+
+class RailChatProvider(_MastodonInstanceProvider):
+    mast_id = "rail-chat"
+    mast_name = "rail.chat (Mastodon)"
+    mast_host = "rail.chat"
+
+
+class RetroGaidenComProvider(_MastodonInstanceProvider):
+    mast_id = "retro-gaiden-com"
+    mast_name = "retro-gaiden.com (Mastodon)"
+    mast_host = "retro-gaiden.com"
+
+
+class RheinneckarSocialProvider(_MastodonInstanceProvider):
+    mast_id = "rheinneckar-social"
+    mast_name = "rheinneckar.social (Mastodon)"
+    mast_host = "rheinneckar.social"
+
+
+class RivalsSpaceProvider(_MastodonInstanceProvider):
+    mast_id = "rivals-space"
+    mast_name = "rivals.space (Mastodon)"
+    mast_host = "rivals.space"
+
+
+class RollenspielSocialProvider(_MastodonInstanceProvider):
+    mast_id = "rollenspiel-social"
+    mast_name = "rollenspiel.social (Mastodon)"
+    mast_host = "rollenspiel.social"
+
+
+class RubySocialProvider(_MastodonInstanceProvider):
+    mast_id = "ruby-social"
+    mast_name = "ruby.social (Mastodon)"
+    mast_host = "ruby.social"
+
+
+class SaintPaulUsProvider(_MastodonInstanceProvider):
+    mast_id = "saint-paul-us"
+    mast_name = "saint-paul.us (Mastodon)"
+    mast_host = "saint-paul.us"
+
+
+class SakurajimaMoeProvider(_MastodonInstanceProvider):
+    mast_id = "sakurajima-moe"
+    mast_name = "sakurajima.moe (Mastodon)"
+    mast_host = "sakurajima.moe"
+
+
+class SfbaSocialProvider(_MastodonInstanceProvider):
+    mast_id = "sfba-social"
+    mast_name = "sfba.social (Mastodon)"
+    mast_host = "sfba.social"
+
+
+class ShelterMoeProvider(_MastodonInstanceProvider):
+    mast_id = "shelter-moe"
+    mast_name = "shelter.moe (Mastodon)"
+    mast_host = "shelter.moe"
+
+
+class SilverswordOnlineProvider(_MastodonInstanceProvider):
+    mast_id = "silversword-online"
+    mast_name = "silversword.online (Mastodon)"
+    mast_host = "silversword.online"
+
+
+class SkastodonComProvider(_MastodonInstanceProvider):
+    mast_id = "skastodon-com"
+    mast_name = "skastodon.com (Mastodon)"
+    mast_host = "skastodon.com"
+
+
+class SnabelenNoProvider(_MastodonInstanceProvider):
+    mast_id = "snabelen-no"
+    mast_name = "snabelen.no (Mastodon)"
+    mast_host = "snabelen.no"
+
+
+class SocelNetProvider(_MastodonInstanceProvider):
+    mast_id = "socel-net"
+    mast_name = "socel.net (Mastodon)"
+    mast_host = "socel.net"
+
+
+class SocialAnoxinonDeProvider(_MastodonInstanceProvider):
+    mast_id = "social-anoxinon-de"
+    mast_name = "social.anoxinon.de (Mastodon)"
+    mast_host = "social.anoxinon.de"
+
+
+class SocialCologneProvider(_MastodonInstanceProvider):
+    mast_id = "social-cologne"
+    mast_name = "social.cologne (Mastodon)"
+    mast_host = "social.cologne"
+
+
+class SocialFerrocarrilNetProvider(_MastodonInstanceProvider):
+    mast_id = "social-ferrocarril-net"
+    mast_name = "social.ferrocarril.net (Mastodon)"
+    mast_host = "social.ferrocarril.net"
+
+
+class SocialMainAnglerDeProvider(_MastodonInstanceProvider):
+    mast_id = "social-main-angler-de"
+    mast_name = "social.main-angler.de (Mastodon)"
+    mast_host = "social.main-angler.de"
+
+
+class SocialRoadfmFrProvider(_MastodonInstanceProvider):
+    mast_id = "social-roadfm-fr"
+    mast_name = "social.roadfm.fr (Mastodon)"
+    mast_host = "social.roadfm.fr"
+
+
+class SocialSciencesReProvider(_MastodonInstanceProvider):
+    mast_id = "social-sciences-re"
+    mast_name = "social.sciences.re (Mastodon)"
+    mast_host = "social.sciences.re"
+
+
+class SocialSiliconMoeProvider(_MastodonInstanceProvider):
+    mast_id = "social-silicon-moe"
+    mast_name = "social.silicon.moe (Mastodon)"
+    mast_host = "social.silicon.moe"
+
+
+class SocialSndevsComProvider(_MastodonInstanceProvider):
+    mast_id = "social-sndevs-com"
+    mast_name = "social.sndevs.com (Mastodon)"
+    mast_host = "social.sndevs.com"
+
+
+class SocialSpejsetOrgProvider(_MastodonInstanceProvider):
+    mast_id = "social-spejset-org"
+    mast_name = "social.spejset.org (Mastodon)"
+    mast_host = "social.spejset.org"
+
+
+class SocialbcCaProvider(_MastodonInstanceProvider):
+    mast_id = "socialbc-ca"
+    mast_name = "socialbc.ca (Mastodon)"
+    mast_host = "socialbc.ca"
+
+
+class SporeSocialProvider(_MastodonInstanceProvider):
+    mast_id = "spore-social"
+    mast_name = "spore.social (Mastodon)"
+    mast_host = "spore.social"
+
+
+class SquawkMytransponderComProvider(_MastodonInstanceProvider):
+    mast_id = "squawk-mytransponder-com"
+    mast_name = "squawk.mytransponder.com (Mastodon)"
+    mast_host = "squawk.mytransponder.com"
+
+
+class StereodonSocialProvider(_MastodonInstanceProvider):
+    mast_id = "stereodon-social"
+    mast_name = "stereodon.social (Mastodon)"
+    mast_host = "stereodon.social"
+
+
+class SuedenSocialProvider(_MastodonInstanceProvider):
+    mast_id = "sueden-social"
+    mast_name = "sueden.social (Mastodon)"
+    mast_host = "sueden.social"
+
+
+class SunnyGardenProvider(_MastodonInstanceProvider):
+    mast_id = "sunny-garden"
+    mast_name = "sunny.garden (Mastodon)"
+    mast_host = "sunny.garden"
+
+
+class SyzitoXyzProvider(_MastodonInstanceProvider):
+    mast_id = "syzito-xyz"
+    mast_name = "syzito.xyz (Mastodon)"
+    mast_host = "syzito.xyz"
+
+
+class TeaCodesProvider(_MastodonInstanceProvider):
+    mast_id = "tea-codes"
+    mast_name = "tea.codes (Mastodon)"
+    mast_host = "tea.codes"
+
+
+class TechtootsComProvider(_MastodonInstanceProvider):
+    mast_id = "techtoots-com"
+    mast_name = "techtoots.com (Mastodon)"
+    mast_host = "techtoots.com"
+
+
+class TheatlSocialProvider(_MastodonInstanceProvider):
+    mast_id = "theatl-social"
+    mast_name = "theatl.social (Mastodon)"
+    mast_host = "theatl.social"
+
+
+class TheblowerAuProvider(_MastodonInstanceProvider):
+    mast_id = "theblower-au"
+    mast_name = "theblower.au (Mastodon)"
+    mast_host = "theblower.au"
+
+
+class ThecanadianSocialProvider(_MastodonInstanceProvider):
+    mast_id = "thecanadian-social"
+    mast_name = "thecanadian.social (Mastodon)"
+    mast_host = "thecanadian.social"
+
+
+class TildeZoneProvider(_MastodonInstanceProvider):
+    mast_id = "tilde-zone"
+    mast_name = "tilde.zone (Mastodon)"
+    mast_host = "tilde.zone"
+
+
+class TkzOneProvider(_MastodonInstanceProvider):
+    mast_id = "tkz-one"
+    mast_name = "tkz.one (Mastodon)"
+    mast_host = "tkz.one"
+
+
+class ToadSocialProvider(_MastodonInstanceProvider):
+    mast_id = "toad-social"
+    mast_name = "toad.social (Mastodon)"
+    mast_host = "toad.social"
+
+
+class TokiSocialProvider(_MastodonInstanceProvider):
+    mast_id = "toki-social"
+    mast_name = "toki.social (Mastodon)"
+    mast_host = "toki.social"
+
+
+class TootFunamiTechProvider(_MastodonInstanceProvider):
+    mast_id = "toot-funami-tech"
+    mast_name = "toot.funami.tech (Mastodon)"
+    mast_host = "toot.funami.tech"
+
+
+class TootIoProvider(_MastodonInstanceProvider):
+    mast_id = "toot-io"
+    mast_name = "toot.io (Mastodon)"
+    mast_host = "toot.io"
+
+
+class TootKifRocksProvider(_MastodonInstanceProvider):
+    mast_id = "toot-kif-rocks"
+    mast_name = "toot.kif.rocks (Mastodon)"
+    mast_host = "toot.kif.rocks"
+
+
+class TootKiwiProvider(_MastodonInstanceProvider):
+    mast_id = "toot-kiwi"
+    mast_name = "toot.kiwi (Mastodon)"
+    mast_host = "toot.kiwi"
+
+
+class TootReProvider(_MastodonInstanceProvider):
+    mast_id = "toot-re"
+    mast_name = "toot.re (Mastodon)"
+    mast_host = "toot.re"
+
+
+class TootSiProvider(_MastodonInstanceProvider):
+    mast_id = "toot-si"
+    mast_name = "toot.si (Mastodon)"
+    mast_host = "toot.si"
+
+
+class TootWalesProvider(_MastodonInstanceProvider):
+    mast_id = "toot-wales"
+    mast_name = "toot.wales (Mastodon)"
+    mast_host = "toot.wales"
+
+
+class TooterSocialProvider(_MastodonInstanceProvider):
+    mast_id = "tooter-social"
+    mast_name = "tooter.social (Mastodon)"
+    mast_host = "tooter.social"
+
+
+class TootingChProvider(_MastodonInstanceProvider):
+    mast_id = "tooting-ch"
+    mast_name = "tooting.ch (Mastodon)"
+    mast_host = "tooting.ch"
+
+
+class TootsNuProvider(_MastodonInstanceProvider):
+    mast_id = "toots-nu"
+    mast_name = "toots.nu (Mastodon)"
+    mast_host = "toots.nu"
+
+
+class TownVoyagerBlueProvider(_MastodonInstanceProvider):
+    mast_id = "town-voyager-blue"
+    mast_name = "town.voyager.blue (Mastodon)"
+    mast_host = "town.voyager.blue"
+
+
+class TroetFediverseAtProvider(_MastodonInstanceProvider):
+    mast_id = "troet-fediverse-at"
+    mast_name = "troet.fediverse.at (Mastodon)"
+    mast_host = "troet.fediverse.at"
+
+
+class TuiterRocksProvider(_MastodonInstanceProvider):
+    mast_id = "tuiter-rocks"
+    mast_name = "tuiter.rocks (Mastodon)"
+    mast_host = "tuiter.rocks"
+
+
+class TyrolSocialProvider(_MastodonInstanceProvider):
+    mast_id = "tyrol-social"
+    mast_name = "tyrol.social (Mastodon)"
+    mast_host = "tyrol.social"
+
+
+class UmbracocommunitySocialProvider(_MastodonInstanceProvider):
+    mast_id = "umbracocommunity-social"
+    mast_name = "umbracocommunity.social (Mastodon)"
+    mast_host = "umbracocommunity.social"
+
+
+class UnionPlaceProvider(_MastodonInstanceProvider):
+    mast_id = "union-place"
+    mast_name = "union.place (Mastodon)"
+    mast_host = "union.place"
+
+
+class UriLifeProvider(_MastodonInstanceProvider):
+    mast_id = "uri-life"
+    mast_name = "uri.life (Mastodon)"
+    mast_host = "uri.life"
+
+
+class UrsalZoneProvider(_MastodonInstanceProvider):
+    mast_id = "ursal-zone"
+    mast_name = "ursal.zone (Mastodon)"
+    mast_host = "ursal.zone"
+
+
+class UrusaiSocialProvider(_MastodonInstanceProvider):
+    mast_id = "urusai-social"
+    mast_name = "urusai.social (Mastodon)"
+    mast_host = "urusai.social"
+
+
+class VareseSocialProvider(_MastodonInstanceProvider):
+    mast_id = "varese-social"
+    mast_name = "varese.social (Mastodon)"
+    mast_host = "varese.social"
+
+
+class VeganismSocialProvider(_MastodonInstanceProvider):
+    mast_id = "veganism-social"
+    mast_name = "veganism.social (Mastodon)"
+    mast_host = "veganism.social"
+
+
+class VklWorldProvider(_MastodonInstanceProvider):
+    mast_id = "vkl-world"
+    mast_name = "vkl.world (Mastodon)"
+    mast_host = "vkl.world"
+
+
+class W3cSocialProvider(_MastodonInstanceProvider):
+    mast_id = "w3c-social"
+    mast_name = "w3c.social (Mastodon)"
+    mast_host = "w3c.social"
+
+
+class WargamersSocialProvider(_MastodonInstanceProvider):
+    mast_id = "wargamers-social"
+    mast_name = "wargamers.social (Mastodon)"
+    mast_host = "wargamers.social"
+
+
+class WehavecookiesSocialProvider(_MastodonInstanceProvider):
+    mast_id = "wehavecookies-social"
+    mast_name = "wehavecookies.social (Mastodon)"
+    mast_host = "wehavecookies.social"
+
+
+class WienRocksProvider(_MastodonInstanceProvider):
+    mast_id = "wien-rocks"
+    mast_name = "wien.rocks (Mastodon)"
+    mast_host = "wien.rocks"
+
+
+class WitterCzProvider(_MastodonInstanceProvider):
+    mast_id = "witter-cz"
+    mast_name = "witter.cz (Mastodon)"
+    mast_host = "witter.cz"
+
+
+class WoodworkingGroupProvider(_MastodonInstanceProvider):
+    mast_id = "woodworking-group"
+    mast_name = "woodworking.group (Mastodon)"
+    mast_host = "woodworking.group"
+
+
+class WoofTechProvider(_MastodonInstanceProvider):
+    mast_id = "woof-tech"
+    mast_name = "woof.tech (Mastodon)"
+    mast_host = "woof.tech"
+
+
+class WxwMoeProvider(_MastodonInstanceProvider):
+    mast_id = "wxw-moe"
+    mast_name = "wxw.moe (Mastodon)"
+    mast_host = "wxw.moe"
+
+
 class PinterestProvider(StatusCodeProvider):
     not_found_markers = ("page not found", "we couldn't find", "user not found.")
 

@@ -153,8 +153,6 @@ venmo|Venmo|social|https://venmo.com|https://venmo.com/u/{username}|b
 cashapp|Cash App|social|https://cash.app|https://cash.app/${username}|b
 revolt|Revolt|social|https://revolt.chat|https://revolt.chat/@{username}|b
 fosstodon|Fosstodon|social|https://fosstodon.org|https://fosstodon.org/@{username}|b
-hachyderm|Hachyderm|social|https://hachyderm.io|https://hachyderm.io/@{username}|b
-infosec-exchange|Infosec.exchange|social|https://infosec.exchange|https://infosec.exchange/@{username}|b
 techhub-social|Techhub.social|social|https://techhub.social|https://techhub.social/@{username}|b
 mas-to|mas.to|social|https://mas.to|https://mas.to/@{username}|b
 mastodon-online|mastodon.online|social|https://mastodon.online|https://mastodon.online/@{username}|b
@@ -562,11 +560,7 @@ reverb|Reverb|finance|https://reverb.com|https://reverb.com/shop/{username}|b
 tripadvisor|Tripadvisor|social|https://www.tripadvisor.com|https://www.tripadvisor.com/Profile/{username}|b
 wikidata|Wikidata|knowledge|https://www.wikidata.org|https://www.wikidata.org/wiki/User:{username}|b
 wikimedia-commons|Wikimedia Commons|knowledge|https://commons.wikimedia.org|https://commons.wikimedia.org/wiki/User:{username}|b
-mastodon-world|Mastodon.world|social|https://mastodon.world|https://mastodon.world/@{username}|b
-mastodon-scot|Mastodon.scot|social|https://mastodon.scot|https://mastodon.scot/@{username}|b
-mastodon-ie|Mastodon.ie|social|https://mastodon.ie|https://mastodon.ie/@{username}|b
 aus-social|Aus.Social|social|https://aus.social|https://aus.social/@{username}|b
-mastodonapp-uk|MastodonApp.uk|social|https://mastodonapp.uk|https://mastodonapp.uk/@{username}|b
 hugo-discuss|Hugo Discourse|tech|https://discourse.gohugo.io|https://discourse.gohugo.io/u/{username}|b
 jekyll-talk|Jekyll Talk|tech|https://talk.jekyllrb.com|https://talk.jekyllrb.com/u/{username}|b
 gradle-forum|Gradle Forum|development|https://discuss.gradle.org|https://discuss.gradle.org/u/{username}|b
@@ -691,31 +685,18 @@ kinsta-community|Kinsta Community|tech|https://community.kinsta.com|https://comm
 endlessos-community|Endless OS Community|tech|https://community.endlessos.com|https://community.endlessos.com/u/{username}|b
 freecad-forum|FreeCAD Forum|creative|https://forum.freecad.org|https://forum.freecad.org/u/{username}|b
 shotcut-forum|Shotcut Forum|video|https://forum.shotcut.org|https://forum.shotcut.org/u/{username}|b
-mstdn-jp|mstdn.jp|social|https://mstdn.jp|https://mstdn.jp/@{username}|b
 pawoo|Pawoo|social|https://pawoo.net|https://pawoo.net/@{username}|b
-universeodon|Universeodon|social|https://universeodon.com|https://universeodon.com/@{username}|b
-mastodon-nl|Mastodon.nl|social|https://mastodon.nl|https://mastodon.nl/@{username}|b
-mastodon-de|Mastodon.de|social|https://mastodon.de|https://mastodon.de/@{username}|b
-tchncs-social|social.tchncs.de|social|https://social.tchncs.de|https://social.tchncs.de/@{username}|b
-troet-cafe|troet.cafe|social|https://troet.cafe|https://troet.cafe/@{username}|b
 gamedev-place|gamedev.place|social|https://gamedev.place|https://gamedev.place/@{username}|b
-fediscience|FediScience|social|https://fediscience.org|https://fediscience.org/@{username}|b
 mstdn-party|mstdn.party|social|https://mstdn.party|https://mstdn.party/@{username}|b
-mstdn-ca|mstdn.ca|social|https://mstdn.ca|https://mstdn.ca/@{username}|b
 mastodon-green|Mastodon.green|social|https://mastodon.green|https://mastodon.green/@{username}|b
 mastodon-art|Mastodon.ART|creative|https://mastodon.art|https://mastodon.art/@{username}|b
 mastodon-xyz|Mastodon.xyz|social|https://mastodon.xyz|https://mastodon.xyz/@{username}|b
-vivaldi-social|Vivaldi Social|social|https://social.vivaldi.net|https://social.vivaldi.net/@{username}|b
 floss-social|FLOSS.social|social|https://floss.social|https://floss.social/@{username}|b
-osm-town|OpenStreetMap Town|social|https://en.osm.town|https://en.osm.town/@{username}|b
 mastodon-cloud|Mastodon.cloud|social|https://mastodon.cloud|https://mastodon.cloud/@{username}|b
-mastodon-au|Mastodon.au|social|https://mastodon.au|https://mastodon.au/@{username}|b
 mastodon-nz|Mastodon.nz|social|https://mastodon.nz|https://mastodon.nz/@{username}|b
 mastodon-org-uk|Mastodon.org.uk|social|https://mastodon.org.uk|https://mastodon.org.uk/@{username}|b
 mastodon-fr|Mastodon.fr|social|https://mastodon.fr|https://mastodon.fr/@{username}|b
-mastodon-be|Mastodon.be|social|https://mastodon.be|https://mastodon.be/@{username}|b
 mastodon-com-tr|Mastodon.com.tr|social|https://mastodon.com.tr|https://mastodon.com.tr/@{username}|b
-mstdn-plus|MSTDN+|social|https://mstdn.plus|https://mstdn.plus/@{username}|b
 mstdn-games|Mastodon Games|gaming|https://mstdn.games|https://mstdn.games/@{username}|b
 mstdn-fr|mstdn.fr|social|https://mstdn.fr|https://mstdn.fr/@{username}|b
 mamot|Mamot|social|https://mamot.fr|https://mamot.fr/@{username}|b
@@ -723,9 +704,7 @@ pouet-chapril|Pouet! Chapril|social|https://pouet.chapril.org|https://pouet.chap
 framapiaf|Framapiaf|social|https://framapiaf.org|https://framapiaf.org/@{username}|b
 g3l-social|m.g3l.org|social|https://m.g3l.org|https://m.g3l.org/@{username}|b
 dragon-style|Dragon Style|social|https://dragon.style|https://dragon.style/@{username}|b
-tech-lgbt|tech.lgbt|social|https://tech.lgbt|https://tech.lgbt/@{username}|b
 scholar-social|Scholar Social|education|https://scholar.social|https://scholar.social/@{username}|b
-gamedev-mastodon|Mastodon Gamedev Place|gaming|https://mastodon.gamedev.place|https://mastodon.gamedev.place/@{username}|b
 mastodon-top|Mastodon.top|social|https://mastodon.top|https://mastodon.top/@{username}|b
 mastodon-sk|Mastodon.sk|social|https://mastodon.sk|https://mastodon.sk/@{username}|b
 peer-tube|PeerTube|video|https://peer.tube|https://peer.tube/a/{username}|b
@@ -755,24 +734,14 @@ cameo|Cameo|creative|https://www.cameo.com|https://www.cameo.com/{username}|b
 
 
 CHUNK_WAVE5 = """
-kolektiva-social|Kolektiva.social|social|https://kolektiva.social|https://kolektiva.social/@{username}|b
 social-coop|Social.coop|social|https://social.coop|https://social.coop/@{username}|b
 mstdn-science|mstdn.science|social|https://mstdn.science|https://mstdn.science/@{username}|b
 scicomm-xyz|SciComm.xyz|social|https://scicomm.xyz|https://scicomm.xyz/@{username}|b
 botsin-space|botsin.space|social|https://botsin.space|https://botsin.space/@{username}|b
-det-social|det.social|social|https://det.social|https://det.social/@{username}|b
-norden-social|norden.social|social|https://norden.social|https://norden.social/@{username}|b
-ruhr-social|ruhr.social|social|https://ruhr.social|https://ruhr.social/@{username}|b
-masto-es|masto.es|social|https://masto.es|https://masto.es/@{username}|b
 mstdn-mx|mstdn.mx|social|https://mstdn.mx|https://mstdn.mx/@{username}|b
-mastodon-cl|Mastodon.cl|social|https://mastodon.cl|https://mastodon.cl/@{username}|b
-mastodon-com-br|Mastodon.com.br|social|https://mastodon.com.br|https://mastodon.com.br/@{username}|b
-mastodon-ee|Mastodon.ee|social|https://mastodon.ee|https://mastodon.ee/@{username}|b
 mastodon-jp|Mastodon.jp|social|https://mastodon.jp|https://mastodon.jp/@{username}|b
 mastodon-pt|Mastodon.pt|social|https://mastodon.pt|https://mastodon.pt/@{username}|b
 mstdn-io|mstdn.io|social|https://mstdn.io|https://mstdn.io/@{username}|b
-mastodon-sdf|Mastodon SDF|social|https://mastodon.sdf.org|https://mastodon.sdf.org/@{username}|b
-mstdn-social|mstdn.social|social|https://mstdn.social|https://mstdn.social/@{username}|b
 snapcraft-forum|Snapcraft Forum|tech|https://forum.snapcraft.io|https://forum.snapcraft.io/u/{username}|b
 grapheneos-discuss|GrapheneOS Discussion|security|https://discuss.grapheneos.org|https://discuss.grapheneos.org/u/{username}|b
 anki-forum|Anki Forums|education|https://forums.ankiweb.net|https://forums.ankiweb.net/u/{username}|b
