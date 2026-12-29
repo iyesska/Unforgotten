@@ -3441,6 +3441,1374 @@ class BlenderPeerTubeProvider(_PeerTubeInstanceProvider):
     pt_host = "video.blender.org"
 
 
+class PeerTubeUnoProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-uno"
+    pt_name = "PeerTube.uno"
+    pt_host = "peertube.uno"
+
+
+class DiodeZoneProvider(_PeerTubeInstanceProvider):
+    pt_id = "diode-zone"
+    pt_name = "Diode Zone"
+    pt_host = "diode.zone"
+
+
+class TchncsTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "tchncs-tube"
+    pt_name = "tchncs tube"
+    pt_host = "tube.tchncs.de"
+
+
+class PeerTubePartyProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-party"
+    pt_name = "PeerTube.party"
+    pt_host = "peertube.party"
+
+
+class PeerTubeTvProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-tv"
+    pt_name = "PeerTube.tv"
+    pt_host = "peertube.tv"
+
+
+class PeerTubeCpyProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-cpy"
+    pt_name = "PeerTube.cpy.re"
+    pt_host = "peertube.cpy.re"
+
+
+class AceDeecInspeBretagneFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "ace-deec-inspe-bretagne-fr"
+    pt_name = "ace-deec.inspe-bretagne.fr (PeerTube)"
+    pt_host = "ace-deec.inspe-bretagne.fr"
+
+
+class AipiVideoProvider(_PeerTubeInstanceProvider):
+    pt_id = "aipi-video"
+    pt_name = "aipi.video (PeerTube)"
+    pt_host = "aipi.video"
+
+
+class AitvHuloSiteProvider(_PeerTubeInstanceProvider):
+    pt_id = "aitv-hulo-site"
+    pt_name = "aitv.hulo.site (PeerTube)"
+    pt_host = "aitv.hulo.site"
+
+
+class AnarchyTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "anarchy-tube"
+    pt_name = "anarchy.tube (PeerTube)"
+    pt_host = "anarchy.tube"
+
+
+class AperiTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "aperi-tube"
+    pt_name = "aperi.tube (PeerTube)"
+    pt_host = "aperi.tube"
+
+
+class AstrotubeUfeObspmFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "astrotube-ufe-obspm-fr"
+    pt_name = "astrotube-ufe.obspm.fr (PeerTube)"
+    pt_host = "astrotube-ufe.obspm.fr"
+
+
+class AstrotubeObspmFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "astrotube-obspm-fr"
+    pt_name = "astrotube.obspm.fr (PeerTube)"
+    pt_host = "astrotube.obspm.fr"
+
+
+class BlurtMediaProvider(_PeerTubeInstanceProvider):
+    pt_id = "blurt-media"
+    pt_name = "blurt.media (PeerTube)"
+    pt_host = "blurt.media"
+
+
+class CanardTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "canard-tube"
+    pt_name = "canard.tube (PeerTube)"
+    pt_host = "canard.tube"
+
+
+class CaseyandbrosWalkerIdProvider(_PeerTubeInstanceProvider):
+    pt_id = "caseyandbros-walker-id"
+    pt_name = "caseyandbros.walker.id (PeerTube)"
+    pt_host = "caseyandbros.walker.id"
+
+
+class CecPtubeMpuEduMoProvider(_PeerTubeInstanceProvider):
+    pt_id = "cec-ptube-mpu-edu-mo"
+    pt_name = "cec-ptube.mpu.edu.mo (PeerTube)"
+    pt_host = "cec-ptube.mpu.edu.mo"
+
+
+class ClasseIroUmontrealCaProvider(_PeerTubeInstanceProvider):
+    pt_id = "classe-iro-umontreal-ca"
+    pt_name = "classe.iro.umontreal.ca (PeerTube)"
+    pt_host = "classe.iro.umontreal.ca"
+
+
+class CreemoseducacioninclusivaUmaEsProvider(_PeerTubeInstanceProvider):
+    pt_id = "creemoseducacioninclusiva-uma-es"
+    pt_name = "creemoseducacioninclusiva.uma.es (PeerTube)"
+    pt_host = "creemoseducacioninclusiva.uma.es"
+
+
+class DanglyPartsProvider(_PeerTubeInstanceProvider):
+    pt_id = "dangly-parts"
+    pt_name = "dangly.parts (PeerTube)"
+    pt_host = "dangly.parts"
+
+
+class DilerTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "diler-tube"
+    pt_name = "diler.tube (PeerTube)"
+    pt_host = "diler.tube"
+
+
+class DjtvEsProvider(_PeerTubeInstanceProvider):
+    pt_id = "djtv-es"
+    pt_name = "djtv.es (PeerTube)"
+    pt_host = "djtv.es"
+
+
+class EspertuboEuProvider(_PeerTubeInstanceProvider):
+    pt_id = "espertubo-eu"
+    pt_name = "espertubo.eu (PeerTube)"
+    pt_host = "espertubo.eu"
+
+
+class FedimovieComProvider(_PeerTubeInstanceProvider):
+    pt_id = "fedimovie-com"
+    pt_name = "fedimovie.com (PeerTube)"
+    pt_host = "fedimovie.com"
+
+
+class FlipboardVideoProvider(_PeerTubeInstanceProvider):
+    pt_id = "flipboard-video"
+    pt_name = "flipboard.video (PeerTube)"
+    pt_host = "flipboard.video"
+
+
+class FrancetubeInfojournalFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "francetube-infojournal-fr"
+    pt_name = "francetube.infojournal.fr (PeerTube)"
+    pt_host = "francetube.infojournal.fr"
+
+
+class GarrTvProvider(_PeerTubeInstanceProvider):
+    pt_id = "garr-tv"
+    pt_name = "garr.tv (PeerTube)"
+    pt_host = "garr.tv"
+
+
+class GreatviewVideoProvider(_PeerTubeInstanceProvider):
+    pt_id = "greatview-video"
+    pt_name = "greatview.video (PeerTube)"
+    pt_host = "greatview.video"
+
+
+class GrypstubeUniGreifswaldDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "grypstube-uni-greifswald-de"
+    pt_name = "grypstube.uni-greifswald.de (PeerTube)"
+    pt_host = "grypstube.uni-greifswald.de"
+
+
+class HiveTubeF5HtwBerlinDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "hive-tube-f5-htw-berlin-de"
+    pt_name = "hive-tube.f5.htw-berlin.de (PeerTube)"
+    pt_host = "hive-tube.f5.htw-berlin.de"
+
+
+class HyperrealTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "hyperreal-tube"
+    pt_name = "hyperreal.tube (PeerTube)"
+    pt_host = "hyperreal.tube"
+
+
+class IbbwstreamSchuleBwDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "ibbwstream-schule-bw-de"
+    pt_name = "ibbwstream.schule-bw.de (PeerTube)"
+    pt_host = "ibbwstream.schule-bw.de"
+
+
+class IndymotionFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "indymotion-fr"
+    pt_name = "indymotion.fr (PeerTube)"
+    pt_host = "indymotion.fr"
+
+
+class ItvplusIiensNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "itvplus-iiens-net"
+    pt_name = "itvplus.iiens.net (PeerTube)"
+    pt_host = "itvplus.iiens.net"
+
+
+class KPop22x22RuProvider(_PeerTubeInstanceProvider):
+    pt_id = "k-pop-22x22-ru"
+    pt_name = "k-pop.22x22.ru (PeerTube)"
+    pt_host = "k-pop.22x22.ru"
+
+
+class KadrasLiveProvider(_PeerTubeInstanceProvider):
+    pt_id = "kadras-live"
+    pt_name = "kadras.live (PeerTube)"
+    pt_host = "kadras.live"
+
+
+class LiveZawiyaOneProvider(_PeerTubeInstanceProvider):
+    pt_id = "live-zawiya-one"
+    pt_name = "live.zawiya.one (PeerTube)"
+    pt_host = "live.zawiya.one"
+
+
+class LokalmedialDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "lokalmedial-de"
+    pt_name = "lokalmedial.de (PeerTube)"
+    pt_host = "lokalmedial.de"
+
+
+class MediaInteriorEduUyProvider(_PeerTubeInstanceProvider):
+    pt_id = "media-interior-edu-uy"
+    pt_name = "media.interior.edu.uy (PeerTube)"
+    pt_host = "media.interior.edu.uy"
+
+
+class MediaMwitAcThProvider(_PeerTubeInstanceProvider):
+    pt_id = "media-mwit-ac-th"
+    pt_name = "media.mwit.ac.th (PeerTube)"
+    pt_host = "media.mwit.ac.th"
+
+
+class MediaRepeatIsProvider(_PeerTubeInstanceProvider):
+    pt_id = "media-repeat-is"
+    pt_name = "media.repeat.is (PeerTube)"
+    pt_host = "media.repeat.is"
+
+
+class MediasDebrouillonetOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "medias-debrouillonet-org"
+    pt_name = "medias.debrouillonet.org (PeerTube)"
+    pt_host = "medias.debrouillonet.org"
+
+
+class MerciLaPoliceFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "merci-la-police-fr"
+    pt_name = "merci-la-police.fr (PeerTube)"
+    pt_host = "merci-la-police.fr"
+
+
+class MeyonComYeProvider(_PeerTubeInstanceProvider):
+    pt_id = "meyon-com-ye"
+    pt_name = "meyon.com.ye (PeerTube)"
+    pt_host = "meyon.com.ye"
+
+
+class MinecraftvideosNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "minecraftvideos-net"
+    pt_name = "minecraftvideos.net (PeerTube)"
+    pt_host = "minecraftvideos.net"
+
+
+class OpenmediaEdunovaItProvider(_PeerTubeInstanceProvider):
+    pt_id = "openmedia-edunova-it"
+    pt_name = "openmedia.edunova.it (PeerTube)"
+    pt_host = "openmedia.edunova.it"
+
+
+class OutcastAmProvider(_PeerTubeInstanceProvider):
+    pt_id = "outcast-am"
+    pt_name = "outcast.am (PeerTube)"
+    pt_host = "outcast.am"
+
+
+class PartnersEqtubeOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "partners-eqtube-org"
+    pt_name = "partners.eqtube.org (PeerTube)"
+    pt_host = "partners.eqtube.org"
+
+
+class PbvideoRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "pbvideo-ru"
+    pt_name = "pbvideo.ru (PeerTube)"
+    pt_host = "pbvideo.ru"
+
+
+class PeerAdaltaSocialProvider(_PeerTubeInstanceProvider):
+    pt_id = "peer-adalta-social"
+    pt_name = "peer.adalta.social (PeerTube)"
+    pt_host = "peer.adalta.social"
+
+
+class PeerMadiatorCloudProvider(_PeerTubeInstanceProvider):
+    pt_id = "peer-madiator-cloud"
+    pt_name = "peer.madiator.cloud (PeerTube)"
+    pt_host = "peer.madiator.cloud"
+
+
+class PeertubeCasuallyCatProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-casually-cat"
+    pt_name = "peertube.casually.cat (PeerTube)"
+    pt_host = "peertube.casually.cat"
+
+
+class PeertubeCommunecterOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-communecter-org"
+    pt_name = "peertube.communecter.org (PeerTube)"
+    pt_host = "peertube.communecter.org"
+
+
+class PeertubeDebianSocialProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-debian-social"
+    pt_name = "peertube.debian.social (PeerTube)"
+    pt_host = "peertube.debian.social"
+
+
+class PeertubeDoronichiComProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-doronichi-com"
+    pt_name = "peertube.doronichi.com (PeerTube)"
+    pt_host = "peertube.doronichi.com"
+
+
+class PeertubeEqverSeProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-eqver-se"
+    pt_name = "peertube.eqver.se (PeerTube)"
+    pt_host = "peertube.eqver.se"
+
+
+class PeertubeEthiboxFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-ethibox-fr"
+    pt_name = "peertube.ethibox.fr (PeerTube)"
+    pt_host = "peertube.ethibox.fr"
+
+
+class PeertubeEuropeanPiratesEuProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-european-pirates-eu"
+    pt_name = "peertube.european-pirates.eu (PeerTube)"
+    pt_host = "peertube.european-pirates.eu"
+
+
+class PeertubeEusProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-eus"
+    pt_name = "peertube.eus (PeerTube)"
+    pt_host = "peertube.eus"
+
+
+class PeertubeGegewebEuProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-gegeweb-eu"
+    pt_name = "peertube.gegeweb.eu (PeerTube)"
+    pt_host = "peertube.gegeweb.eu"
+
+
+class PeertubeGraafschapcollegeNlProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-graafschapcollege-nl"
+    pt_name = "peertube.graafschapcollege.nl (PeerTube)"
+    pt_host = "peertube.graafschapcollege.nl"
+
+
+class PeertubeGsugambitComProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-gsugambit-com"
+    pt_name = "peertube.gsugambit.com (PeerTube)"
+    pt_host = "peertube.gsugambit.com"
+
+
+class PeertubeGymnasiumDitzingenDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-gymnasium-ditzingen-de"
+    pt_name = "peertube.gymnasium-ditzingen.de (PeerTube)"
+    pt_host = "peertube.gymnasium-ditzingen.de"
+
+
+class PeertubeKatholischSocialProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-katholisch-social"
+    pt_name = "peertube.katholisch.social (PeerTube)"
+    pt_host = "peertube.katholisch.social"
+
+
+class PeertubeLaasFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-laas-fr"
+    pt_name = "peertube.laas.fr (PeerTube)"
+    pt_host = "peertube.laas.fr"
+
+
+class PeertubeLacambreBeProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-lacambre-be"
+    pt_name = "peertube.lacambre.be (PeerTube)"
+    pt_host = "peertube.lacambre.be"
+
+
+class PeertubeLeCemComProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-le-cem-com"
+    pt_name = "peertube.le-cem.com (PeerTube)"
+    pt_host = "peertube.le-cem.com"
+
+
+class PeertubeLibreticFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-libretic-fr"
+    pt_name = "peertube.libretic.fr (PeerTube)"
+    pt_host = "peertube.libretic.fr"
+
+
+class PeertubeLivespottingComProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-livespotting-com"
+    pt_name = "peertube.livespotting.com (PeerTube)"
+    pt_host = "peertube.livespotting.com"
+
+
+class PeertubeLuantiRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-luanti-ru"
+    pt_name = "peertube.luanti.ru (PeerTube)"
+    pt_host = "peertube.luanti.ru"
+
+
+class PeertubeLyclpgIterevaPfProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-lyclpg-itereva-pf"
+    pt_name = "peertube.lyclpg.itereva.pf (PeerTube)"
+    pt_host = "peertube.lyclpg.itereva.pf"
+
+
+class PeertubeMdgHamburgDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-mdg-hamburg-de"
+    pt_name = "peertube.mdg-hamburg.de (PeerTube)"
+    pt_host = "peertube.mdg-hamburg.de"
+
+
+class PeertubeMeditationstepsOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-meditationsteps-org"
+    pt_name = "peertube.meditationsteps.org (PeerTube)"
+    pt_host = "peertube.meditationsteps.org"
+
+
+class PeertubeMpuEduMoProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-mpu-edu-mo"
+    pt_name = "peertube.mpu.edu.mo (PeerTube)"
+    pt_host = "peertube.mpu.edu.mo"
+
+
+class PeertubeNomagicUkProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-nomagic-uk"
+    pt_name = "peertube.nomagic.uk (PeerTube)"
+    pt_host = "peertube.nomagic.uk"
+
+
+class PeertubePlataformessOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-plataformess-org"
+    pt_name = "peertube.plataformess.org (PeerTube)"
+    pt_host = "peertube.plataformess.org"
+
+
+class PeertubePnpdeSocialProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-pnpde-social"
+    pt_name = "peertube.pnpde.social (PeerTube)"
+    pt_host = "peertube.pnpde.social"
+
+
+class PeertubeR2EnstFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-r2-enst-fr"
+    pt_name = "peertube.r2.enst.fr (PeerTube)"
+    pt_host = "peertube.r2.enst.fr"
+
+
+class PeertubeResearchinstituteAtProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-researchinstitute-at"
+    pt_name = "peertube.researchinstitute.at (PeerTube)"
+    pt_host = "peertube.researchinstitute.at"
+
+
+class PeertubeRezelNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-rezel-net"
+    pt_name = "peertube.rezel.net (PeerTube)"
+    pt_host = "peertube.rezel.net"
+
+
+class PeertubeS2sVideoProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-s2s-video"
+    pt_name = "peertube.s2s.video (PeerTube)"
+    pt_host = "peertube.s2s.video"
+
+
+class PeertubeSctPfProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-sct-pf"
+    pt_name = "peertube.sct.pf (PeerTube)"
+    pt_host = "peertube.sct.pf"
+
+
+class PeertubeSlatOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-slat-org"
+    pt_name = "peertube.slat.org (PeerTube)"
+    pt_host = "peertube.slat.org"
+
+
+class PeertubeTechProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-tech"
+    pt_name = "peertube.tech (PeerTube)"
+    pt_host = "peertube.tech"
+
+
+class PeertubeTiennotNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-tiennot-net"
+    pt_name = "peertube.tiennot.net (PeerTube)"
+    pt_host = "peertube.tiennot.net"
+
+
+class PeertubeTinksicComProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-tinksic-com"
+    pt_name = "peertube.tinksic.com (PeerTube)"
+    pt_host = "peertube.tinksic.com"
+
+
+class PeertubeTnProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-tn"
+    pt_name = "peertube.tn (PeerTube)"
+    pt_host = "peertube.tn"
+
+
+class PeertubeVideoformesComProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-videoformes-com"
+    pt_name = "peertube.videoformes.com (PeerTube)"
+    pt_host = "peertube.videoformes.com"
+
+
+class PeertubeWeKeysFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-we-keys-fr"
+    pt_name = "peertube.we-keys.fr (PeerTube)"
+    pt_host = "peertube.we-keys.fr"
+
+
+class PeertubeWirenboardComProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-wirenboard-com"
+    pt_name = "peertube.wirenboard.com (PeerTube)"
+    pt_host = "peertube.wirenboard.com"
+
+
+class PeertubeWvsSchuleProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube-wvs-schule"
+    pt_name = "peertube.wvs.schule (PeerTube)"
+    pt_host = "peertube.wvs.schule"
+
+
+class Peertube2AssomptionBzhProvider(_PeerTubeInstanceProvider):
+    pt_id = "peertube2-assomption-bzh"
+    pt_name = "peertube2.assomption.bzh (PeerTube)"
+    pt_host = "peertube2.assomption.bzh"
+
+
+class PeervideoRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "peervideo-ru"
+    pt_name = "peervideo.ru (PeerTube)"
+    pt_host = "peervideo.ru"
+
+
+class PhijkchuComProvider(_PeerTubeInstanceProvider):
+    pt_id = "phijkchu-com"
+    pt_name = "phijkchu.com (PeerTube)"
+    pt_host = "phijkchu.com"
+
+
+class PhpcTvProvider(_PeerTubeInstanceProvider):
+    pt_id = "phpc-tv"
+    pt_name = "phpc.tv (PeerTube)"
+    pt_host = "phpc.tv"
+
+
+class PlayCotvOrgBrProvider(_PeerTubeInstanceProvider):
+    pt_id = "play-cotv-org-br"
+    pt_name = "play.cotv.org.br (PeerTube)"
+    pt_host = "play.cotv.org.br"
+
+
+class PlayKrytaAppProvider(_PeerTubeInstanceProvider):
+    pt_id = "play-kryta-app"
+    pt_name = "play.kryta.app (PeerTube)"
+    pt_host = "play.kryta.app"
+
+
+class PlayerOjamajoMoeProvider(_PeerTubeInstanceProvider):
+    pt_id = "player-ojamajo-moe"
+    pt_name = "player.ojamajo.moe (PeerTube)"
+    pt_host = "player.ojamajo.moe"
+
+
+class PortalDigilabNfaCzProvider(_PeerTubeInstanceProvider):
+    pt_id = "portal-digilab-nfa-cz"
+    pt_name = "portal.digilab.nfa.cz (PeerTube)"
+    pt_host = "portal.digilab.nfa.cz"
+
+
+class PrunedepruneFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "prunedeprune-fr"
+    pt_name = "prunedeprune.fr (PeerTube)"
+    pt_host = "prunedeprune.fr"
+
+
+class PtIlyamikcoderComProvider(_PeerTubeInstanceProvider):
+    pt_id = "pt-ilyamikcoder-com"
+    pt_name = "pt.ilyamikcoder.com (PeerTube)"
+    pt_host = "pt.ilyamikcoder.com"
+
+
+class Pt01LehrerfortbildungBwDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "pt01-lehrerfortbildung-bw-de"
+    pt_name = "pt01.lehrerfortbildung-bw.de (PeerTube)"
+    pt_host = "pt01.lehrerfortbildung-bw.de"
+
+
+class RitatubeRitacollegeBeProvider(_PeerTubeInstanceProvider):
+    pt_id = "ritatube-ritacollege-be"
+    pt_name = "ritatube.ritacollege.be (PeerTube)"
+    pt_host = "ritatube.ritacollege.be"
+
+
+class SekaPonaLaProvider(_PeerTubeInstanceProvider):
+    pt_id = "seka-pona-la"
+    pt_name = "seka.pona.la (PeerTube)"
+    pt_host = "seka.pona.la"
+
+
+class ShareTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "share-tube"
+    pt_name = "share.tube (PeerTube)"
+    pt_host = "share.tube"
+
+
+class SkeptikonFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "skeptikon-fr"
+    pt_name = "skeptikon.fr (PeerTube)"
+    pt_host = "skeptikon.fr"
+
+
+class SkilltechTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "skilltech-tube"
+    pt_name = "skilltech.tube (PeerTube)"
+    pt_host = "skilltech.tube"
+
+
+class SpookTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "spook-tube"
+    pt_name = "spook.tube (PeerTube)"
+    pt_host = "spook.tube"
+
+
+class StreamIndieagoraComProvider(_PeerTubeInstanceProvider):
+    pt_id = "stream-indieagora-com"
+    pt_name = "stream.indieagora.com (PeerTube)"
+    pt_host = "stream.indieagora.com"
+
+
+class StreamLiteraToolsProvider(_PeerTubeInstanceProvider):
+    pt_id = "stream-litera-tools"
+    pt_name = "stream.litera.tools (PeerTube)"
+    pt_host = "stream.litera.tools"
+
+
+class StreamUdkBerlinDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "stream-udk-berlin-de"
+    pt_name = "stream.udk-berlin.de (PeerTube)"
+    pt_host = "stream.udk-berlin.de"
+
+
+class ToobnixOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "toobnix-org"
+    pt_name = "toobnix.org (PeerTube)"
+    pt_host = "toobnix.org"
+
+
+class TrailersDdigestComProvider(_PeerTubeInstanceProvider):
+    pt_id = "trailers-ddigest-com"
+    pt_name = "trailers.ddigest.com (PeerTube)"
+    pt_host = "trailers.ddigest.com"
+
+
+class TubeActionEducativeAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-action-educative-apps-education-fr"
+    pt_name = "tube-action-educative.apps.education.fr (PeerTube)"
+    pt_host = "tube-action-educative.apps.education.fr"
+
+
+class TubeArtsLettresSciencesHumainesAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-arts-lettres-sciences-humaines-apps-education-fr"
+    pt_name = "tube-arts-lettres-sciences-humaines.apps.education.fr (PeerTube)"
+    pt_host = "tube-arts-lettres-sciences-humaines.apps.education.fr"
+
+
+class TubeCycle2AppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-cycle-2-apps-education-fr"
+    pt_name = "tube-cycle-2.apps.education.fr (PeerTube)"
+    pt_host = "tube-cycle-2.apps.education.fr"
+
+
+class TubeCycle3AppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-cycle-3-apps-education-fr"
+    pt_name = "tube-cycle-3.apps.education.fr (PeerTube)"
+    pt_host = "tube-cycle-3.apps.education.fr"
+
+
+class TubeEducationPhysiqueEtSportiveAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-education-physique-et-sportive-apps-education-fr"
+    pt_name = "tube-education-physique-et-sportive.apps.education.fr (PeerTube)"
+    pt_host = "tube-education-physique-et-sportive.apps.education.fr"
+
+
+class TubeEnseignementProfessionnelAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-enseignement-professionnel-apps-education-fr"
+    pt_name = "tube-enseignement-professionnel.apps.education.fr (PeerTube)"
+    pt_host = "tube-enseignement-professionnel.apps.education.fr"
+
+
+class TubeInstitutionnelAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-institutionnel-apps-education-fr"
+    pt_name = "tube-institutionnel.apps.education.fr (PeerTube)"
+    pt_host = "tube-institutionnel.apps.education.fr"
+
+
+class TubeLanguesVivantesAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-langues-vivantes-apps-education-fr"
+    pt_name = "tube-langues-vivantes.apps.education.fr (PeerTube)"
+    pt_host = "tube-langues-vivantes.apps.education.fr"
+
+
+class TubeMaternelleAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-maternelle-apps-education-fr"
+    pt_name = "tube-maternelle.apps.education.fr (PeerTube)"
+    pt_host = "tube-maternelle.apps.education.fr"
+
+
+class TubeNumeriqueEducatifAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-numerique-educatif-apps-education-fr"
+    pt_name = "tube-numerique-educatif.apps.education.fr (PeerTube)"
+    pt_host = "tube-numerique-educatif.apps.education.fr"
+
+
+class TubeSciencesTechnologiesAppsEducationFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-sciences-technologies-apps-education-fr"
+    pt_name = "tube-sciences-technologies.apps.education.fr (PeerTube)"
+    pt_host = "tube-sciences-technologies.apps.education.fr"
+
+
+class TubeAsmuRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-asmu-ru"
+    pt_name = "tube.asmu.ru (PeerTube)"
+    pt_host = "tube.asmu.ru"
+
+
+class TubeAzbykaRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-azbyka-ru"
+    pt_name = "tube.azbyka.ru (PeerTube)"
+    pt_host = "tube.azbyka.ru"
+
+
+class TubeBluebenNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-blueben-net"
+    pt_name = "tube.blueben.net (PeerTube)"
+    pt_host = "tube.blueben.net"
+
+
+class TubeCalculateSocialProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-calculate-social"
+    pt_name = "tube.calculate.social (PeerTube)"
+    pt_host = "tube.calculate.social"
+
+
+class TubeCchgeuRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-cchgeu-ru"
+    pt_name = "tube.cchgeu.ru (PeerTube)"
+    pt_host = "tube.cchgeu.ru"
+
+
+class TubeContactsplusLiveProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-contactsplus-live"
+    pt_name = "tube.contactsplus.live (PeerTube)"
+    pt_host = "tube.contactsplus.live"
+
+
+class TubeDistrilabFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-distrilab-fr"
+    pt_name = "tube.distrilab.fr (PeerTube)"
+    pt_host = "tube.distrilab.fr"
+
+
+class TubeExtinctionrebellionFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-extinctionrebellion-fr"
+    pt_name = "tube.extinctionrebellion.fr (PeerTube)"
+    pt_host = "tube.extinctionrebellion.fr"
+
+
+class TubeFoiHrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-foi-hr"
+    pt_name = "tube.foi.hr (PeerTube)"
+    pt_host = "tube.foi.hr"
+
+
+class TubeFutureticFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-futuretic-fr"
+    pt_name = "tube.futuretic.fr (PeerTube)"
+    pt_host = "tube.futuretic.fr"
+
+
+class TubeGrinHuProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-grin-hu"
+    pt_name = "tube.grin.hu (PeerTube)"
+    pt_host = "tube.grin.hu"
+
+
+class TubeInteriorEduUyProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-interior-edu-uy"
+    pt_name = "tube.interior.edu.uy (PeerTube)"
+    pt_host = "tube.interior.edu.uy"
+
+
+class TubeKhBerlinDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-kh-berlin-de"
+    pt_name = "tube.kh-berlin.de (PeerTube)"
+    pt_host = "tube.kh-berlin.de"
+
+
+class TubeKherNlProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-kher-nl"
+    pt_name = "tube.kher.nl (PeerTube)"
+    pt_host = "tube.kher.nl"
+
+
+class TubeMgppuRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-mgppu-ru"
+    pt_name = "tube.mgppu.ru (PeerTube)"
+    pt_host = "tube.mgppu.ru"
+
+
+class TubeMoncollegeValdoiseFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-moncollege-valdoise-fr"
+    pt_name = "tube.moncollege-valdoise.fr (PeerTube)"
+    pt_host = "tube.moncollege-valdoise.fr"
+
+
+class TubeNumeriqueGouvFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-numerique-gouv-fr"
+    pt_name = "tube.numerique.gouv.fr (PeerTube)"
+    pt_host = "tube.numerique.gouv.fr"
+
+
+class TubePicasoftNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-picasoft-net"
+    pt_name = "tube.picasoft.net (PeerTube)"
+    pt_host = "tube.picasoft.net"
+
+
+class TubePustuleOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-pustule-org"
+    pt_name = "tube.pustule.org (PeerTube)"
+    pt_host = "tube.pustule.org"
+
+
+class TubeRebellionGlobalProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-rebellion-global"
+    pt_name = "tube.rebellion.global (PeerTube)"
+    pt_host = "tube.rebellion.global"
+
+
+class TubeReseauCanopeFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-reseau-canope-fr"
+    pt_name = "tube.reseau-canope.fr (PeerTube)"
+    pt_host = "tube.reseau-canope.fr"
+
+
+class TubeRhythmsOfResistanceOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-rhythms-of-resistance-org"
+    pt_name = "tube.rhythms-of-resistance.org (PeerTube)"
+    pt_host = "tube.rhythms-of-resistance.org"
+
+
+class TubeRsiCnrItProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-rsi-cnr-it"
+    pt_name = "tube.rsi.cnr.it (PeerTube)"
+    pt_host = "tube.rsi.cnr.it"
+
+
+class TubeSafegrowEuProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-safegrow-eu"
+    pt_name = "tube.safegrow.eu (PeerTube)"
+    pt_host = "tube.safegrow.eu"
+
+
+class TubeSysterserverNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-systerserver-net"
+    pt_name = "tube.systerserver.net (PeerTube)"
+    pt_host = "tube.systerserver.net"
+
+
+class TubeVirtuellePhAtProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-virtuelle-ph-at"
+    pt_name = "tube.virtuelle-ph.at (PeerTube)"
+    pt_host = "tube.virtuelle-ph.at"
+
+
+class TubeWebcontactDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "tube-webcontact-de"
+    pt_name = "tube.webcontact.de (PeerTube)"
+    pt_host = "tube.webcontact.de"
+
+
+class TubeduOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "tubedu-org"
+    pt_name = "tubedu.org (PeerTube)"
+    pt_host = "tubedu.org"
+
+
+class TubocatodicoBidaImProvider(_PeerTubeInstanceProvider):
+    pt_id = "tubocatodico-bida-im"
+    pt_name = "tubocatodico.bida.im (PeerTube)"
+    pt_host = "tubocatodico.bida.im"
+
+
+class TubulusOpenlatinOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "tubulus-openlatin-org"
+    pt_name = "tubulus.openlatin.org (PeerTube)"
+    pt_host = "tubulus.openlatin.org"
+
+
+class TutosVideoAtd16FrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tutos-video-atd16-fr"
+    pt_name = "tutos-video.atd16.fr (PeerTube)"
+    pt_host = "tutos-video.atd16.fr"
+
+
+class TvLumbungSpaceProvider(_PeerTubeInstanceProvider):
+    pt_id = "tv-lumbung-space"
+    pt_name = "tv.lumbung.space (PeerTube)"
+    pt_host = "tv.lumbung.space"
+
+
+class TvNizikaTvProvider(_PeerTubeInstanceProvider):
+    pt_id = "tv-nizika-tv"
+    pt_name = "tv.nizika.tv (PeerTube)"
+    pt_host = "tv.nizika.tv"
+
+
+class TvPiratiCzProvider(_PeerTubeInstanceProvider):
+    pt_id = "tv-pirati-cz"
+    pt_name = "tv.pirati.cz (PeerTube)"
+    pt_host = "tv.pirati.cz"
+
+
+class TvTerrapretaOrgBrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tv-terrapreta-org-br"
+    pt_name = "tv.terrapreta.org.br (PeerTube)"
+    pt_host = "tv.terrapreta.org.br"
+
+
+class TvUnderscoReProvider(_PeerTubeInstanceProvider):
+    pt_id = "tv-undersco-re"
+    pt_name = "tv.undersco.re (PeerTube)"
+    pt_host = "tv.undersco.re"
+
+
+class TvUrsalNlProvider(_PeerTubeInstanceProvider):
+    pt_id = "tv-ursal-nl"
+    pt_name = "tv.ursal.nl (PeerTube)"
+    pt_host = "tv.ursal.nl"
+
+
+class TvculturavivaOrgBrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tvculturaviva-org-br"
+    pt_name = "tvculturaviva.org.br (PeerTube)"
+    pt_host = "tvculturaviva.org.br"
+
+
+class Tvn7flixFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "tvn7flix-fr"
+    pt_name = "tvn7flix.fr (PeerTube)"
+    pt_host = "tvn7flix.fr"
+
+
+class U2beOvhProvider(_PeerTubeInstanceProvider):
+    pt_id = "u2be-ovh"
+    pt_name = "u2be.ovh (PeerTube)"
+    pt_host = "u2be.ovh"
+
+
+class UfasofilmebiNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "ufasofilmebi-net"
+    pt_name = "ufasofilmebi.net (PeerTube)"
+    pt_host = "ufasofilmebi.net"
+
+
+class UrbanistsVideoProvider(_PeerTubeInstanceProvider):
+    pt_id = "urbanists-video"
+    pt_name = "urbanists.video (PeerTube)"
+    pt_host = "urbanists.video"
+
+
+class VarisTvProvider(_PeerTubeInstanceProvider):
+    pt_id = "varis-tv"
+    pt_name = "varis.tv (PeerTube)"
+    pt_host = "varis.tv"
+
+
+class Video383SuProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-383-su"
+    pt_name = "video.383.su (PeerTube)"
+    pt_host = "video.383.su"
+
+
+class VideoAltertekOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-altertek-org"
+    pt_name = "video.altertek.org (PeerTube)"
+    pt_host = "video.altertek.org"
+
+
+class VideoAntopieOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-antopie-org"
+    pt_name = "video.antopie.org (PeerTube)"
+    pt_host = "video.antopie.org"
+
+
+class VideoAudiovisuelParticipatifOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-audiovisuel-participatif-org"
+    pt_name = "video.audiovisuel-participatif.org (PeerTube)"
+    pt_host = "video.audiovisuel-participatif.org"
+
+
+class VideoBilecikEduTrProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-bilecik-edu-tr"
+    pt_name = "video.bilecik.edu.tr (PeerTube)"
+    pt_host = "video.bilecik.edu.tr"
+
+
+class VideoComuneTrentoItProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-comune-trento-it"
+    pt_name = "video.comune.trento.it (PeerTube)"
+    pt_host = "video.comune.trento.it"
+
+
+class VideoCoopProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-coop"
+    pt_name = "video.coop (PeerTube)"
+    pt_host = "video.coop"
+
+
+class VideoDavdufNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-davduf-net"
+    pt_name = "video.davduf.net (PeerTube)"
+    pt_host = "video.davduf.net"
+
+
+class VideoDigisprongBeProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-digisprong-be"
+    pt_name = "video.digisprong.be (PeerTube)"
+    pt_host = "video.digisprong.be"
+
+
+class VideoDresdenNetworkProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-dresden-network"
+    pt_name = "video.dresden.network (PeerTube)"
+    pt_host = "video.dresden.network"
+
+
+class VideoEduNlProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-edu-nl"
+    pt_name = "video.edu.nl (PeerTube)"
+    pt_host = "video.edu.nl"
+
+
+class VideoElfhostedComProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-elfhosted-com"
+    pt_name = "video.elfhosted.com (PeerTube)"
+    pt_host = "video.elfhosted.com"
+
+
+class VideoHardlimitComProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-hardlimit-com"
+    pt_name = "video.hardlimit.com (PeerTube)"
+    pt_host = "video.hardlimit.com"
+
+
+class VideoHoouDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-hoou-de"
+    pt_name = "video.hoou.de (PeerTube)"
+    pt_host = "video.hoou.de"
+
+
+class VideoIgemOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-igem-org"
+    pt_name = "video.igem.org (PeerTube)"
+    pt_host = "video.igem.org"
+
+
+class VideoLernLinkProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-lern-link"
+    pt_name = "video.lern.link (PeerTube)"
+    pt_host = "video.lern.link"
+
+
+class VideoLernadoBaseRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-lernado-base-ru"
+    pt_name = "video.lernado-base.ru (PeerTube)"
+    pt_host = "video.lernado-base.ru"
+
+
+class VideoLibertaVipProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-liberta-vip"
+    pt_name = "video.liberta.vip (PeerTube)"
+    pt_host = "video.liberta.vip"
+
+
+class VideoMacverOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-macver-org"
+    pt_name = "video.macver.org (PeerTube)"
+    pt_host = "video.macver.org"
+
+
+class VideoMarcorennmausDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-marcorennmaus-de"
+    pt_name = "video.marcorennmaus.de (PeerTube)"
+    pt_host = "video.marcorennmaus.de"
+
+
+class VideoMpeiRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-mpei-ru"
+    pt_name = "video.mpei.ru (PeerTube)"
+    pt_host = "video.mpei.ru"
+
+
+class VideoNaProstemSiProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-na-prostem-si"
+    pt_name = "video.na-prostem.si (PeerTube)"
+    pt_host = "video.na-prostem.si"
+
+
+class VideoOcsNuProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-ocs-nu"
+    pt_name = "video.ocs.nu (PeerTube)"
+    pt_host = "video.ocs.nu"
+
+
+class VideoOlos311OrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-olos311-org"
+    pt_name = "video.olos311.org (PeerTube)"
+    pt_host = "video.olos311.org"
+
+
+class VideoOsgeoOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-osgeo-org"
+    pt_name = "video.osgeo.org (PeerTube)"
+    pt_host = "video.osgeo.org"
+
+
+class VideoPavelEnglishRuProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-pavel-english-ru"
+    pt_name = "video.pavel-english.ru (PeerTube)"
+    pt_host = "video.pavel-english.ru"
+
+
+class VideoPcfFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-pcf-fr"
+    pt_name = "video.pcf.fr (PeerTube)"
+    pt_host = "video.pcf.fr"
+
+
+class VideoQlubSocialProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-qlub-social"
+    pt_name = "video.qlub.social (PeerTube)"
+    pt_host = "video.qlub.social"
+
+
+class VideoRhizomeOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-rhizome-org"
+    pt_name = "video.rhizome.org (PeerTube)"
+    pt_host = "video.rhizome.org"
+
+
+class VideoRijnijsselNlProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-rijnijssel-nl"
+    pt_name = "video.rijnijssel.nl (PeerTube)"
+    pt_host = "video.rijnijssel.nl"
+
+
+class VideoRsEinrichDeProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-rs-einrich-de"
+    pt_name = "video.rs-einrich.de (PeerTube)"
+    pt_host = "video.rs-einrich.de"
+
+
+class VideoStrathspeyOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-strathspey-org"
+    pt_name = "video.strathspey.org (PeerTube)"
+    pt_host = "video.strathspey.org"
+
+
+class VideoStwstAtProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-stwst-at"
+    pt_name = "video.stwst.at (PeerTube)"
+    pt_host = "video.stwst.at"
+
+
+class VideoTelemillevachesNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-telemillevaches-net"
+    pt_name = "video.telemillevaches.net (PeerTube)"
+    pt_host = "video.telemillevaches.net"
+
+
+class VideoUnigeItProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-unige-it"
+    pt_name = "video.unige.it (PeerTube)"
+    pt_host = "video.unige.it"
+
+
+class VideoValmeIoProvider(_PeerTubeInstanceProvider):
+    pt_id = "video-valme-io"
+    pt_name = "video.valme.io (PeerTube)"
+    pt_host = "video.valme.io"
+
+
+class VideosLibrEsProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-libr-es"
+    pt_name = "videos-libr.es (PeerTube)"
+    pt_host = "videos-libr.es"
+
+
+class VideosColetivosOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-coletivos-org"
+    pt_name = "videos.coletivos.org (PeerTube)"
+    pt_host = "videos.coletivos.org"
+
+
+class VideosDomainepublicNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-domainepublic-net"
+    pt_name = "videos.domainepublic.net (PeerTube)"
+    pt_host = "videos.domainepublic.net"
+
+
+class VideosErgBeProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-erg-be"
+    pt_name = "videos.erg.be (PeerTube)"
+    pt_host = "videos.erg.be"
+
+
+class VideosEvoludataComProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-evoludata-com"
+    pt_name = "videos.evoludata.com (PeerTube)"
+    pt_host = "videos.evoludata.com"
+
+
+class VideosFsciInProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-fsci-in"
+    pt_name = "videos.fsci.in (PeerTube)"
+    pt_host = "videos.fsci.in"
+
+
+class VideosGlobenetOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-globenet-org"
+    pt_name = "videos.globenet.org (PeerTube)"
+    pt_host = "videos.globenet.org"
+
+
+class VideosIutOrsayFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-iut-orsay-fr"
+    pt_name = "videos.iut-orsay.fr (PeerTube)"
+    pt_host = "videos.iut-orsay.fr"
+
+
+class VideosLivewyreOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-livewyre-org"
+    pt_name = "videos.livewyre.org (PeerTube)"
+    pt_host = "videos.livewyre.org"
+
+
+class VideosMaitregeekEuProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-maitregeek-eu"
+    pt_name = "videos.maitregeek.eu (PeerTube)"
+    pt_host = "videos.maitregeek.eu"
+
+
+class VideosMgnosvOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-mgnosv-org"
+    pt_name = "videos.mgnosv.org (PeerTube)"
+    pt_host = "videos.mgnosv.org"
+
+
+class VideosRightsNinjaProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-rights-ninja"
+    pt_name = "videos.rights.ninja (PeerTube)"
+    pt_host = "videos.rights.ninja"
+
+
+class VideosScanlinesXyzProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-scanlines-xyz"
+    pt_name = "videos.scanlines.xyz (PeerTube)"
+    pt_host = "videos.scanlines.xyz"
+
+
+class VideosYeswikiNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "videos-yeswiki-net"
+    pt_name = "videos.yeswiki.net (PeerTube)"
+    pt_host = "videos.yeswiki.net"
+
+
+class VideothequeUnessFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "videotheque-uness-fr"
+    pt_name = "videotheque.uness.fr (PeerTube)"
+    pt_host = "videotheque.uness.fr"
+
+
+class VidsStaryPcPlProvider(_PeerTubeInstanceProvider):
+    pt_id = "vids-stary-pc-pl"
+    pt_name = "vids.stary.pc.pl (PeerTube)"
+    pt_host = "vids.stary.pc.pl"
+
+
+class VstationHsuEduHkProvider(_PeerTubeInstanceProvider):
+    pt_id = "vstation-hsu-edu-hk"
+    pt_name = "vstation.hsu.edu.hk (PeerTube)"
+    pt_host = "vstation.hsu.edu.hk"
+
+
+class VulgarisationInformatiqueFrProvider(_PeerTubeInstanceProvider):
+    pt_id = "vulgarisation-informatique-fr"
+    pt_name = "vulgarisation-informatique.fr (PeerTube)"
+    pt_host = "vulgarisation-informatique.fr"
+
+
+class WatchTacticaltechOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "watch-tacticaltech-org"
+    pt_name = "watch.tacticaltech.org (PeerTube)"
+    pt_host = "watch.tacticaltech.org"
+
+
+class WiwiVideoProvider(_PeerTubeInstanceProvider):
+    pt_id = "wiwi-video"
+    pt_name = "wiwi.video (PeerTube)"
+    pt_host = "wiwi.video"
+
+
+class WorldofvidsComProvider(_PeerTubeInstanceProvider):
+    pt_id = "worldofvids-com"
+    pt_name = "worldofvids.com (PeerTube)"
+    pt_host = "worldofvids.com"
+
+
+class WwwNovatubeNetProvider(_PeerTubeInstanceProvider):
+    pt_id = "novatube-net"
+    pt_name = "www.novatube.net (PeerTube)"
+    pt_host = "www.novatube.net"
+
+
+class WwwPonyTubeProvider(_PeerTubeInstanceProvider):
+    pt_id = "pony-tube"
+    pt_name = "www.pony.tube (PeerTube)"
+    pt_host = "www.pony.tube"
+
+
+class WwwYinyOrgProvider(_PeerTubeInstanceProvider):
+    pt_id = "yiny-org"
+    pt_name = "www.yiny.org (PeerTube)"
+    pt_host = "www.yiny.org"
+
+
+class ZenskyPjComProvider(_PeerTubeInstanceProvider):
+    pt_id = "zensky-pj-com"
+    pt_name = "zensky-pj.com (PeerTube)"
+    pt_host = "zensky-pj.com"
+
+
 class _LemmyInstanceProvider(JsonProvider):
     """Lemmy instance lookup via the public `/api/v3/user?username=` endpoint."""
 

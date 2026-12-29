@@ -729,17 +729,11 @@ gamedev-mastodon|Mastodon Gamedev Place|gaming|https://mastodon.gamedev.place|ht
 mastodon-top|Mastodon.top|social|https://mastodon.top|https://mastodon.top/@{username}|b
 mastodon-sk|Mastodon.sk|social|https://mastodon.sk|https://mastodon.sk/@{username}|b
 peer-tube|PeerTube|video|https://peer.tube|https://peer.tube/a/{username}|b
-diode-zone|Diode Zone|video|https://diode.zone|https://diode.zone/a/{username}|b
-peertube-tv|PeerTube.tv|video|https://peertube.tv|https://peertube.tv/a/{username}|b
 peertube-social|PeerTube.social|video|https://peertube.social|https://peertube.social/a/{username}|b
 video-ploud|Ploud Video|video|https://video.ploud.fr|https://video.ploud.fr/a/{username}|b
-tchncs-tube|tchncs tube|video|https://tube.tchncs.de|https://tube.tchncs.de/a/{username}|b
 peertube-wtf|PeerTube.wtf|video|https://peertube.wtf|https://peertube.wtf/a/{username}|b
-peertube-uno|PeerTube.uno|video|https://peertube.uno|https://peertube.uno/a/{username}|b
 peertube-ch|PeerTube.ch|video|https://peertube.ch|https://peertube.ch/a/{username}|b
 peertube-stream|PeerTube.stream|video|https://peertube.stream|https://peertube.stream/a/{username}|b
-peertube-party|PeerTube.party|video|https://peertube.party|https://peertube.party/a/{username}|b
-peertube-cpy|PeerTube.cpy.re|video|https://peertube.cpy.re|https://peertube.cpy.re/a/{username}|b
 peertube-uk|PeerTube.co.uk|video|https://peertube.co.uk|https://peertube.co.uk/a/{username}|b
 pixelfed-de|Pixelfed.de|creative|https://pixelfed.de|https://pixelfed.de/{username}|b
 pixelfed-fr|Pixelfed.fr|creative|https://pixelfed.fr|https://pixelfed.fr/{username}|b
