@@ -185,7 +185,7 @@ from unforgotten.providers.catalog import (
 
 def builtin_providers() -> list[Provider]:
     """Return the built-in provider set."""
-    return [
+    providers: list[Provider] = [
         GitHubProvider(),
         GistProvider(),
         GitLabProvider(),
@@ -364,6 +364,10 @@ def builtin_providers() -> list[Provider]:
         WakeletProvider(),
         GabProvider(),
     ]
+    from unforgotten.providers.extra import build_extra_providers
+
+    providers.extend(build_extra_providers())
+    return providers
 
 
 class ProviderRegistry:

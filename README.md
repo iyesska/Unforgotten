@@ -28,12 +28,12 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 
 | | |
 | --- | --- |
-| Platforms | **177** across 13 categories |
-| Tests | **532** passing (`python -m pytest`) |
+| Platforms | **731** across 13 categories |
+| Tests | **1089** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
-- **177 built-in platforms** across development, social, tech, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news. Recent additions include Qiita, Zenn, note, roadmap.sh, Tapas, Flipboard, Wakelet, Gab, HackerRank, Exercism, Kick, Mixcloud, Gravatar, Linktree, Write.as, Observable, Twitch, 16 Discourse forums, 5 Stack Exchange sites, 3 GitLab instances, and 3 Lemmy instances.
+- **731 built-in platforms** across development, social, tech, gaming, creative, data, security, blogging, video, education, knowledge, finance, and news. The expanded catalog adds Discourse/forum communities, GitLab/Gitea instances, package registries, CTF and security platforms, writing/art/music/video networks, finance and crypto trackers, education platforms, and 554 data-driven rows defined in `providers/extra.py`.
 - **Anti-bot/challenge handling**: status-aware challenge-page detection (strong Cloudflare/DDoS-Guard/Turnstile/AWS WAF interstitials under any status; generic captcha/bot-script markers only on blocked statuses or challenge-shaped small pages; never on normal pages carrying reCAPTCHA config or bot-management scripts), `cf-mitigated`, same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
 - **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial or blocks the httpx TLS handshake, a solver backend clears it once per host; clearance cookies and the matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly. Backends: FlareSolverr service, curl_cffi browser TLS/HTTP2 impersonation, and local Playwright Chromium with system Chrome/Edge fallback, anti-automation init script, and Turnstile checkbox clicking.
 - **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
@@ -578,27 +578,27 @@ This makes it clear why a result was classified as `found`, `not_found`, `unknow
 
 ## Built-in platforms
 
-Unforgotten ships with a curated catalog of **177 platforms**:
+Unforgotten ships with **731 built-in platforms** across 13 categories:
 
 | Category | Providers |
 | --- | ---: |
-| development | 54 |
-| social | 30 |
-| tech | 27 |
-| creative | 14 |
-| gaming | 11 |
-| video | 7 |
-| blogging | 8 |
+| development | 166 |
+| social | 105 |
+| tech | 101 |
+| creative | 77 |
+| gaming | 61 |
+| education | 48 |
+| video | 39 |
+| security | 34 |
+| finance | 30 |
+| knowledge | 27 |
+| blogging | 24 |
+| news | 13 |
 | data | 6 |
-| security | 6 |
-| education | 5 |
-| finance | 3 |
-| knowledge | 3 |
-| news | 3 |
 
-Provider families include Discourse forums (Home Assistant, Obsidian, Tailscale, KiCad, Blender Artists, Godot, Unity, NixOS, LLVM, JuliaLang, Ruby on Rails, Elm, Postman, Krita, and more), GitLab instances (KDE Invent, Framagit, Debian Salsa), Stack Exchange sites (Security, Server Fault, Ask Different, Mathematics, Arqade), Lemmy instances, PeerTube instances, and standalone sites such as GitHub, GitLab, Codeberg, Gitea, SourceHut, Bitbucket, npm, PyPI, crates.io, Docker Hub, Reddit, Mastodon, Bluesky, Figma, Audius, Observable, Twitch, Kick, HackerRank, Exercism, Mixcloud, Gravatar, Linktree, Write.as, Neocities, Kattis, The StoryGraph, StackBlitz, Tildes, and more.
+Provider families include Discourse and forum communities, GitLab/Gitea instances, Stack Exchange sites, Lemmy and Mastodon instances, PeerTube instances, package registries, code-hosting and git forges, CTF and security platforms, writing/art/music/video networks, finance and crypto trackers, education platforms, and standalone sites such as GitHub, GitLab, Codeberg, Gitea, SourceHut, Bitbucket, npm, PyPI, crates.io, Docker Hub, Reddit, Mastodon, Bluesky, Figma, Audius, Observable, Twitch, Kick, HackerRank, Exercism, Mixcloud, Gravatar, Linktree, Write.as, Neocities, Kattis, The StoryGraph, StackBlitz, Tildes, and many more.
 
-Use these commands to inspect the exact catalog in your installed version:
+For the exact catalog in your installed version (generated from the live registry, never stale):
 
 ```bash
 unforgotten platforms list
@@ -607,189 +607,7 @@ unforgotten platforms search discourse
 unforgotten platforms info github
 ```
 
-<details>
-<summary>Full catalog (177 platforms)</summary>
-
-| Platform | ID | Category | Method | Profile URL |
-| --- | --- | --- | --- | --- |
-| Hashnode | `hashnode` | blogging | `status_code` | https://hashnode.com/@{username} |
-| Medium | `medium` | blogging | `status_code` | https://medium.com/@{username} |
-| Neocities | `neocities` | blogging | `status_code` | https://neocities.org/site/{username} |
-| note | `note` | blogging | `json_markers` | https://note.com/{username} |
-| Substack | `substack` | blogging | `status_code` | https://{username}.substack.com/ |
-| WordPress.org | `wordpress` | blogging | `status_code` | https://profiles.wordpress.org/{username}/ |
-| Write.as | `writeas` | blogging | `status_code` | https://write.as/{username} |
-| Zenn | `zenn` | blogging | `json_markers` | https://zenn.dev/{username} |
-| Audius | `audius` | creative | `json_markers` | https://audius.co/{username} |
-| Blender Artists | `blenderartists` | creative | `json_markers` | https://blenderartists.org/u/{username} |
-| DeviantArt | `deviantart` | creative | `status_code` | https://www.deviantart.com/{username} |
-| Dribbble | `dribbble` | creative | `status_code` | https://dribbble.com/{username} |
-| Figma | `figma` | creative | `status_code` | https://www.figma.com/@{username} |
-| Freesound | `freesound` | creative | `status_code` | https://freesound.org/people/{username}/ |
-| Giphy | `giphy` | creative | `body_markers` | https://giphy.com/{username} |
-| Gumroad | `gumroad` | creative | `status_code` | https://gumroad.com/{username} |
-| Instructables | `instructables` | creative | `status_code` | https://www.instructables.com/member/{username}/ |
-| Krita Artists | `krita-artists` | creative | `json_markers` | https://krita-artists.org/u/{username} |
-| Mixcloud | `mixcloud` | creative | `json_markers` | https://www.mixcloud.com/{username}/ |
-| Patreon | `patreon` | creative | `status_code` | https://www.patreon.com/{username} |
-| SoundCloud | `soundcloud` | creative | `status_code` | https://soundcloud.com/{username} |
-| Tapas | `tapas` | creative | `status_code` | https://tapas.io/{username} |
-| fast.ai Forums | `fastai-forum` | data | `json_markers` | https://forums.fast.ai/u/{username} |
-| Hugging Face Forum | `huggingface-forum` | data | `json_markers` | https://discuss.huggingface.co/u/{username} |
-| Kaggle | `kaggle` | data | `status_code` | https://www.kaggle.com/{username} |
-| Observable | `observablehq` | data | `status_code` | https://observablehq.com/@{username} |
-| PyTorch Forums | `pytorch-forum` | data | `json_markers` | https://discuss.pytorch.org/u/{username} |
-| Rasa Forum | `rasa-forum` | data | `json_markers` | https://forum.rasa.com/u/{username} |
-| Alpine Linux GitLab | `alpine-gitlab` | development | `json_markers` | https://gitlab.alpinelinux.org/{username} |
-| asciinema | `asciinema` | development | `status_code` | https://asciinema.org/~{username} |
-| AtCoder | `atcoder` | development | `status_code` | https://atcoder.jp/users/{username} |
-| Bitbucket | `bitbucket` | development | `json_markers` | https://bitbucket.org/{username}/ |
-| Codeberg | `codeberg` | development | `json_markers` | https://codeberg.org/{username} |
-| CodeChef | `codechef` | development | `body_markers` | https://www.codechef.com/users/{username} |
-| Codeforces | `codeforces` | development | `json_markers` | https://codeforces.com/profile/{username} |
-| Codewars | `codewars` | development | `json_markers` | https://www.codewars.com/users/{username} |
-| crates.io | `crates` | development | `json_markers` | https://crates.io/users/{username} |
-| Cursor Forum | `cursor-forum` | development | `json_markers` | https://forum.cursor.com/u/{username} |
-| Debian Salsa GitLab | `salsa-debian` | development | `json_markers` | https://salsa.debian.org/{username} |
-| DEV Community | `devto` | development | `json_markers` | https://dev.to/{username} |
-| Dgraph Discuss | `dgraph-discuss` | development | `json_markers` | https://discuss.dgraph.io/u/{username} |
-| Docker Hub | `dockerhub` | development | `json_markers` | https://hub.docker.com/u/{username} |
-| Elm Discourse | `elm-discourse` | development | `json_markers` | https://discourse.elm-lang.org/u/{username} |
-| Exercism | `exercism` | development | `json_markers` | https://exercism.org/profiles/{username} |
-| Framagit | `framagit` | development | `json_markers` | https://framagit.org/{username} |
-| Gitea.com | `gitea` | development | `json_markers` | https://gitea.com/{username} |
-| Gitee | `gitee` | development | `status_code` | https://gitee.com/{username} |
-| GitGud.io | `gitgud` | development | `json_markers` | https://gitgud.io/{username} |
-| GitHub | `github` | development | `json_markers` | https://github.com/{username} |
-| GitHub Gist | `gist` | development | `status_code` | https://gist.github.com/{username} |
-| GitLab | `gitlab` | development | `json_markers` | https://gitlab.com/{username} |
-| Godot Forum | `godot-forum` | development | `json_markers` | https://forum.godotengine.org/u/{username} |
-| HackerEarth | `hackerearth` | development | `status_code` | https://www.hackerearth.com/@{username}/ |
-| HackerRank | `hackerrank` | development | `json_markers` | https://www.hackerrank.com/profile/{username} |
-| Hugging Face | `huggingface` | development | `status_code` | https://huggingface.co/{username} |
-| JuliaLang Discourse | `julialang-discourse` | development | `json_markers` | https://discourse.julialang.org/u/{username} |
-| Kattis | `kattis` | development | `status_code` | https://open.kattis.com/users/{username} |
-| KDE Invent GitLab | `invent-kde` | development | `json_markers` | https://invent.kde.org/{username} |
-| Kotlin Discussions | `kotlin-discussions` | development | `json_markers` | https://discuss.kotlinlang.org/u/{username} |
-| Launchpad | `launchpad` | development | `status_code` | https://launchpad.net/~{username} |
-| LeetCode | `leetcode` | development | `json_markers` | https://leetcode.com/{username}/ |
-| LLVM Discourse | `llvm-discourse` | development | `json_markers` | https://discourse.llvm.org/u/{username} |
-| npm | `npm` | development | `status_code` | https://www.npmjs.com/~{username} |
-| openSUSE Build Service | `obs` | development | `status_code` | https://build.opensuse.org/users/{username} |
-| Packagist | `packagist` | development | `status_code` | https://packagist.org/users/{username}/ |
-| Postman Community | `postman-community` | development | `json_markers` | https://community.postman.com/u/{username} |
-| Programming.dev | `programming-dev` | development | `json_markers` | https://programming.dev/u/{username} |
-| PyPI | `pypi` | development | `status_code` | https://pypi.org/user/{username}/ |
-| Python Discourse | `python-discourse` | development | `json_markers` | https://discuss.python.org/u/{username} |
-| Qiita | `qiita` | development | `json_markers` | https://qiita.com/{username} |
-| Replit | `replit` | development | `status_code` | https://replit.com/@{username} |
-| roadmap.sh | `roadmapsh` | development | `status_code` | https://roadmap.sh/u/{username} |
-| Ruby on Rails Forum | `rubyonrails-forum` | development | `json_markers` | https://discuss.rubyonrails.org/u/{username} |
-| RubyGems | `rubygems` | development | `status_code` | https://rubygems.org/profiles/{username} |
-| Rust Users Forum | `rust-forum` | development | `json_markers` | https://users.rust-lang.org/u/{username} |
-| SourceForge | `sourceforge` | development | `status_code` | https://sourceforge.net/u/{username}/profile/ |
-| SourceHut | `sourcehut` | development | `status_code` | https://sr.ht/~{username}/ |
-| Stack Overflow | `stackoverflow` | development | `json_markers` | https://stackoverflow.com/users/{username} |
-| StackBlitz | `stackblitz` | development | `status_code` | https://stackblitz.com/@{username} |
-| Tor Project GitLab | `tor-gitlab` | development | `json_markers` | https://gitlab.torproject.org/{username} |
-| Unity Discussions | `unity-discussions` | development | `json_markers` | https://discussions.unity.com/u/{username} |
-| Wappler Community | `wappler-community` | development | `json_markers` | https://community.wappler.io/u/{username} |
-| Codecademy | `codecademy` | education | `status_code` | https://www.codecademy.com/profiles/{username} |
-| Duolingo | `duolingo` | education | `json_markers` | https://www.duolingo.com/profile/{username} |
-| freeCodeCamp Forum | `freecodecamp` | education | `json_markers` | https://forum.freecodecamp.org/u/{username}/summary |
-| Mathematics Stack Exchange | `math-stackexchange` | education | `json_markers` | https://math.stackexchange.com/users/{username} |
-| Scratch | `scratch` | education | `status_code` | https://scratch.mit.edu/users/{username}/ |
-| Liberapay | `liberapay` | finance | `json_markers` | https://liberapay.com/{username} |
-| Open Collective | `opencollective` | finance | `status_code` | https://opencollective.com/{username} |
-| TradingView | `tradingview` | finance | `status_code` | https://www.tradingview.com/u/{username}/ |
-| Arqade (Gaming Stack Exchange) | `gaming-stackexchange` | gaming | `json_markers` | https://gaming.stackexchange.com/users/{username} |
-| Chess.com | `chesscom` | gaming | `json_markers` | https://www.chess.com/member/{username} |
-| itch.io | `itchio` | gaming | `status_code` | https://itch.io/profile/{username} |
-| Lichess | `lichess` | gaming | `json_markers` | https://lichess.org/@/{username} |
-| Minecraft (Mojang) | `minecraft` | gaming | `json_markers` | https://namemc.com/profile/{username} |
-| Modrinth | `modrinth` | gaming | `json_markers` | https://modrinth.com/user/{username} |
-| Monkeytype | `monkeytype` | gaming | `json_markers` | https://monkeytype.com/profile/{username} |
-| osu! | `osu` | gaming | `status_code` | https://osu.ppy.sh/users/{username} |
-| Roblox | `roblox` | gaming | `json_markers` | https://www.roblox.com/users/profile?username={username} |
-| Speedrun.com | `speedruncom` | gaming | `json_markers` | https://www.speedrun.com/users/{username} |
-| Steam | `steam` | gaming | `status_code` | https://steamcommunity.com/id/{username} |
-| iNaturalist Forum | `inaturalist-forum` | knowledge | `json_markers` | https://forum.inaturalist.org/u/{username} |
-| Open Library | `openlibrary` | knowledge | `json_markers` | https://openlibrary.org/people/{username} |
-| Wikipedia | `wikipedia` | knowledge | `status_code` | https://en.wikipedia.org/wiki/User:{username} |
-| Flipboard | `flipboard` | news | `status_code` | https://flipboard.com/@{username} |
-| Hacker News | `hackernews` | news | `json_markers` | https://news.ycombinator.com/user?id={username} |
-| Lobsters | `lobsters` | news | `status_code` | https://lobste.rs/u/{username} |
-| Bitwarden Community | `bitwarden-community` | security | `json_markers` | https://community.bitwarden.com/u/{username} |
-| HackerOne | `hackerone` | security | `status_code` | https://hackerone.com/{username} |
-| Information Security Stack Exchange | `security-stackexchange` | security | `json_markers` | https://security.stackexchange.com/users/{username} |
-| Let's Encrypt Community | `letsencrypt-community` | security | `json_markers` | https://community.letsencrypt.org/u/{username} |
-| Signal Community | `signal-community` | security | `json_markers` | https://community.signalusers.org/u/{username} |
-| TryHackMe | `tryhackme` | security | `json_markers` | https://tryhackme.com/p/{username} |
-| about.me | `aboutme` | social | `status_code` | https://about.me/{username} |
-| AniList | `anilist` | social | `json_markers` | https://anilist.co/user/{username}/ |
-| Bluesky | `bluesky` | social | `json_markers` | https://bsky.app/profile/{username} |
-| Disqus | `disqus` | social | `status_code` | https://disqus.com/by/{username}/ |
-| feddit.org | `feddit-org` | social | `json_markers` | https://feddit.org/u/{username} |
-| Gab | `gab` | social | `status_code` | https://gab.com/{username} |
-| Geocaching | `geocaching` | social | `status_code` | https://www.geocaching.com/p/default.aspx?u={username} |
-| Gravatar | `gravatar` | social | `json_markers` | https://gravatar.com/{username} |
-| Hexbear | `hexbear` | social | `json_markers` | https://hexbear.net/u/{username} |
-| Keybase | `keybase` | social | `status_code` | https://keybase.io/{username} |
-| Kitsu | `kitsu` | social | `json_markers` | https://kitsu.app/users/{username} |
-| Lemmy World | `lemmy-world` | social | `json_markers` | https://lemmy.world/u/{username} |
-| Lemmy.ca | `lemmy-ca` | social | `json_markers` | https://lemmy.ca/u/{username} |
-| Lemmy.dbzer0.com | `lemmy-dbzer0` | social | `json_markers` | https://lemmy.dbzer0.com/u/{username} |
-| Lemmy.ml | `lemmy-ml` | social | `json_markers` | https://lemmy.ml/u/{username} |
-| Linktree | `linktree` | social | `status_code` | https://linktr.ee/{username} |
-| Mastodon (mastodon.social) | `mastodon` | social | `status_code` | https://mastodon.social/@{username} |
-| MyAnimeList | `myanimelist` | social | `status_code` | https://myanimelist.net/profile/{username} |
-| Myspace | `myspace` | social | `status_code` | https://myspace.com/{username} |
-| OpenStreetMap | `openstreetmap` | social | `status_code` | https://www.openstreetmap.org/user/{username} |
-| Pinterest | `pinterest` | social | `status_code` | https://www.pinterest.com/{username}/ |
-| Pixelfed (pixelfed.social) | `pixelfed` | social | `status_code` | https://pixelfed.social/{username} |
-| Reddit | `reddit` | social | `json_markers` | https://www.reddit.com/user/{username}/ |
-| sh.itjust.works | `sh-itjust-works` | social | `json_markers` | https://sh.itjust.works/u/{username} |
-| Telegram | `telegram` | social | `status_code` | https://t.me/{username} |
-| The StoryGraph | `storygraph` | social | `body_markers` | https://app.thestorygraph.com/profile/{username} |
-| Tildes | `tildes` | social | `status_code` | https://tildes.net/user/{username} |
-| VK | `vk` | social | `status_code` | https://vk.com/{username} |
-| Wakelet | `wakelet` | social | `status_code` | https://wakelet.com/@{username} |
-| Wattpad | `wattpad` | social | `status_code` | https://www.wattpad.com/user/{username} |
-| Arduino Forum | `arduino-forum` | tech | `json_markers` | https://forum.arduino.cc/u/{username} |
-| Ask Different | `askdifferent` | tech | `json_markers` | https://apple.stackexchange.com/users/{username} |
-| Ask Ubuntu | `askubuntu` | tech | `json_markers` | https://askubuntu.com/users/{username} |
-| CachyOS Forum | `cachyos-forum` | tech | `json_markers` | https://discuss.cachyos.org/u/{username} |
-| Cloudflare Community | `cloudflare-community` | tech | `json_markers` | https://community.cloudflare.com/u/{username} |
-| Discourse Meta | `discourse-meta` | tech | `json_markers` | https://meta.discourse.org/u/{username} |
-| Elastic Discuss | `elastic-discuss` | tech | `json_markers` | https://discuss.elastic.co/u/{username} |
-| EndeavourOS Forum | `endeavouros-forum` | tech | `json_markers` | https://forum.endeavouros.com/u/{username} |
-| Fedora Discussion | `fedora-discussion` | tech | `json_markers` | https://discussion.fedoraproject.org/u/{username} |
-| Fly.io Community | `fly-community` | tech | `json_markers` | https://community.fly.io/u/{username} |
-| Freelancer | `freelancer` | tech | `json_markers` | https://www.freelancer.com/u/{username} |
-| Garuda Linux Forum | `garuda-forum` | tech | `json_markers` | https://forum.garudalinux.org/u/{username} |
-| Grafana Community | `grafana-community` | tech | `json_markers` | https://community.grafana.com/u/{username} |
-| Home Assistant Community | `home-assistant-community` | tech | `json_markers` | https://community.home-assistant.io/u/{username} |
-| IFTTT | `ifttt` | tech | `status_code` | https://ifttt.com/p/{username} |
-| KiCad Forum | `kicad-forum` | tech | `json_markers` | https://forum.kicad.info/u/{username} |
-| NixOS Discourse | `nixos-discourse` | tech | `json_markers` | https://discourse.nixos.org/u/{username} |
-| Obsidian Forum | `obsidian-forum` | tech | `json_markers` | https://forum.obsidian.md/u/{username} |
-| OpenAI Developer Community | `openai-community` | tech | `json_markers` | https://community.openai.com/u/{username} |
-| Pastebin | `pastebin` | tech | `status_code` | https://pastebin.com/u/{username} |
-| Product Hunt | `producthunt` | tech | `status_code` | https://www.producthunt.com/@{username} |
-| Server Fault | `serverfault` | tech | `json_markers` | https://serverfault.com/users/{username} |
-| Slides | `slides` | tech | `status_code` | https://slides.com/{username} |
-| Speaker Deck | `speakerdeck` | tech | `status_code` | https://speakerdeck.com/{username} |
-| Super User | `superuser` | tech | `json_markers` | https://superuser.com/users/{username} |
-| Tailscale Forum | `tailscale-forum` | tech | `json_markers` | https://forum.tailscale.com/u/{username} |
-| Unix & Linux Stack Exchange | `unix-stackexchange` | tech | `json_markers` | https://unix.stackexchange.com/users/{username} |
-| Blender PeerTube | `peertube-blender` | video | `json_markers` | https://video.blender.org/accounts/{username} |
-| Framatube (PeerTube) | `framatube` | video | `json_markers` | https://framatube.org/accounts/{username} |
-| Kick | `kick` | video | `json_markers` | https://kick.com/{username} |
-| Tilvids (PeerTube) | `tilvids` | video | `json_markers` | https://tilvids.com/accounts/{username} |
-| Twitch | `twitch` | video | `body_markers` | https://www.twitch.tv/{username} |
-| Vimeo | `vimeo` | video | `status_code` | https://vimeo.com/{username} |
-| YouTube | `youtube` | video | `status_code` | https://www.youtube.com/@{username} |
-</details>
+The catalog is data-driven: the first 177 providers live in `providers/catalog.py`, and the expansion rows live in `providers/extra.py` as pipe-delimited records loaded into `TableProvider` (HTTP status semantics, optional browser User-Agent flag, optional not-found body markers). Adding a platform is one line; duplicate ids fail fast at registry build time.
 
 ## Architecture
 
@@ -835,7 +653,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **532 tests** (provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
+Current suite: **1089 tests** (per-platform contract checks across 731 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
