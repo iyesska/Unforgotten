@@ -39,14 +39,48 @@ def _ps_quote(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _webhook_args(
+    webhooks: list[str] | tuple[str, ...] | None,
+    webhook_event: str = "change",
+) -> list[str]:
+    """Return the CLI flag list appended to scheduled watch commands."""
+    from unforgotten.core.webhooks import WEBHOOK_EVENTS, normalize_webhook_urls
+
+    urls = normalize_webhook_urls(webhooks)
+    if webhook_event not in WEBHOOK_EVENTS:
+        raise ValidationError(f"Unknown webhook event: {webhook_event}")
+    if not urls:
+        return []
+    args: list[str] = []
+    for url in urls:
+        args.extend(["--webhook", url])
+    if webhook_event != "change":
+        args.extend(["--webhook-event", webhook_event])
+    return args
+
+
+def _systemd_escape(value: str) -> str:
+    """Escape '%' so systemd does not expand specifiers inside ExecStart."""
+    return value.replace("%", "%%")
+
+
+def _cron_escape(value: str) -> str:
+    """Escape '%' which cron treats as a newline delimiter."""
+    return value.replace("%", "\\%")
+
+
 def render_systemd(
     watches: list[dict[str, Any]],
     *,
     command: str = "unforgotten",
     workdir: str | None = None,
+    webhooks: list[str] | tuple[str, ...] | None = None,
+    webhook_event: str = "change",
 ) -> dict[str, str]:
     """Return {filename: content} with a .service/.timer pair for every watch."""
     files: dict[str, str] = {}
+    extra = " ".join(_systemd_escape(arg) for arg in _webhook_args(webhooks, webhook_event))
+    suffix = f" {extra}" if extra else ""
     for watch in watches:
         username = str(watch.get("username") or "").strip()
         if not username:
@@ -54,7 +88,7 @@ def render_systemd(
         slug = _slug(username)
         unit = f"unforgotten-watch-{slug}"
         seconds = _interval_seconds(watch)
-        exec_start = f"{command} watch run {username} --fail-on-change"
+        exec_start = f"{command} watch run {username} --fail-on-change{suffix}"
         service_lines = [
             "[Unit]",
             f"Description=Unforgotten watch for {username}",
@@ -117,16 +151,20 @@ def render_cron(
     *,
     command: str = "unforgotten",
     workdir: str | None = None,
+    webhooks: list[str] | tuple[str, ...] | None = None,
+    webhook_event: str = "change",
 ) -> str:
     """Return a crontab snippet that runs due watches on a shared cadence."""
     intervals = [_interval_seconds(watch) for watch in watches]
     schedule = cron_schedule(intervals)
     names = ", ".join(str(watch.get("username") or "") for watch in watches)
     prefix = f"cd {workdir} && " if workdir else ""
+    extra = " ".join(_cron_escape(arg) for arg in _webhook_args(webhooks, webhook_event))
+    suffix = f" {extra}" if extra else ""
     lines = [
         f"# Unforgotten watchlist: {names}",
         "# Install with: crontab -e (paste this line; adjust the schedule if needed)",
-        f"{schedule} {prefix}{command} watch run --due",
+        f"{schedule} {prefix}{command} watch run --due{suffix}",
         "",
     ]
     return "\n".join(lines)
@@ -137,8 +175,11 @@ def render_task_script(
     *,
     command: str = "unforgotten",
     workdir: str | None = None,
+    webhooks: list[str] | tuple[str, ...] | None = None,
+    webhook_event: str = "change",
 ) -> dict[str, str]:
     """Return a PowerShell script registering one Windows scheduled task per watch."""
+    extra = _webhook_args(webhooks, webhook_event)
     lines = [
         "$ErrorActionPreference = 'Stop'",
         "# Register Unforgotten watch tasks. Run: powershell -ExecutionPolicy Bypass -File .\\unforgotten-watches.ps1",
@@ -149,7 +190,7 @@ def render_task_script(
             raise ValidationError("Watch entry has no username.")
         minutes = _interval_minutes(watch)
         task_name = f"Unforgotten Watch - {username}"
-        args = f"watch run {username} --fail-on-change"
+        args = " ".join([f"watch run {username} --fail-on-change", *extra]).strip()
         action_parts = [
             f"New-ScheduledTaskAction -Execute {_ps_quote(command)}",
             f"-Argument {_ps_quote(args)}",
@@ -176,14 +217,23 @@ def build_schedule_bundle(
     fmt: str,
     command: str = "unforgotten",
     workdir: str | None = None,
+    webhooks: list[str] | tuple[str, ...] | None = None,
+    webhook_event: str = "change",
 ) -> dict[str, str]:
     """Return {filename: content} for the requested scheduler format."""
+    options = {"command": command, "workdir": workdir}
     if fmt == "systemd":
-        return render_systemd(watches, command=command, workdir=workdir)
+        return render_systemd(watches, webhooks=webhooks, webhook_event=webhook_event, **options)
     if fmt == "cron":
-        return {"unforgotten-watches.cron": render_cron(watches, command=command, workdir=workdir)}
+        return {
+            "unforgotten-watches.cron": render_cron(
+                watches, webhooks=webhooks, webhook_event=webhook_event, **options
+            )
+        }
     if fmt == "task":
-        return render_task_script(watches, command=command, workdir=workdir)
+        return render_task_script(
+            watches, webhooks=webhooks, webhook_event=webhook_event, **options
+        )
     raise ValidationError(f"Unknown scheduler format: {fmt}")
 
 

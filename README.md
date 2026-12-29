@@ -29,7 +29,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 | | |
 | --- | --- |
 | Platforms | **1000** across 13 categories |
-| Tests | **1448** passing (`python -m pytest`) |
+| Tests | **1449** passing (`python -m pytest`) |
 | Runtime | Python 3.10+ (CI on 3.10–3.13; Windows, Linux, macOS) |
 | Challenge solvers | FlareSolverr, curl_cffi TLS impersonation, Playwright/Chrome (auto chain) |
 
@@ -359,6 +359,7 @@ unforgotten watch run --due --webhook https://hooks.example.com/watch --webhook-
 unforgotten watch schedule                       # print systemd units (Linux) / Task Scheduler script (Windows) / cron (macOS)
 unforgotten watch schedule alice --format systemd --command "uv run unforgotten"
 unforgotten watch schedule --format task --output ./schedules
+unforgotten watch schedule --webhook https://hooks.example.com/watch --webhook-event always   # embed webhook flags into generated commands
 unforgotten watch remove alice
 ```
 
@@ -370,7 +371,7 @@ Each run (success or error) is also appended to the watch run log in `watchlist.
 
 `watch run --webhook <url>` (repeatable) POSTs a JSON summary after the batch when any watch changed or failed (`--webhook-event change`, default) or after every run (`--webhook-event always`). The payload carries `event: "watch.run"`, `version`, `generated_at`, `changed`, `failed`, `total`, and the full `results` list. Each target gets its own timeout (`--webhook-timeout`, default 5s, clamped 0.5–60s); deliveries are best-effort and never fail the run. With `--webhook-secret <secret>` (or `UNFORGOTTEN_WEBHOOK_SECRET`) every request is signed with `X-Unforgotten-Signature: sha256=<hex HMAC-SHA256 of the raw body>`. Non-2xx responses and connection errors are reported per URL as `{"url", "ok": false, "status", "error"}`. With `--json`, adding `--webhook` switches the output to `{"results": [...], "webhooks": [...]}` (combined with `--case`, the same object also carries `case` and `case_pack`).
 
-`watch schedule` turns the watchlist into native OS automation: one `.service`/`.timer` pair per watch for systemd user timers, a single crontab line using the GCD cadence of all watches (`watch run --due`), or an `unforgotten-watches.ps1` that registers a Windows Scheduled Task per watch with the interval in minutes. `--format auto` picks systemd on Linux, Task Scheduler on Windows, and cron elsewhere; `--output DIR` writes the files instead of printing them.
+`watch schedule` turns the watchlist into native OS automation: one `.service`/`.timer` pair per watch for systemd user timers, a single crontab line using the GCD cadence of all watches (`watch run --due`), or an `unforgotten-watches.ps1` that registers a Windows Scheduled Task per watch with the interval in minutes. `--format auto` picks systemd on Linux, Task Scheduler on Windows, and cron elsewhere; `--output DIR` writes the files instead of printing them. `--webhook <url>` (repeatable) and `--webhook-event change|always` embed the matching flags into every generated command (`%` is escaped for systemd and cron), so scheduled runs notify the same endpoints as interactive ones; `--json` reports `webhooks` and `webhook_event` alongside the rendered files.
 
 ### Export a previous investigation
 
@@ -726,7 +727,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1448 tests** (per-platform contract checks across 1000 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
+Current suite: **1449 tests** (per-platform contract checks across 1000 providers, shared server-side graph layouts and CLI layout management, rotated case-pack retention, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture and editing, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, run history, webhook notifications with HMAC signing, and case-triggered packs, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 

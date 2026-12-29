@@ -86,6 +86,47 @@ def test_cli_watch_schedule_prints_and_writes(monkeypatch, tmp_path, capsys):
     assert "Register-ScheduledTask -TaskName 'Unforgotten Watch - bob'" in script
     assert f"-WorkingDirectory '{tmp_path}'" in script
 
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "schedule",
+            "alice",
+            "--format",
+            "task",
+            "--webhook",
+            "https://hooks.example.test/watch",
+            "--webhook",
+            "https://hooks.example.test/watch",
+            "--webhook-event",
+            "always",
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["webhooks"] == ["https://hooks.example.test/watch"]
+    assert payload["webhook_event"] == "always"
+    script = payload["files"]["unforgotten-watches.ps1"]
+    assert (
+        "-Argument 'watch run alice --fail-on-change "
+        "--webhook https://hooks.example.test/watch --webhook-event always'" in script
+    )
+
+    code = main(
+        [
+            "--no-color",
+            "watch",
+            "schedule",
+            "--format",
+            "cron",
+            "--webhook",
+            "notaurl",
+        ]
+    )
+    assert code == 2
+    capsys.readouterr()
+
     code = main(["--no-color", "watch", "schedule", "ghost", "--format", "cron"])
     assert code == 2
     capsys.readouterr()

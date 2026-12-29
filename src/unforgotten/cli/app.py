@@ -853,6 +853,18 @@ def build_parser() -> argparse.ArgumentParser:
     watch_schedule.add_argument(
         "--workdir", default=None, help="Working directory for scheduled commands."
     )
+    watch_schedule.add_argument(
+        "--webhook",
+        action="append",
+        default=[],
+        help="Embed this webhook URL into generated scheduled commands. Repeatable.",
+    )
+    watch_schedule.add_argument(
+        "--webhook-event",
+        choices=["change", "always"],
+        default="change",
+        help="Webhook trigger embedded into scheduled commands (default: change).",
+    )
     watch_schedule.add_argument("--json", action="store_true", help="Print JSON result.")
 
     shell = sub.add_parser(
@@ -2798,6 +2810,10 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             default_scheduler_format,
             write_schedule_files,
         )
+        from unforgotten.core.webhooks import normalize_webhook_urls
+
+        schedule_webhooks = normalize_webhook_urls(getattr(args, "webhook", None))
+        schedule_webhook_event = getattr(args, "webhook_event", "change")
 
         if args.username:
             watch = app.watchlist.get(args.username)
@@ -2814,7 +2830,12 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         if fmt == "auto":
             fmt = default_scheduler_format()
         files = build_schedule_bundle(
-            watches, fmt=fmt, command=args.schedule_command, workdir=args.workdir
+            watches,
+            fmt=fmt,
+            command=args.schedule_command,
+            workdir=args.workdir,
+            webhooks=schedule_webhooks,
+            webhook_event=schedule_webhook_event,
         )
         written: list[str] = []
         if args.output:
@@ -2825,6 +2846,8 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             payload = {
                 "format": fmt,
                 "watches": [w["username"] for w in watches],
+                "webhooks": schedule_webhooks,
+                "webhook_event": schedule_webhook_event,
                 "files": files,
                 "written": written,
             }
