@@ -20,6 +20,7 @@ from unforgotten.providers.catalog import (
     HackerEarthProvider,
     HashnodeProvider,
     HuggingFaceProvider,
+    ImgurProvider,
     KitsuProvider,
     LeetCodeProvider,
     MinecraftProvider,
@@ -34,6 +35,7 @@ from unforgotten.providers.catalog import (
     SlidesProvider,
     StackOverflowProvider,
     TapasProvider,
+    TikTokProvider,
     TradingViewProvider,
     TryHackMeProvider,
     VimeoProvider,
@@ -270,6 +272,81 @@ def test_real_profile_pages_with_generic_404_text_are_found(provider_cls):
     assert missing.status == MatchStatus.NOT_FOUND
 
 
+def test_imgur_uses_account_api_and_pretty_profile_url():
+    provider = ImgurProvider()
+    request = provider.build_request("alice")
+    assert request.url == "https://api.imgur.com/3/account/alice"
+    assert request.headers["Authorization"].startswith("Client-ID ")
+
+    found = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body='{"data":{"url":"alice"}}',
+        url=request.url,
+    )
+    assert found.status == MatchStatus.FOUND
+    assert found.profile_url == "https://imgur.com/user/alice"
+
+    missing = provider.evaluate(
+        username="alice", status_code=404, headers={}, body="", url=request.url
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+
+    ambiguous = provider.evaluate(
+        username="alice", status_code=403, headers={}, body="", url=request.url
+    )
+    assert ambiguous.status == MatchStatus.UNKNOWN
+
+
+def test_tiktok_oembed_classifies_found_missing_and_ambiguous():
+    provider = TikTokProvider()
+    request = provider.build_request("alice")
+    assert request.url == "https://www.tiktok.com/oembed?url=https://www.tiktok.com/@alice"
+
+    found = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        url=request.url,
+        json_body={
+            "title": "Alice's Creator Profile",
+            "author_url": "https://www.tiktok.com/@alice",
+        },
+    )
+    assert found.status == MatchStatus.FOUND
+    assert found.profile_url == "https://www.tiktok.com/@alice"
+
+    wrong_user = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        url=request.url,
+        json_body={"author_url": "https://www.tiktok.com/@bob"},
+    )
+    assert wrong_user.status == MatchStatus.UNKNOWN
+
+    missing = provider.evaluate(
+        username="alice",
+        status_code=400,
+        headers={},
+        body='{"message":"Something went wrong","code":400}',
+        url=request.url,
+    )
+    assert missing.status == MatchStatus.NOT_FOUND
+
+    blocked = provider.evaluate(
+        username="alice",
+        status_code=429,
+        headers={},
+        body="",
+        url=request.url,
+    )
+    assert blocked.status == MatchStatus.UNKNOWN
+
+
 def test_codeforces_ok_mismatch_and_missing():
     provider = CodeforcesProvider()
     found = provider.evaluate_json(
@@ -466,7 +543,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 932
+    assert len(providers) == 935
     expected = {
         "aboutme",
         "anilist",

@@ -4253,3 +4253,119 @@ class GabProvider(StatusCodeProvider):
             profile_url_template="https://gab.com/{username}",
             method=QueryMethod.STATUS_CODE,
         )
+
+
+# Public web client id used by imgur.com itself; the API requires it even for
+# anonymous account lookups.
+_IMGUR_CLIENT_ID = "546c25a59c58ad7"
+
+
+class ImgurProvider(StatusCodeProvider):
+    default_headers = {
+        **StatusCodeProvider.default_headers,
+        "Accept": "application/json",
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="imgur",
+            name="Imgur",
+            category="social",
+            site_url="https://imgur.com",
+            profile_url_template="https://imgur.com/user/{username}",
+            method=QueryMethod.STATUS_CODE,
+            notes="Checks the public Imgur account API (200 = account, 404 = missing).",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        headers = dict(self.default_headers)
+        headers["Authorization"] = f"Client-ID {_IMGUR_CLIENT_ID}"
+        return ProbeRequest(
+            url=f"https://api.imgur.com/3/account/{safe}",
+            method="GET",
+            headers=headers,
+            allow_redirects=True,
+        )
+
+
+class TikTokProvider(StatusCodeProvider):
+    default_headers = {
+        **StatusCodeProvider.default_headers,
+        "User-Agent": _BROWSER_USER_AGENT,
+        "Accept": "application/json",
+    }
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(
+            id="tiktok",
+            name="TikTok",
+            category="social",
+            site_url="https://www.tiktok.com",
+            profile_url_template="https://www.tiktok.com/@{username}",
+            method=QueryMethod.STATUS_CODE,
+            notes="Uses the public TikTok oEmbed endpoint (200 = profile, 400 = missing).",
+        )
+
+    def build_request(self, username: str):
+        safe = quote(self.normalize_username(username), safe="._-")
+        return ProbeRequest(
+            url=f"https://www.tiktok.com/oembed?url=https://www.tiktok.com/@{safe}",
+            method="GET",
+            headers=dict(self.default_headers),
+            allow_redirects=True,
+        )
+
+    def evaluate(
+        self,
+        *,
+        username: str,
+        status_code: int,
+        headers: dict[str, str],
+        body: str,
+        url: str,
+        json_body=None,
+    ):
+        profile_url = self.profile_url(username)
+        challenge = find_body_challenge_marker(body, status_code=status_code)
+        if challenge:
+            return self.unknown(
+                profile_url=profile_url,
+                reason="Blocked by anti-bot challenge page.",
+                evidence=challenge,
+            )
+        data = json_body if json_body is not None else self.parse_json(body)
+        if status_code == 200:
+            author_url = str(data.get("author_url") or "") if isinstance(data, dict) else ""
+            handle = self.normalize_username(username).lstrip("@").lower()
+            if author_url and handle in author_url.lower():
+                return self.found(
+                    profile_url=profile_url,
+                    reason="TikTok oEmbed returned the creator profile.",
+                    evidence=f"author_url={author_url}",
+                )
+            return self.unknown(
+                profile_url=profile_url,
+                reason="TikTok oEmbed response did not identify the requested creator.",
+            )
+        if status_code == 400:
+            # oEmbed answers 400 {"message":"Something went wrong","code":400}
+            # for handles that do not exist.
+            if (isinstance(data, dict) and data.get("code") == 400) or (
+                "something went wrong" in body.lower()
+            ):
+                return self.not_found(reason="TikTok oEmbed reports no such user.")
+            return self.unknown(
+                profile_url=profile_url,
+                reason="TikTok oEmbed rejected the lookup (HTTP 400).",
+            )
+        return super().evaluate(
+            username=username,
+            status_code=status_code,
+            headers=headers,
+            body=body,
+            url=url,
+            json_body=json_body,
+        )

@@ -278,6 +278,7 @@ ultimate-guitar|Ultimate Guitar|creative|https://www.ultimate-guitar.com|https:/
 """
 
 CHUNK_VIDEO = """
+dailymotion|Dailymotion|video|https://www.dailymotion.com|https://www.dailymotion.com/{username}|b|https://api.dailymotion.com/user/{username}
 rumble|Rumble|video|https://rumble.com|https://rumble.com/user/{username}|b
 loom|Loom|video|https://www.loom.com|https://www.loom.com/@{username}|b
 skillshare|Skillshare|video|https://www.skillshare.com|https://www.skillshare.com/en/profile/{username}|b

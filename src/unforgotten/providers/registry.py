@@ -75,6 +75,7 @@ from unforgotten.providers.catalog import (
     HuggingFaceForumProvider,
     HuggingFaceProvider,
     IFTTTProvider,
+    ImgurProvider,
     INaturalistForumProvider,
     InstructablesProvider,
     InventKdeGitLabProvider,
@@ -162,6 +163,7 @@ from unforgotten.providers.catalog import (
     TailscaleForumProvider,
     TapasProvider,
     TelegramProvider,
+    TikTokProvider,
     TildesProvider,
     TilvidsProvider,
     TorGitLabProvider,
@@ -363,6 +365,8 @@ def builtin_providers() -> list[Provider]:
         FlipboardProvider(),
         WakeletProvider(),
         GabProvider(),
+        ImgurProvider(),
+        TikTokProvider(),
     ]
     from unforgotten.providers.extra import build_extra_providers
 
