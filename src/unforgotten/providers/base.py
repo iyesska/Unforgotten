@@ -135,6 +135,13 @@ class StatusCodeProvider(BaseProvider):
                 evidence=challenge,
             )
         if status_code in self.found_statuses:
+            if not body.strip():
+                # A blank 200 body is not evidence of a profile; hosts under
+                # load or behind challenges sometimes return an empty document.
+                return self.unknown(
+                    profile_url=profile_url,
+                    reason="Empty HTTP 200 response body.",
+                )
             # Extra guard: some platforms return 200 with a "not found" page.
             marker = self.body_contains_any(body, getattr(self, "not_found_markers", []))
             if marker:

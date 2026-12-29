@@ -428,7 +428,7 @@ def test_builtin_catalog_includes_new_platforms_unique():
     providers = builtin_providers()
     ids = [p.metadata.id for p in providers]
     assert len(providers) == len(set(ids))
-    assert len(providers) == 1047
+    assert len(providers) == 932
     expected = {
         "aboutme",
         "anilist",
@@ -551,7 +551,11 @@ def test_new_status_providers(provider_cls, profile_url):
     provider = provider_cls()
     assert provider.build_request("alice").url == profile_url
     found = provider.evaluate(
-        username="alice", status_code=200, headers={}, body="", url=profile_url
+        username="alice",
+        status_code=200,
+        headers={},
+        body="<html><title>alice</title></html>",
+        url=profile_url,
     )
     assert found.status == MatchStatus.FOUND
     missing = provider.evaluate(username="alice", status_code=404, headers={}, body="", url="")

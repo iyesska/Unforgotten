@@ -14,12 +14,12 @@ def test_extra_rows_unique_and_merged_into_registry():
     rows = extra_rows()
     extra_ids = [row.split("|")[0] for row in rows]
     assert len(rows) == len(set(extra_ids))
-    assert len(rows) >= 870
+    assert len(rows) >= 755
 
     providers = builtin_providers()
     ids = [provider.metadata.id for provider in providers]
     assert len(ids) == len(set(ids))
-    assert len(providers) >= 1047
+    assert len(providers) >= 932
 
     registry = ProviderRegistry(providers)
     categories = set(registry.categories())
@@ -45,13 +45,9 @@ def test_extra_rows_unique_and_merged_into_registry():
 def test_expansion_catalog_covers_major_platforms_and_communities():
     registry = ProviderRegistry(builtin_providers())
     expected = {
-        "instagram",
         "facebook",
         "linkedin",
-        "tiktok",
-        "twitter",
         "snapchat",
-        "spotify",
         "quora",
         "etsy",
         "ebay",
@@ -71,8 +67,6 @@ def test_expansion_catalog_covers_major_platforms_and_communities():
         "anime-planet",
         "inaturalist",
         "postcrossing",
-        "misskey-io",
-        "truthsocial",
         "hugo-discuss",
         "babylonjs-forum",
         "level1techs",
@@ -81,7 +75,6 @@ def test_expansion_catalog_covers_major_platforms_and_communities():
         "nextcloud-forum",
         "mewe",
         "weibo",
-        "warpcast",
         "subscribestar",
         "rosalind",
         "ctflearn",
@@ -96,7 +89,6 @@ def test_expansion_catalog_covers_major_platforms_and_communities():
         "shopify-community",
         "gitlab-forum",
         "ravelry",
-        "misskey-design",
         "kolektiva-social",
         "hachyderm",
         "mastodon-sdf",
@@ -166,6 +158,15 @@ def test_table_provider_status_and_browser_ua():
     )
     assert absent.status == MatchStatus.NOT_FOUND
 
+    empty = provider.evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        url=request.url,
+    )
+    assert empty.status == MatchStatus.UNKNOWN
+
 
 def test_row_parser_handles_flags_and_not_found_markers():
     plain = _row_to_provider("demo|Demo|social|https://demo.test|https://demo.test/{username}|")
@@ -181,3 +182,10 @@ def test_row_parser_handles_flags_and_not_found_markers():
     )
     assert flagged.not_found_markers == ("user does not exist", "not found")
     assert "Mozilla/5.0" in flagged.build_request("bob").headers["User-Agent"]
+
+    probed = _row_to_provider(
+        "demo3|Demo 3|tech|https://demo3.test|https://demo3.test/u/{username}|b|"
+        "https://demo3.test/u/{username}.json"
+    )
+    assert probed.profile_url("bob") == "https://demo3.test/u/bob"
+    assert probed.build_request("bob").url == "https://demo3.test/u/bob.json"

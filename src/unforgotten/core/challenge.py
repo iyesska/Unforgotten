@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from html import unescape
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 # Statuses where edge protection is the most likely explanation.
 BLOCKED_CHALLENGE_STATUSES: tuple[int, ...] = (
@@ -45,6 +45,12 @@ STRONG_CHALLENGE_BODY_MARKERS: tuple[str, ...] = (
     "sucuri_cloudproxy",
     "unusual traffic",
     "automated access",
+    "making sure you're not a bot",
+    "anubis could not load",
+    "protected by anubis",
+    "verifying you are human",
+    "automated crawlers are overloading",
+    "sina visitor system",
 )
 
 # Phrases that mean an interstitial when they are the page title, appear on a
@@ -57,6 +63,8 @@ CONTEXT_CHALLENGE_BODY_MARKERS: tuple[str, ...] = (
     "pardon our interruption",
     "press & hold",
     "press and hold",
+    "bot challenge",
+    "tango down!",
 )
 
 # Vendor names and generic strings that appear on normal pages (recaptcha
@@ -118,6 +126,7 @@ _BLOCK_REDIRECT_PATH_MARKERS: tuple[str, ...] = (
     "/login",
     "/signin",
     "/sign-in",
+    "/sign_in",
     "/auth",
     "/oauth",
     "/session",
@@ -196,4 +205,43 @@ def find_block_redirect_marker(request_url: str, final_url: str | None) -> str |
     for marker in _BLOCK_REDIRECT_PATH_MARKERS:
         if marker in path:
             return marker
+    return None
+
+
+def _site_key(hostname: str) -> str:
+    host = hostname.lower().rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    parts = host.split(".")
+    return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
+
+def find_off_profile_redirect_marker(
+    request_url: str,
+    final_url: str | None,
+    username: str | None = None,
+) -> str | None:
+    """Return a marker when a redirect left the requested profile page.
+
+    A found outcome is not trustworthy when the probe landed on the site root,
+    moved to a different registrable site, or dropped the username entirely.
+    """
+    if not final_url:
+        return None
+    if final_url.rstrip("/") == request_url.rstrip("/"):
+        return None
+    requested = urlsplit(request_url)
+    final = urlsplit(final_url)
+    request_path = requested.path.rstrip("/")
+    final_path = final.path.rstrip("/")
+    if request_path and not final_path:
+        return "site-root"
+    if _site_key(requested.hostname or "") != _site_key(final.hostname or ""):
+        return f"cross-site:{final.hostname or ''}"
+    if username:
+        target = unquote(final_url).lower()
+        cleaned = username.strip()
+        candidates = {cleaned.lower(), cleaned.lstrip("@").lower()}
+        if not any(candidate and candidate in target for candidate in candidates):
+            return "username-dropped"
     return None

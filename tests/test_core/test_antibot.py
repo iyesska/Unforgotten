@@ -8,7 +8,11 @@ from email.utils import format_datetime
 import httpx
 import pytest
 
-from unforgotten.core.challenge import find_block_redirect_marker, find_body_challenge_marker
+from unforgotten.core.challenge import (
+    find_block_redirect_marker,
+    find_body_challenge_marker,
+    find_off_profile_redirect_marker,
+)
 from unforgotten.core.models import MatchStatus, ProbeRequest, ProviderMetadata, QueryMethod
 from unforgotten.engine.antibot import detect_challenge
 from unforgotten.engine.scanner import ScanOptions, SearchEngine, retry_delay_seconds
@@ -90,6 +94,66 @@ def test_block_redirect_detection():
     )
 
 
+def test_off_profile_redirect_detection():
+    assert (
+        find_off_profile_redirect_marker("https://site.test/alice", "https://site.test/", "alice")
+        == "site-root"
+    )
+    assert (
+        find_off_profile_redirect_marker(
+            "https://site.test/alice", "https://site.test/alice", "alice"
+        )
+        is None
+    )
+    assert (
+        find_off_profile_redirect_marker(
+            "https://site.test/alice", "https://www.site.test/alice/", "alice"
+        )
+        is None
+    )
+    assert (
+        find_off_profile_redirect_marker(
+            "https://site.test/alice", "https://site.test/404", "alice"
+        )
+        == "username-dropped"
+    )
+    assert (
+        find_off_profile_redirect_marker(
+            "https://play.site.test/player/alice", "https://other.test/play/", "alice"
+        )
+        == "cross-site:other.test"
+    )
+
+
+def test_challenge_markers_cover_anubis_and_other_interstitials():
+    assert (
+        find_body_challenge_marker("<title>Making sure you&#39;re not a bot!</title>")
+        == "making sure you're not a bot"
+    )
+    assert (
+        find_body_challenge_marker("<title>Oh noes!</title><p>Protected by Anubis</p>")
+        == "protected by anubis"
+    )
+    assert find_body_challenge_marker("<html>verifying you are human</html>") == (
+        "verifying you are human"
+    )
+    assert find_body_challenge_marker("<title>Sina Visitor System</title>") == "sina visitor system"
+    assert find_body_challenge_marker("<title>Tango Down! | GameBanana</title>") == "tango down!"
+    assert find_body_challenge_marker("<title>Bot Challenge</title>") == "bot challenge"
+
+
+def test_status_provider_treats_empty_200_body_as_unknown():
+    outcome = _FallbackProvider().evaluate(
+        username="alice",
+        status_code=200,
+        headers={},
+        body="",
+        url="https://html.test/alice",
+    )
+    assert outcome.status == MatchStatus.UNKNOWN
+    assert "empty" in outcome.reason.lower()
+
+
 def test_status_provider_treats_404_challenge_page_as_unknown():
     outcome = _FallbackProvider().evaluate(
         username="alice",
@@ -166,6 +230,20 @@ def test_engine_redirect_to_login_is_unknown_not_found():
     result = asyncio.run(engine.scan(["alice"], [_RedirectProvider()]))
     assert result[0].status == MatchStatus.UNKNOWN
     assert "redirect" in result[0].reason.lower()
+
+
+def test_engine_redirect_to_home_is_unknown_not_found():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/":
+            return httpx.Response(200, text="<html>home page</html>")
+        return httpx.Response(302, headers={"Location": "https://example.test/"})
+
+    options = ScanOptions(use_cache=False, timeout=5.0, retries=0)
+    engine = SearchEngine(options=options, transport=httpx.MockTransport(handler))
+    result = asyncio.run(engine.scan(["alice"], [_RedirectProvider()]))
+    assert result[0].status == MatchStatus.UNKNOWN
+    assert "redirect" in result[0].reason.lower()
+    assert result[0].evidence == "site-root"
 
 
 def test_github_token_header_and_html_fallback(monkeypatch):

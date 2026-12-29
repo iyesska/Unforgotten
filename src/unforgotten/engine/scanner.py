@@ -25,6 +25,7 @@ from unforgotten.core.models import (
 from unforgotten.engine.antibot import (
     detect_block_redirect,
     detect_challenge,
+    detect_off_profile_redirect,
     host_key_for,
     is_blocked_status,
     is_retryable_status,
@@ -826,6 +827,18 @@ class SearchEngine:
                     reason="Profile request was redirected to an auth/challenge page.",
                     evidence=redirect_marker,
                 )
+            else:
+                off_profile_marker = detect_off_profile_redirect(
+                    str(chosen_request.url), str(response.url), normalized
+                )
+                if off_profile_marker:
+                    outcome = ProbeOutcome(
+                        status=MatchStatus.UNKNOWN,
+                        confidence=Confidence.LOW,
+                        profile_url=None,
+                        reason="Profile request was redirected away from the profile URL.",
+                        evidence=off_profile_marker,
+                    )
 
         result = self._result_from_outcome(
             provider,

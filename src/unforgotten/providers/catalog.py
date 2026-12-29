@@ -1117,7 +1117,7 @@ class MastodonProvider(StatusCodeProvider):
 
 
 class PinterestProvider(StatusCodeProvider):
-    not_found_markers = ("page not found", "we couldn't find")
+    not_found_markers = ("page not found", "we couldn't find", "user not found.")
 
     @property
     def metadata(self) -> ProviderMetadata:
