@@ -5,10 +5,12 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from unforgotten.core.errors import ValidationError
+from unforgotten.core.graph import Confidence, Entity, EntityType, Evidence, entity_id
 from unforgotten.core.models import Investigation, MatchStatus
 
 if TYPE_CHECKING:
     from unforgotten.core.app import UnforgottenApp
+    from unforgotten.storage.graph import GraphStore
 
 DEFAULT_INTERVAL_SECONDS = 6 * 3600
 MIN_INTERVAL_SECONDS = 60
@@ -284,3 +286,155 @@ def run_watches(
     no_cache: bool = False,
 ) -> list[dict[str, Any]]:
     return [run_watch(app, watch, no_cache=no_cache) for watch in watches]
+
+
+def _ensure_watch_username(graph: GraphStore, username: str) -> Entity:
+    existing = graph.get_entity(entity_id(EntityType.USERNAME, username))
+    if existing is not None:
+        return existing
+    return graph.upsert_entity(Entity.create(EntityType.USERNAME, username))
+
+
+def _change_evidence(
+    subject_id: str,
+    kind: str,
+    summary: str,
+    *,
+    confidence: Confidence,
+    raw_ref: str | None,
+    data: dict[str, Any],
+) -> Evidence:
+    return Evidence.create(
+        subject_id,
+        kind=kind,
+        summary=summary,
+        source="watchlist",
+        confidence=confidence,
+        raw_ref=raw_ref,
+        data=data,
+    )
+
+
+def record_watch_result(
+    graph: GraphStore,
+    case_id: str,
+    result: dict[str, Any],
+) -> dict[str, Any]:
+    """Link one watch run into a case: username membership plus one evidence row per change."""
+    case = graph.get_case(case_id)
+    if case is None:
+        raise ValueError(f"Case not found: {case_id}")
+    username = str(result.get("username") or "").strip()
+    if not username:
+        raise ValueError("watch result has no username")
+    user = _ensure_watch_username(graph, username)
+    graph.add_entity_to_case(case.id, user.id)
+
+    added = [item for item in result.get("added") or [] if isinstance(item, dict)]
+    removed = [item for item in result.get("removed") or [] if isinstance(item, dict)]
+    changed = [item for item in result.get("changed") or [] if isinstance(item, dict)]
+    evidence_ids: list[str] = []
+    watch_id = result.get("watch_id")
+
+    for entry in added:
+        provider_id = str(entry.get("provider_id") or "")
+        provider_name = str(entry.get("provider_name") or provider_id or "unknown provider")
+        record = _change_evidence(
+            user.id,
+            "watch_found",
+            f"Watch: {username} found on {provider_name} ({provider_id})",
+            confidence=Confidence.HIGH,
+            raw_ref=entry.get("profile_url"),
+            data={
+                "watch_id": watch_id,
+                "username": username,
+                "change": "added",
+                "provider_id": provider_id,
+                "provider": _profile_view(entry),
+            },
+        )
+        evidence_ids.append(graph.add_evidence(record).id)
+
+    for entry in removed:
+        provider_id = str(entry.get("provider_id") or "")
+        provider_name = str(entry.get("provider_name") or provider_id or "unknown provider")
+        record = _change_evidence(
+            user.id,
+            "watch_lost",
+            f"Watch: {username} no longer found on {provider_name} ({provider_id})",
+            confidence=Confidence.HIGH,
+            raw_ref=entry.get("profile_url"),
+            data={
+                "watch_id": watch_id,
+                "username": username,
+                "change": "removed",
+                "provider_id": provider_id,
+                "provider": _profile_view(entry),
+            },
+        )
+        evidence_ids.append(graph.add_evidence(record).id)
+
+    for entry in changed:
+        provider_id = str(entry.get("provider_id") or "")
+        old = entry.get("old") if isinstance(entry.get("old"), dict) else {}
+        new = entry.get("new") if isinstance(entry.get("new"), dict) else {}
+        provider_name = str(
+            entry.get("provider_name") or new.get("provider_name") or provider_id or "unknown"
+        )
+        fields = [
+            key
+            for key in ("provider_name", "profile_url", "confidence", "category")
+            if str(old.get(key) or "") != str(new.get(key) or "")
+        ]
+        suffix = f": {', '.join(fields)}" if fields else ""
+        record = _change_evidence(
+            user.id,
+            "watch_changed",
+            f"Watch: {username} profile changed on {provider_name} ({provider_id}){suffix}",
+            confidence=Confidence.MEDIUM,
+            raw_ref=new.get("profile_url") or old.get("profile_url"),
+            data={
+                "watch_id": watch_id,
+                "username": username,
+                "change": "changed",
+                "provider_id": provider_id,
+                "fields": fields,
+                "old": _profile_view(old),
+                "new": _profile_view(new),
+            },
+        )
+        evidence_ids.append(graph.add_evidence(record).id)
+
+    return {
+        "username": username,
+        "entity_id": user.id,
+        "evidence_ids": evidence_ids,
+        "added": len(added),
+        "removed": len(removed),
+        "changed": len(changed),
+    }
+
+
+def record_watch_results(
+    graph: GraphStore,
+    case_id: str,
+    results: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Record every non-error watch result from one run into a case."""
+    case = graph.get_case(case_id)
+    if case is None:
+        raise ValueError(f"Case not found: {case_id}")
+    runs: list[dict[str, Any]] = []
+    for result in results:
+        if result.get("error"):
+            continue
+        runs.append(record_watch_result(graph, case.id, result))
+    evidence_ids = [evidence_id for run in runs for evidence_id in run["evidence_ids"]]
+    return {
+        "case_id": case.id,
+        "case_label": case.label,
+        "runs": runs,
+        "usernames": [run["username"] for run in runs],
+        "evidence_added": len(evidence_ids),
+        "evidence_ids": evidence_ids,
+    }

@@ -738,6 +738,19 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit with code 3 when any watch changed (for cron/Task Scheduler).",
     )
+    watch_run.add_argument(
+        "--case",
+        help="Record detected changes in a graph case (id or label) and link the watched username.",
+    )
+    watch_run.add_argument(
+        "--case-pack",
+        help="With --case: write a case pack zip after changes were recorded.",
+    )
+    watch_run.add_argument(
+        "--case-pack-formats",
+        default="html,md",
+        help="Comma-separated case pack formats: html,md (default: html,md).",
+    )
     watch_run.add_argument("--json", action="store_true", help="Print JSON result.")
     watch_schedule = watch_sub.add_parser(
         "schedule",
@@ -2624,6 +2637,20 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
         return 0
 
     if cmd == "run":
+        watch_case = None
+        if getattr(args, "case", None) or getattr(args, "case_pack", None):
+            from unforgotten.core.graph import EntityType
+
+            target = getattr(args, "case", None)
+            if not target:
+                raise ValidationError("--case-pack requires --case")
+            watch_case = app.graph.get_case(target)
+            if watch_case is None:
+                found = app.graph.find_entity(target)
+                if found is not None and found.type == EntityType.CASE:
+                    watch_case = found
+            if watch_case is None:
+                raise ValidationError(f"Graph case not found: {target}")
         if args.username:
             watch = app.watchlist.get(args.username)
             if watch is None:
@@ -2645,11 +2672,51 @@ def _handle_watch(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             render_notice(console, message)
             return 0
         results = run_watches(app, watches, no_cache=bool(args.no_cache))
+        case_summary = None
+        pack_summary = None
+        if watch_case is not None:
+            from unforgotten.core.watchlist import record_watch_results
+
+            case_summary = record_watch_results(app.graph, watch_case.id, results)
+            if getattr(args, "case_pack", None) and case_summary["evidence_added"] > 0:
+                from unforgotten.export.case_pack import write_case_pack
+
+                try:
+                    out, manifest = write_case_pack(
+                        app.graph,
+                        watch_case.id,
+                        output=args.case_pack,
+                        formats=getattr(args, "case_pack_formats", "html,md"),
+                    )
+                except ValueError as exc:
+                    raise ValidationError(str(exc)) from exc
+                pack_summary = {"path": str(out), **manifest}
         if getattr(args, "json", False):
-            print(json.dumps(results, ensure_ascii=False, indent=2))
+            if watch_case is not None:
+                print(
+                    json.dumps(
+                        {"results": results, "case": case_summary, "case_pack": pack_summary},
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            else:
+                print(json.dumps(results, ensure_ascii=False, indent=2))
         else:
             for result in results:
                 _print_watch_result(console, result)
+            if case_summary is not None:
+                render_notice(
+                    console,
+                    f"Recorded {case_summary['evidence_added']} watch change(s) in case "
+                    f"{case_summary['case_label']} ({case_summary['case_id']}); "
+                    f"{len(case_summary['usernames'])} username(s) linked.",
+                )
+            if getattr(args, "case_pack", None):
+                if pack_summary is not None:
+                    render_notice(console, f"Case pack created: {pack_summary['path']}")
+                elif case_summary is not None:
+                    render_notice(console, "No watch changes detected; case pack not written.")
         errors = [r for r in results if r.get("error")]
         changed = any(r.get("has_changes") for r in results)
         if getattr(args, "fail_on_change", False) and changed:
