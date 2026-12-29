@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 from unforgotten.api.ui import GRAPH_UI_HTML
 from unforgotten.config.paths import get_paths
 from unforgotten.core.errors import ValidationError
-from unforgotten.core.graph import Entity, EntityType, entity_id
+from unforgotten.core.graph import Confidence, Entity, EntityType, Evidence, entity_id
 from unforgotten.core.transform_registry import TransformRegistry
 from unforgotten.export.case_pack import build_case_pack_bytes, case_pack_filename
 from unforgotten.storage.graph import GraphStore
@@ -243,6 +243,44 @@ class GraphApi:
             case_id=resolved_case,
             limit=limit,
         )
+
+    def add_evidence(
+        self,
+        *,
+        subject_id: str,
+        kind: str = "note",
+        summary: str = "",
+        source: str = "analyst",
+        observed_at: str | None = None,
+        confidence: str | None = None,
+        raw_ref: str | None = None,
+        data: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        target = str(subject_id or "").strip()
+        if not target:
+            raise ValueError("subject_id is required")
+        subject = self.store.find_entity(target) or self.store.get_entity(target)
+        if subject is None:
+            raise KeyError(target)
+        text = " ".join(str(summary or "").split())
+        if not text:
+            raise ValueError("summary is required")
+        if data is not None and not isinstance(data, dict):
+            raise ValueError("data must be a JSON object")
+        kind_clean = str(kind or "").strip() or "note"
+        source_clean = str(source or "").strip() or "analyst"
+        conf = Confidence(str(confidence).strip().lower()) if confidence else Confidence.MEDIUM
+        evidence = Evidence.create(
+            subject.id,
+            kind=kind_clean,
+            summary=text,
+            source=source_clean,
+            observed_at=observed_at or None,
+            confidence=conf,
+            raw_ref=raw_ref or None,
+            data=data,
+        )
+        return self.store.add_evidence(evidence).to_dict()
 
     def case_summary(self, *, case_id: str | None = None) -> dict[str, Any]:
         target = str(case_id or "").strip()
@@ -552,6 +590,7 @@ def make_handler(api: GraphApi):
                                 "POST /api/entities {type, value, label?, properties?}",
                                 "POST /api/cases {name, description?}",
                                 "POST /api/case-members {case_id, entity_id}",
+                                "POST /api/evidence {subject_id, kind?, summary, source?, observed_at?, confidence?, data?}",
                                 "POST /api/merge {primary_id, duplicate_id}",
                             ],
                         },
@@ -608,6 +647,22 @@ def make_handler(api: GraphApi):
                         raise ValueError("case_id and entity_id are required")
                     result = api.attach_case_member(case_id=str(case_id), entity_id=str(member))
                     self._send_json(HTTPStatus.CREATED, {"ok": True, **result})
+                    return
+                if path == "/api/evidence":
+                    subject = body.get("subject_id") or body.get("subject")
+                    if not subject:
+                        raise ValueError("subject_id is required")
+                    item = api.add_evidence(
+                        subject_id=str(subject),
+                        kind=str(body.get("kind") or "note"),
+                        summary=str(body.get("summary") or ""),
+                        source=str(body.get("source") or "analyst"),
+                        observed_at=body.get("observed_at"),
+                        confidence=body.get("confidence"),
+                        raw_ref=body.get("raw_ref"),
+                        data=body.get("data"),
+                    )
+                    self._send_json(HTTPStatus.CREATED, {"ok": True, "evidence": item})
                     return
                 if path == "/api/merge":
                     primary = body.get("primary_id") or body.get("primary")

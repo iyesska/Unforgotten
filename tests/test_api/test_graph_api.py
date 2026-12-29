@@ -93,6 +93,12 @@ def test_graph_ui_interactive_controls_and_ids():
         'id="timelineBody"',
         'id="casePackBtn"',
         'id="caseSummary"',
+        'id="evSubject"',
+        'id="evKind"',
+        'id="evSummary"',
+        'id="evSource"',
+        'id="addEvidenceBtn"',
+        "async function addEvidence",
         'id="saveLayoutBtn"',
         'id="clearLayoutBtn"',
         'id="exportLayoutBtn"',
@@ -410,6 +416,93 @@ def test_graph_api_edit_methods_and_post_endpoints(tmp_path):
         "POST", "/api/merge", {"primary_id": "example.com", "duplicate_id": "example.com"}
     )
     assert status == 400
+    direct = api.add_evidence(
+        subject_id="alice",
+        kind="analyst_note",
+        summary="  cross-checked   manually ",
+        source="reviewer",
+        observed_at="2026-07-01T00:00:00+00:00",
+        confidence="high",
+        raw_ref="notes.md",
+        data={"ticket": 42},
+    )
+    assert direct["subject_id"] == created["id"]
+    assert direct["kind"] == "analyst_note"
+    assert direct["summary"] == "cross-checked manually"
+    assert direct["source"] == "reviewer"
+    assert direct["confidence"] == "high"
+    assert direct["raw_ref"] == "notes.md"
+    assert direct["data"] == {"ticket": 42}
+    assert direct["observed_at"] == "2026-07-01T00:00:00+00:00"
+    default = api.add_evidence(subject_id="alice", summary="defaults")
+    assert default["kind"] == "note"
+    assert default["source"] == "analyst"
+    assert default["confidence"] == "medium"
+    with pytest.raises(ValueError, match="required"):
+        api.add_evidence(subject_id="", summary="x")
+    with pytest.raises(ValueError, match="required"):
+        api.add_evidence(subject_id="alice", summary="  ")
+    with pytest.raises(KeyError):
+        api.add_evidence(subject_id="username:ghost", summary="x")
+    with pytest.raises(ValueError, match="data"):
+        api.add_evidence(subject_id="alice", summary="x", data=[1])
+    with pytest.raises(ValueError):
+        api.add_evidence(subject_id="alice", summary="x", confidence="bogus")
+
+    status, payload = _request(
+        "POST",
+        "/api/evidence",
+        {
+            "subject_id": case["id"],
+            "kind": "analyst_note",
+            "summary": "case reviewed",
+            "source": "reviewer",
+            "observed_at": "2026-07-02T00:00:00+00:00",
+            "confidence": "low",
+            "data": {"ok": True},
+        },
+    )
+    assert status == 201
+    assert payload["ok"] is True
+    note = payload["evidence"]
+    assert note["subject_id"] == case["id"]
+    assert note["kind"] == "analyst_note"
+    assert note["summary"] == "case reviewed"
+    assert note["confidence"] == "low"
+    assert note["data"] == {"ok": True}
+
+    status, payload = _request(
+        "POST", "/api/evidence", {"subject": "example.com", "summary": "via alias"}
+    )
+    assert status == 201
+    assert payload["evidence"]["subject_id"] == domain["id"]
+    assert payload["evidence"]["kind"] == "note"
+
+    status, payload = _request("POST", "/api/evidence", {"summary": "no subject"})
+    assert status == 400
+    status, payload = _request("POST", "/api/evidence", {"subject_id": "example.com"})
+    assert status == 400
+    status, payload = _request(
+        "POST", "/api/evidence", {"subject_id": "username:ghost", "summary": "x"}
+    )
+    assert status == 404
+    status, payload = _request(
+        "POST", "/api/evidence", {"subject_id": "example.com", "summary": "x", "data": [1, 2]}
+    )
+    assert status == 400
+    status, payload = _request(
+        "POST",
+        "/api/evidence",
+        {"subject_id": "example.com", "summary": "x", "confidence": "nope"},
+    )
+    assert status == 400
+
+    status, payload = _request("GET", f"/api/timeline?case={case['id']}")
+    assert status == 200
+    assert any(item["summary"] == "case reviewed" for item in payload["items"])
+    status, payload = _request("GET", "/")
+    assert any("POST /api/evidence" in item for item in payload["mutations"])
+
     status, payload = _request("POST", "/api/unknown", {"x": 1})
     assert status == 404
     server.server_close()

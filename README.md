@@ -39,6 +39,7 @@ It is inspired by the *problem space* of tools like Sherlock, but it is **not** 
 - **Case evidence packs** (`graph case-pack`, `GET /api/case-pack`, UI "Download case pack"): zip per case containing printable `case.html`/`case.md` reports, `case.json`, `graph.json`/`graph.graphml`, and a SHA-256 manifest you can check with `report verify`.
 - **Full-text graph search** (`graph search` / `GET /api/search` / UI search box): one case-insensitive query across entities (id/label/value/properties), evidence (summary/source/kind/data), and edges (label/type), with optional entity-type and case-scope filters and per-section limits.
 - **Case dashboard metrics** (`graph case-summary` / `GET /api/case-summary` / UI Case members panel): member counts by type, edge counts by type, evidence counts by kind, first/last observed window, and the top connected members for any case id or label.
+- **Analyst notes and evidence capture** (`graph add-evidence` / `POST /api/evidence` / UI "Add evidence / note" form): attach typed evidence (kind, summary, source, timestamp, confidence, raw reference, JSON data) to any entity or case; notes immediately join the timeline, search index, case metrics, and case packs.
 - **Anti-bot/challenge handling**: status-aware challenge-page detection (strong Cloudflare/DDoS-Guard/Turnstile/AWS WAF interstitials under any status; generic captcha/bot-script markers only on blocked statuses or challenge-shaped small pages; never on normal pages carrying reCAPTCHA config or bot-management scripts), `cf-mitigated`, same-origin warmup cookie fetch, per-host cooldown, retry with rotated browser profile, and provider fallback endpoints when a primary probe is blocked.
 - **Challenge bypass** via `--bypass-challenges` (on by default under `--ghost`): when a host serves an interstitial or blocks the httpx TLS handshake, a solver backend clears it once per host; clearance cookies and the matching User-Agent are replayed on the shared client and a clean solved page is evaluated directly. Backends: FlareSolverr service, curl_cffi browser TLS/HTTP2 impersonation, and local Playwright Chromium with system Chrome/Edge fallback, anti-automation init script, and Turnstile checkbox clicking.
 - **Stealth mode** via `--stealth`: one pinned browser identity per host (UA + Accept-Language + matching Client Hints), coherent `Sec-Fetch-*`/`Origin`/`Referer` shaped by request kind (document navigation vs JSON fetch), shuffled provider order, and request jitter. Identity only rotates on a blocked retry.
@@ -450,6 +451,9 @@ unforgotten graph search found --case <case_id> --type username --limit 25
 unforgotten graph case-summary <case_id>
 unforgotten graph case-summary "Case name" --json
 
+# analyst note / evidence capture on any entity, case label, or id
+unforgotten graph add-evidence alice --kind analyst_note --summary "cross-checked profile" --source reviewer --confidence high
+
 # local JSON API + interactive graph UI
 unforgotten graph serve --host 127.0.0.1 --port 8787
 # then open http://127.0.0.1:8787/ui
@@ -464,7 +468,7 @@ unforgotten graph serve --host 127.0.0.1 --port 8787
 # /api/timeline?username=alice&case=<case_id>&kind=username_probe&limit=100,
 # /api/search?q=github&type=&case=&limit=50, /api/case-summary?case=<case_id>,
 # /api/case-pack?case=<case_id>&formats=html,md (zip download)
-# Edit API (POST JSON): /api/entities, /api/cases, /api/case-members, /api/merge
+# Edit API (POST JSON): /api/entities, /api/cases, /api/case-members, /api/evidence, /api/merge
 
 # backfill / maintenance
 unforgotten graph build-from-history
@@ -699,7 +703,7 @@ python -m ruff check src tests
 python -m ruff format --check src tests
 ```
 
-Current suite: **1140 tests** (per-platform contract checks across 731 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
+Current suite: **1142 tests** (per-platform contract checks across 731 providers, provider evaluation, anti-bot/stealth behavior, challenge bypass backends and scanner replay, hero/shell/line-editor, graph import/export round trips, shortest-path routing, entity merge, graph API mutations, evidence timeline, evidence capture, case evidence packs, full-text graph search, case dashboard metrics, correlation scoring, domain enrichment (DNS/RDAP/WHOIS) and auto-enrich caching, report packs, watchlist scheduling/diffing, CLI smoke, and catalog contract checks).
 
 ### Manual smoke checks
 
@@ -768,11 +772,11 @@ Unforgotten is intended for lawful OSINT and defensive/security research on **pu
 
 ## Roadmap (toward Maltego-like)
 
-Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a local graph JSON API + interactive SVG UI with editing (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, saved per-root layouts in localStorage with JSON layout import/export, transforms browser, live correlation table, create cases/entities, attach selected nodes to cases, detach members, merge duplicates, case pack download, full-text graph search), shortest-path routing between entities (`graph pathfind`, `/api/path`), duplicate entity merging (`graph merge`, `POST /api/merge`), evidence timeline (`graph timeline`, `/api/timeline`), one-click case evidence packs (`graph case-pack`, `/api/case-pack`), full-text graph search across entities/evidence/edges (`graph search`, `/api/search`), case dashboard metrics (`graph case-summary`, `/api/case-summary`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates).
+Already in place: transform plugins with evidence/provenance per edge (`graph transforms`, `graph pivot`, `graph run`, local pivots), cases/workspaces, a local graph JSON API + interactive SVG UI with editing (`graph serve`: pan/zoom, node drag, type/edge/search filters, neighborhood focus, double-click pivot, shortest-path finder, evidence timeline, SVG/JSON export, saved per-root layouts in localStorage with JSON layout import/export, transforms browser, live correlation table, create cases/entities, attach selected nodes to cases, detach members, merge duplicates, case pack download, full-text graph search), shortest-path routing between entities (`graph pathfind`, `/api/path`), duplicate entity merging (`graph merge`, `POST /api/merge`), evidence timeline (`graph timeline`, `/api/timeline`), one-click case evidence packs (`graph case-pack`, `/api/case-pack`), full-text graph search across entities/evidence/edges (`graph search`, `/api/search`), case dashboard metrics (`graph case-summary`, `/api/case-summary`), analyst note/evidence capture (`graph add-evidence`, `POST /api/evidence`), JSON/GraphML export **and import round trips** (`graph import`), shareable report packs with checksum manifests (`report pack` / `report verify`), cross-platform identity correlation scoring (`graph correlate`), DNS/WHOIS/RDAP enrichment connectors (`graph enrich`, projected into the graph), automatic enrichment of domains discovered during scans with caching (`scan --enrich`), and a persistent watchlist with baseline diffing (`watch add/list/show/remove/run/schedule`, `--due`, `--fail-on-change`, native systemd/cron/Task Scheduler templates).
 
 Next up:
 
-- Watchlist-triggered case packs, scheduled case-pack retention, and server-side shared layouts
+- Watchlist-triggered case packs, scheduled case-pack retention, and evidence edit/delete controls
 
 ## License
 

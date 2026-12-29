@@ -257,6 +257,24 @@ GRAPH_UI_HTML = r"""<!doctype html>
             <tbody id="evidenceBody"></tbody>
           </table>
         </div>
+        <details style="margin-top:10px;">
+          <summary>Add evidence / note</summary>
+          <label>Subject (defaults to selected node)</label>
+          <input id="evSubject" placeholder="entity id, value, or case label" />
+          <div class="row">
+            <div>
+              <label>Kind</label>
+              <input id="evKind" value="note" />
+            </div>
+            <div>
+              <label>Source</label>
+              <input id="evSource" value="analyst" />
+            </div>
+          </div>
+          <label>Summary</label>
+          <input id="evSummary" placeholder="what was observed..." />
+          <button id="addEvidenceBtn" type="button">Add evidence</button>
+        </details>
       </div>
     </section>
 
@@ -1248,6 +1266,37 @@ function downloadCasePack(){
   link.remove();
 }
 
+async function addEvidence(){
+  $('err').textContent = '';
+  const subject = ($('evSubject').value.trim() || state.selected || '');
+  if (!subject) { $('err').textContent = 'Pick a node or enter a subject id/value.'; return; }
+  const summary = $('evSummary').value.trim();
+  if (!summary) { $('err').textContent = 'Summary is required.'; return; }
+  const payload = {
+    subject_id: subject,
+    kind: ($('evKind').value.trim() || 'note'),
+    source: ($('evSource').value.trim() || 'analyst'),
+    summary,
+  };
+  try {
+    const r = await fetch('/api/evidence', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || data.error || ('HTTP ' + r.status));
+    $('evSummary').value = '';
+    if (state.data) {
+      state.data.evidence = [data.evidence, ...(state.data.evidence || [])];
+      renderEvidence();
+    }
+    await loadTimeline();
+  } catch (e) {
+    $('err').textContent = String(e.message || e);
+  }
+}
+
 async function loadCorrelation(){
   const data = await api('/api/correlate?limit=50');
   const items = data.items || [];
@@ -1318,6 +1367,10 @@ $('loadBtn').addEventListener('click', loadSubgraph);
 $('correlateBtn').addEventListener('click', ()=>loadCorrelation().catch(e=>$('err').textContent=String(e.message||e)));
 $('searchBtn').addEventListener('click', searchEntities);
 $('entitySearch').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); searchEntities(); } });
+$('addEvidenceBtn').addEventListener('click', addEvidence);
+['evSubject','evSummary','evKind','evSource'].forEach(id => {
+  $(id).addEventListener('keydown', (e)=>{ if (e.key === 'Enter') { e.preventDefault(); addEvidence(); } });
+});
 $('refreshStatsBtn').addEventListener('click', ()=>Promise.all([loadStats(), loadCases()]).catch(e=>$('err').textContent=String(e.message||e)));
 $('loadCaseBtn').addEventListener('click', ()=>{
   const id = $('caseSelect').value;

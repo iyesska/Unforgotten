@@ -548,6 +548,22 @@ def build_parser() -> argparse.ArgumentParser:
     graph_search.add_argument("--limit", type=int, default=50, help="Max hits per section (1-200).")
     graph_search.add_argument("--json", action="store_true", help="Print JSON result.")
 
+    graph_add_evidence = graph_sub.add_parser(
+        "add-evidence", help="Attach an evidence record or analyst note to an entity or case."
+    )
+    graph_add_evidence.add_argument("subject", help="Subject entity id, value, or case label.")
+    graph_add_evidence.add_argument("--kind", default="note", help="Evidence kind (default: note).")
+    graph_add_evidence.add_argument("--summary", required=True, help="What was observed.")
+    graph_add_evidence.add_argument(
+        "--source", default="analyst", help="Evidence source (default: analyst)."
+    )
+    graph_add_evidence.add_argument("--observed-at", help="ISO timestamp (default: now).")
+    graph_add_evidence.add_argument(
+        "--confidence", choices=["low", "medium", "high"], help="Confidence level."
+    )
+    graph_add_evidence.add_argument("--raw-ref", help="Optional raw artifact reference.")
+    graph_add_evidence.add_argument("--json", action="store_true", help="Print JSON result.")
+
     graph_case_summary = graph_sub.add_parser(
         "case-summary", help="Show dashboard metrics for a case (members, edges, evidence)."
     )
@@ -1946,6 +1962,40 @@ def _handle_graph(args: argparse.Namespace, app: UnforgottenApp, console) -> int
             console.print(table)
         if not any(counts.values()):
             render_notice(console, "No search matches.")
+        return 0
+
+    if args.graph_command == "add-evidence":
+        from unforgotten.core.graph import Confidence, Evidence
+
+        subject = app.graph.find_entity(args.subject) or app.graph.get_entity(args.subject)
+        if subject is None:
+            raise ValidationError(f"Graph subject not found: {args.subject}")
+        text = " ".join(str(args.summary or "").split())
+        if not text:
+            raise ValidationError("summary is required")
+        try:
+            confidence = (
+                Confidence(str(args.confidence).lower()) if args.confidence else Confidence.MEDIUM
+            )
+        except ValueError as exc:
+            raise ValidationError(f"Unknown confidence: {args.confidence}") from exc
+        record = Evidence.create(
+            subject.id,
+            kind=str(args.kind or "").strip() or "note",
+            summary=text,
+            source=str(args.source or "").strip() or "analyst",
+            observed_at=args.observed_at or None,
+            confidence=confidence,
+            raw_ref=args.raw_ref or None,
+        )
+        saved = app.graph.add_evidence(record).to_dict()
+        if getattr(args, "json", False):
+            print(json.dumps(saved, ensure_ascii=False, indent=2))
+            return 0
+        console.print(
+            f"Evidence added to {subject.label} ({subject.id}): "
+            f"{saved['kind']} - {saved['summary']}"
+        )
         return 0
 
     if args.graph_command == "case-summary":
