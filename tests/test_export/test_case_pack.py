@@ -111,6 +111,19 @@ def test_case_pack_builds_html_md_json_graph_and_manifest(tmp_path):
             "domain_dns": 1,
             "username_probe": 1,
         }
+        assert payload["summary"]["case_id"] == case.id
+        assert payload["summary"]["member_count"] == 2
+        assert payload["summary"]["member_types"] == {"domain": 1, "username": 1}
+        assert payload["summary"]["edge_types"] == {
+            "has_profile": 1,
+            "part_of_case": 2,
+        }
+        assert payload["summary"]["evidence_kinds"] == {
+            "case_note": 1,
+            "domain_dns": 1,
+            "username_probe": 1,
+        }
+        assert payload["summary"]["top_members"][0]["label"] == "Alice"
         edge_types = {edge["type"] for edge in payload["edges"]}
         assert {"part_of_case", "has_profile"} <= edge_types
         has_profile = next(edge for edge in payload["edges"] if edge["type"] == "has_profile")
@@ -123,6 +136,10 @@ def test_case_pack_builds_html_md_json_graph_and_manifest(tmp_path):
         markdown = archive.read("case.md").decode("utf-8")
         assert "# Case: My Case" in markdown
         assert f"- Case id: `{case.id}`" in markdown
+        assert "- Members by type: domain=1, username=1" in markdown
+        assert "- Relationships by type: has_profile=1, part_of_case=2" in markdown
+        assert "- Observed window: 2026-04-01 00:00:00 -> 2026-04-03 00:00:00" in markdown
+        assert "- Top connected members: Alice (2 edges, 1 evidence)" in markdown
         assert "## Description" in markdown
         assert "<b>bold</b>" in markdown
         assert "## Members (2)" in markdown
@@ -139,6 +156,9 @@ def test_case_pack_builds_html_md_json_graph_and_manifest(tmp_path):
         assert "&lt;b&gt;bold&lt;/b&gt; &amp; &quot;quoted&quot;" in page
         assert "<b>bold</b>" not in page
         assert "Alice" in page
+        assert "Dashboard" in page
+        assert "Members by type: domain: 1, username: 1" in page
+        assert "Top connected members:" in page
         assert "GitHub/alice" in page
         assert "github: found" in page
         assert "username_probe: 1" in page

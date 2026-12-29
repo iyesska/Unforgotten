@@ -88,6 +88,7 @@ def _collect_case_data(
         "evidence_total": timeline["total"],
         "evidence_count": timeline["returned"],
         "kinds": timeline["kinds"],
+        "summary": store.case_metrics(case_id),
     }
     return data, subgraph
 
@@ -113,6 +114,25 @@ def _render_case_markdown(data: dict[str, Any]) -> str:
         f"- Evidence: {data['evidence_count']} of {data['evidence_total']} "
         f"({', '.join(f'{k}={v}' for k, v in data['kinds'].items()) or 'none'})"
     )
+    summary = data.get("summary") or {}
+    member_types = ", ".join(f"{k}={v}" for k, v in (summary.get("member_types") or {}).items())
+    edge_types = ", ".join(f"{k}={v}" for k, v in (summary.get("edge_types") or {}).items())
+    top_text = ", ".join(
+        f"{_md_cell(m.get('label') or m.get('value'))} "
+        f"({m.get('edges', 0)} edges, {m.get('evidence', 0)} evidence)"
+        for m in (summary.get("top_members") or [])
+    )
+    if member_types:
+        lines.append(f"- Members by type: {member_types}")
+    if edge_types:
+        lines.append(f"- Relationships by type: {edge_types}")
+    if summary.get("first_observed") or summary.get("last_observed"):
+        lines.append(
+            f"- Observed window: {_short_time(summary.get('first_observed'))} -> "
+            f"{_short_time(summary.get('last_observed'))}"
+        )
+    if top_text:
+        lines.append(f"- Top connected members: {top_text}")
     if data.get("description"):
         lines.extend(["", "## Description", "", data["description"]])
     lines.extend(["", f"## Members ({data['member_count']})", ""])
@@ -227,6 +247,38 @@ def _render_case_html(data: dict[str, Any]) -> str:
         f"{data['evidence_total']})</span></div>",
         "</div>",
     ]
+    summary = data.get("summary") or {}
+    if summary:
+        member_types = ", ".join(
+            f"{key}: {value}" for key, value in (summary.get("member_types") or {}).items()
+        )
+        edge_types = ", ".join(
+            f"{key}: {value}" for key, value in (summary.get("edge_types") or {}).items()
+        )
+        parts.append("<h2>Dashboard</h2>")
+        parts.append('<div class="desc">')
+        if member_types:
+            parts.append(f"<div>Members by type: {_esc(member_types)}</div>")
+        if edge_types:
+            parts.append(f"<div>Relationships by type: {_esc(edge_types)}</div>")
+        if summary.get("first_observed") or summary.get("last_observed"):
+            parts.append(
+                "<div>Observed window: "
+                f"{_esc(_short_time(summary.get('first_observed')))} &rarr; "
+                f"{_esc(_short_time(summary.get('last_observed')))}</div>"
+            )
+        if summary.get("top_members"):
+            parts.append("<div>Top connected members:</div><ul>")
+            for member in summary["top_members"]:
+                parts.append(
+                    f"<li>{_esc(member.get('label') or member.get('value'))} "
+                    f'<span class="muted">({_esc(member.get("type"))}; '
+                    f"{_esc(member.get('edges', 0))} edges, "
+                    f"{_esc(member.get('evidence', 0))} evidence)</span></li>"
+                )
+            parts.append("</ul>")
+        parts.append("</div>")
+
     if data.get("description"):
         parts.append("<h2>Description</h2>")
         parts.append(f'<div class="desc">{_esc(data["description"])}</div>')
